@@ -1638,35 +1638,35 @@ const merchant27 = #"333333333333333333333333333333333333333333333333333333"
 
 const merchant29 = #"3333333333333333333333333333333333333333333333333333333333"
 
-test no_self_grant_delegate_key_28_ok() {
+test no_self_grant_delegate_hash_28_ok() {
   set_delegate(#"44444444444444444444444444444444444444444444444444444444")
 }
 
-test no_self_grant_rejects_delegate_key_27() fail {
+test no_self_grant_rejects_delegate_hash_27() fail {
   set_delegate(key27)
 }
 
-test no_self_grant_rejects_delegate_key_29() fail {
+test no_self_grant_rejects_delegate_hash_29() fail {
   set_delegate(key29)
 }
 
-test no_self_grant_rejects_delegate_key_empty() fail {
+test no_self_grant_rejects_delegate_hash_empty() fail {
   set_delegate(#"")
 }
 
-test no_self_grant_rejects_merchant_key_27() fail {
+test no_self_grant_rejects_merchant_hash_27() fail {
   set_merchant(testkit.key_address(merchant27))
 }
 
-test no_self_grant_rejects_merchant_key_29() fail {
+test no_self_grant_rejects_merchant_hash_29() fail {
   set_merchant(testkit.key_address(merchant29))
 }
 
-test no_self_grant_rejects_merchant_key_empty() fail {
+test no_self_grant_rejects_merchant_hash_empty() fail {
   set_merchant(testkit.key_address(#""))
 }
 
-test key_lengths_fixture_sanity() {
+test hash_lengths_fixture_sanity() {
   and {
     bytearray.length(key27) == 27,
     bytearray.length(key29) == 29,
