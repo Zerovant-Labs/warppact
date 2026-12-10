@@ -27,7 +27,10 @@ const REQUIRED = {
   lifetime_limit: ['rejects_one_over_ceiling', 'rejects_after_exhaustion', 'property', 'overspend_property'],
   cap_bounds: ['pay_cap_ok', 'pay_one_lovelace_ok', 'rejects_cap_plus_one', 'rejects_zero', 'rejects_negative', 'rejects_set_zero_cap', 'rejects_set_cap_above_limit'],
   fixed_output: ['rejects_other_recipient', 'rejects_missing_merchant_output', 'rejects_short_amount', 'rejects_extra_amount', 'rejects_native_asset_to_merchant', 'rejects_split_merchant_outputs', 'rejects_merchant_staked_variant', 'rejects_merchant_reference_script', 'rejects_third_party_output', 'rejects_two_change_outputs', 'rejects_change_with_token', 'rejects_change_with_datum', 'rejects_foreign_fee_input', 'rejects_fee_input_with_token', 'rejects_mint_during_pay', 'rejects_withdrawal_during_pay', 'rejects_certificate_during_pay', 'rejects_donation_during_pay'],
-  no_self_grant: ['rejects_raised_ceiling', 'rejects_unchanged_spent', 'rejects_raised_cap', 'rejects_new_delegate', 'rejects_new_merchant', 'rejects_extended_expiry', 'rejects_reserve_shift', 'rejects_delegate_equal_owner', 'rejects_merchant_is_delegate', 'rejects_merchant_is_owner', 'rejects_script_merchant', 'rejects_staked_merchant', 'set_other_merchant_ok', 'rejects_set_datum_mismatch'],
+  no_self_grant: ['rejects_raised_ceiling', 'rejects_unchanged_spent', 'rejects_raised_cap', 'rejects_new_delegate', 'rejects_new_merchant', 'rejects_extended_expiry', 'rejects_reserve_shift', 'rejects_delegate_equal_owner', 'rejects_merchant_is_delegate', 'rejects_merchant_is_owner', 'rejects_script_merchant', 'rejects_staked_merchant', 'set_other_merchant_ok', 'rejects_set_datum_mismatch',
+    // Carried PR #16 finding (fixed for E01-T03): 28-byte key hashes only.
+    'delegate_key_28_ok', 'rejects_delegate_key_27', 'rejects_delegate_key_29', 'rejects_delegate_key_empty',
+    'rejects_merchant_key_27', 'rejects_merchant_key_29', 'rejects_merchant_key_empty'],
   revoked_expired: ['upper_inclusive_before_expiry_ok', 'upper_exclusive_at_expiry_ok', 'rejects_upper_inclusive_at_expiry', 'rejects_after_expiry', 'rejects_open_upper', 'rejects_open_lower', 'rejects_pay_after_revoke', 'rejects_disabled_with_fields', 'rejects_partial_revoke', 'rejects_revoke_resetting_spent', 'rejects_set_expiry_not_future', 'rejects_set_open_upper'],
   distinct_instances: ['rejects_successor_at_other_instance', 'rejects_second_account_input', 'other_owner_cannot_administer', 'pay_on_instance_b_ok'],
   value_conservation: ['fund_reserve_ok', 'rejects_fund_value_short', 'rejects_fund_reserve_unrecorded', 'rejects_fund_negative_delta', 'rejects_fund_zero', 'withdraw_all_principal_ok', 'rejects_withdraw_into_reserve', 'rejects_withdraw_zero', 'rejects_withdraw_overpaid_successor', 'rejects_withdraw_payout_datum', 'rejects_revoke_value_change', 'rejects_set_value_change', 'rejects_seq_unchanged', 'rejects_seq_plus_two', 'rejects_successor_extra_token', 'rejects_successor_without_marker', 'rejects_two_successors', 'rejects_missing_successor', 'rejects_successor_reference_script', 'rejects_successor_datum_hash', 'rejects_marker_mint_on_fund', 'rejects_marker_burn_on_withdraw', 'rejects_negative_principal_state', 'property', 'perturbed_property'],
@@ -227,6 +230,22 @@ test('compiled entry point (applied script) on full V3 ScriptContexts', async (t
     for (const [name, ctx] of Object.entries(purposes)) assert.equal(evalScript(CODE, ctx).ok, false, `${name} accepted`);
     assert.equal(evalScript(CODE, createCtx(D.c(0), 'cc'.repeat(28))).ok, false, 'Create under a foreign policy accepted');
     console.log('refused: withdrawing, publishing, Create under foreign policy');
+  });
+
+  await t.test('compiled Set refuses delegate and merchant key hashes that are not 28 bytes', () => {
+    const initial = {reserve: 5n * ADA};
+    const setCtx = (delegate, merchantKey) => {
+      const merchant = keyAddress(merchantKey);
+      const red = D.c(1, [D.i(25n * ADA), D.b(delegate), D.i(5n * ADA), merchant, D.i(EXPIRY)]);
+      return spendCtx(red, {current: initial, signer: OWNER, outputs: [
+        accountOut(105n * ADA, datum({...ACTIVE, seq: 1n, delegate, merchant})),
+      ]});
+    };
+    assert.ok(evalScript(CODE, setCtx(DELEGATE, MERCHANT)).ok, '28-byte control must pass');
+    const bad = {delegate_27: [DELEGATE.slice(2), MERCHANT], delegate_29: [DELEGATE + '22', MERCHANT],
+      merchant_27: [DELEGATE, MERCHANT.slice(2)], merchant_29: [DELEGATE, MERCHANT + '33']};
+    for (const [name, [d, m]] of Object.entries(bad)) assert.equal(evalScript(CODE, setCtx(d, m)).ok, false, `Set ${name} accepted`);
+    console.log(`compiled Set refuses: ${Object.keys(bad).join(', ')}`);
   });
 
   await t.test('compiled script enforces the Pay ledger policy independently of any client', () => {
