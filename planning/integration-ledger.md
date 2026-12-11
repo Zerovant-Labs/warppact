@@ -1415,6 +1415,26 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
 }
 ```
 
+```json
+{
+  "id": "DEC-PROVIDER-DEMETER",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "approvedBy": "technical lead, 2026-12-11",
+  "blocker": "Blockfrost stopped new accounts on 2026-12-01; Preprod closes 2026-12-30 (https://blog.blockfrost.io/blockfrost-is-shutting-down/). Replacement: Demeter, https://cardano-preprod.blockfrost-m1.dmtr.host/api/v0, project_id header (https://demeter.run/docs/blockfrost). Differences: /mempool/* returns 400; cached responses (addresses and latest epoch up to 20 s, transactions up to a few minutes); network follows the key, not the host; /genesis and consumed_by_tx not documented.",
+  "decisions": [
+    "D1 The technical lead holds a working legacy Blockfrost Preprod key. E07-D deployment and the event demo use it with the existing provider URL; it stays in the operator's private shell and never enters agent context.",
+    "D2 Demeter compatibility is a RELEASE (G8) requirement, because new evaluators can no longer obtain Blockfrost keys.",
+    "D3 E02 (off-chain/engine/src/blockfrost.ts and E02 tests): allow exactly the Demeter Preprod base besides the legacy base; refuse the key-in-hostname form; explicit no-mempool setting; report unknown instead of expiredUnspent or conflicting until the tip is past the attempt's validity end by more than the provider cache horizon; Demeter-like fixtures (mempool 400, stale cache, wrong-network key).",
+    "D4 E07 (release/frontend.mjs, .env.example, release/README.md, E07 tests): accept the same two bases, Preprod only; pin the genesis hash and an independently verified checkpoint block (extends E07D-1); document obtaining a Demeter key.",
+    "D5 Read-only probe before D3/D4 implementation: E02 writes it, the lead reviews it, the human runs it with a free Demeter key in a private shell. If /genesis or consumed_by_tx is missing, E02 proposes a bounded fallback for technical-lead approval.",
+    "D6 E03 confirms whether the hosted x402 facilitator depends on Blockfrost; no E03 code change."
+  ],
+  "unchanged": "Shared V1 interfaces, validator artifacts, financial semantics and E04 reconciliation rules are unchanged. Fail-closed reconciliation, network validation and credential isolation are preserved."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
