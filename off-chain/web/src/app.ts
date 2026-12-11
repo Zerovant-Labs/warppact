@@ -270,7 +270,7 @@ export function mount(root:HTMLElement,deps:AppDeps):{navigate(path:string):void
   const slot=h('div');
   const heading=h('h1',{tabindex:'-1'},route.name==='account'?'Account':route.name==='policy'?'Spending policy':'Activity');
   const nodes=[h('p',{class:'crumb'},h('a',{href:'/','data-link':true},'All accounts')),heading,h('p',{class:'account-id'},h('code',{class:'hash'},route.id)),tabs(route),slot];
-  const withActions=(view:HTMLElement,a:Account,which:'account'|'policy')=>{const f=document.createDocumentFragment();const p=pendingFor(route.id,a);if(p)f.append(p);f.append(view);if(which==='account')f.append(paymentPreview(a,deps.now()));f.append(actionsSection(current,a,which));return f;};
+  const withActions=(view:HTMLElement,a:Account,which:'account'|'policy')=>{const f=document.createDocumentFragment();const p=pendingFor(route.id,a);if(p)f.append(p);f.append(view);if(which==='account')f.append(paymentPreview(a,deps.now));f.append(actionsSection(current,a,which));return f;};
   if(route.name==='account')void load(current,slot,'Loading account...',()=>deps.owner.read(route.id),a=>withActions(accountView(a,deps.now(),deps.network),a,'account'));
   if(route.name==='policy')void load(current,slot,'Loading policy...',()=>deps.owner.read(route.id),a=>withActions(policyView(a,deps.now()),a,'policy'));
   if(route.name==='activity'){

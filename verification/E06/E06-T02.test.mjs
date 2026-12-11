@@ -19,6 +19,7 @@ const ACCOUNT='preprod:'+'55'.repeat(28)+'.5750';
 const ENC=encodeURIComponent(ACCOUNT);
 const OWNER='11'.repeat(28),DELEGATE='22'.repeat(28),SUBMITTED='5e'.repeat(32);
 const DESKTOP={width:1280,height:800},PHONE={width:375,height:812};
+const PREVIEW_LOVELACE=3000000n;
 
 let server,browser,owner,v1;
 
@@ -392,6 +393,9 @@ test('payment_preview: permitted and refused amounts, nothing signed',async()=>{
  await page.waitForSelector('#wp-preview-result .notice.ok');
  const ok=await text(page,'#wp-preview-result');
  assert.match(ok,/Permitted/);
+ assert.match(ok,/last confirmed mandate/,'the result names the state it was checked against');
+ assert.match(ok,/close to expiry it can still refuse/,'near expiry the ledger can still refuse');
+ assert.doesNotMatch(ok,/could pay/,'no promise that the payment can be made now');
  assert.match(ok,/20\.000000 ADA 20000000 lovelace/);
  assert.match(ok,/95\.000000 ADA 95000000 lovelace/);
  assert.match(ok,new RegExp(v1.enterpriseAddress('33'.repeat(28))));
@@ -414,3 +418,43 @@ test('payment_preview: permitted and refused amounts, nothing signed',async()=>{
   await r.close();
  }
 });
+
+// PR #26 review findings: the preview must not answer "Permitted" when the engine would refuse.
+async function checkPaymentWithConfidence(confidence){
+ const {account,fixtureClock}=await import('@warppact/v1/testing');
+ return owner.checkPayment({...account,confidence,spendable:'0'},fixtureClock,PREVIEW_LOVELACE);
+}
+
+async function refusesPaymentForPendingAccount(){
+ const check=await checkPaymentWithConfidence('pending');
+ assert.equal(check.ok,false,'a pending account must not be permitted');
+ assert.match(check.reason,/confirm/i);
+}
+
+async function refusesPaymentForStaleAccount(){
+ const check=await checkPaymentWithConfidence('stale');
+ assert.equal(check.ok,false,'a stale account must not be permitted');
+ assert.match(check.reason,/reload/i);
+}
+
+function advanceFixtureClock(milliseconds){window.wpAdvanceClock(milliseconds);}
+
+async function refusesPaymentCheckedAfterExpiry(){
+ const {account,fixtureClock}=await import('@warppact/v1/testing');
+ const {page,close}=await open(`/accounts/${ENC}`);
+ await page.waitForSelector('#wp-preview-amount');
+ await page.evaluate(advanceFixtureClock,(BigInt(account.policy.expiryMs)-fixtureClock+1n).toString());
+ await page.fill('#wp-preview-amount','3');
+ await page.click('text=Check payment');
+ await page.waitForSelector('#wp-preview-result .notice');
+ const preview=await text(page,'#wp-preview-result');
+ await page.click('.tabs a:has-text("Policy")');
+ await page.waitForSelector('#wp-policy-status');
+ assert.match(await text(page,'#wp-policy-status'),/Expired/,'control: the clock moved past expiry');
+ assert.match(preview,/mandate has expired/);
+ await close();
+}
+
+test('unit_payment_pending: no permission while the account is unconfirmed',refusesPaymentForPendingAccount);
+test('unit_payment_stale: no permission on a view that could not be refreshed',refusesPaymentForStaleAccount);
+test('payment_preview_expiry: the clock is read when the payment is checked',refusesPaymentCheckedAfterExpiry);
