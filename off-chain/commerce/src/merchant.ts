@@ -15,14 +15,14 @@ export function createReferenceMerchant(options:MerchantOptions):ReferenceMercha
   createQuote(randomUUID(),options,clock());
   const inflight=new Map<string,Promise<MerchantResult>>();
   const required=(id:string)=>{const row=store.get(id);if(!row)throw new ContractError('NOT_FOUND','Unknown merchant purchase');return row;};
-  const result=(row:StoredPurchase):MerchantResult=>schemas.merchantResult.parse({purchaseId:row.quote.purchaseId,txId:row.attempt?.txId??null,state:row.state,
+  const result=(row:StoredPurchase):MerchantResult=>schemas.merchantResult.parse({purchaseId:row.quote.purchaseId,txId:row.txId,state:row.state,
     resourceHash:row.state==='delivered'?row.resourceHash:null,resource:row.state==='delivered'?row.resource:null});
   const state=(id:string,value:MerchantResult['state'])=>{store.record(id,value);return result(required(id));};
   async function lookup(id:string):Promise<MerchantResult> {
     const row=required(id);
-    if(!row.attempt||!row.verified||!row.settlementStarted||row.state==='denied')return result(row);
+    if(!row.txId||!row.inputRef||!row.verified||!row.settlementStarted)return result(row);
     try {
-      const observed=schemas.observation.parse(await options.wallet.observe(row.attempt.txId,row.attempt.inputRef));
+      const observed=schemas.observation.parse(await options.wallet.observe(row.txId,row.inputRef));
       const next=confirmedPayment(row.quote,observed)?'delivered':observed.kind==='included'&&BigInt(observed.depth)>=2n?'denied':
         observed.kind==='included'||observed.kind==='inMempool'?'pending':'unknown';
       store.record(id,next,observed);return result(required(id));
@@ -30,8 +30,8 @@ export function createReferenceMerchant(options:MerchantOptions):ReferenceMercha
   }
   async function execute(id:string,proof:PaymentProof):Promise<MerchantResult> {
     let row=required(id);
-    if(row.state==='denied')return result(row);
     if(row.settlementStarted)return lookup(id);
+    if(row.state==='denied')return result(row);
     validateQuote(row.quote,clock());
     if(!row.verified){
       let valid:boolean;
@@ -44,7 +44,7 @@ export function createReferenceMerchant(options:MerchantOptions):ReferenceMercha
     store.startSettlement(id);
     try {
       const settled=await options.facilitator.settle(structuredClone(proof),structuredClone(row.quote.requirements));
-      if(settled.txId!==row.attempt!.txId)return state(id,'unknown');
+      if(settled.txId!==row.txId)return state(id,'unknown');
       if(settled.state==='denied')return state(id,'denied');
       if(settled.state!=='submitted'&&settled.state!=='pending')return state(id,'unknown');
     } catch{return state(id,'unknown');}
@@ -61,11 +61,11 @@ export function createReferenceMerchant(options:MerchantOptions):ReferenceMercha
     lookup,
     async payProof(id,value){
       const row=required(id),proof=await normalizeProof(value,row.quote,options.resourceUrl);
-      if(!row.attempt)validateQuote(row.quote,clock());
+      if(!row.txId)validateQuote(row.quote,clock());
       const inspected=await options.facilitator.inspect(structuredClone(proof));
       const attempt:SignedAttempt=schemas.signedAttempt.parse({txId:inspected.txId,validToSlot:inspected.validToSlot,inputRef:proof.payload.nonce,
         signedCborHex:Buffer.from(proof.payload.transaction,'base64').toString('hex')});
-      if(!row.attempt)validateQuote(row.quote,clock());
+      if(!row.txId)validateQuote(row.quote,clock());
       store.claim(id,attempt,proof);
       const active=inflight.get(id);if(active)return active;
       const work=execute(id,proof).finally(()=>inflight.delete(id));inflight.set(id,work);return work;

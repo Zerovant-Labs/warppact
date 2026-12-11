@@ -5,6 +5,7 @@ import {ContractError,parseJson,schemas,type Quote,type Resource,type SignedAtte
 import {checkResource,resourceHash,confirmedPayment} from './delivery.js';
 
 export type StoredPurchase={intentKey:string;quote:Quote;resource:Resource;resourceHash:string;attempt:SignedAttempt|null;
+  txId:string|null;inputRef:string|null;validToSlot:string|null;cborHash:string|null;
   proof:unknown;proofHash:string|null;verified:boolean;settlementStarted:boolean;deliveredOnce:boolean;state:MerchantResult['state']};
 export type MerchantStore={
   get(purchaseId:string):StoredPurchase|undefined;
@@ -28,21 +29,30 @@ export function openMerchantStore(path:string):MerchantStore {
     const file=lstatSync(path);
     if(!file.isFile()||file.isSymbolicLink()||(file.mode&0o077)!==0) throw unavailable();
     db=new DatabaseSync(path);
-    db.exec('PRAGMA busy_timeout=100; PRAGMA locking_mode=EXCLUSIVE; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON');
+    db.exec('PRAGMA busy_timeout=100; PRAGMA locking_mode=EXCLUSIVE; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON');
     const version=db.prepare('PRAGMA user_version').get()?.user_version;
-    if(version!==0&&version!==1) throw unavailable();
+    if(version!==0&&version!==1&&version!==2) throw unavailable();
     db.exec(`BEGIN IMMEDIATE;
       CREATE TABLE IF NOT EXISTS purchases (
         purchase_id TEXT PRIMARY KEY, intent_key TEXT NOT NULL UNIQUE, network TEXT NOT NULL,
         quote_json TEXT NOT NULL, resource_json TEXT NOT NULL, resource_hash TEXT NOT NULL,
-        attempt_json TEXT, tx_id TEXT, proof_json TEXT, proof_hash TEXT UNIQUE,
+        attempt_json TEXT, tx_id TEXT, input_ref TEXT, valid_to_slot TEXT, cbor_hash TEXT, proof_json TEXT, proof_hash TEXT UNIQUE,
         verified INTEGER NOT NULL DEFAULT 0, settlement_started INTEGER NOT NULL DEFAULT 0,
         delivered_once INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT 'awaiting',
         first_confirmation TEXT, last_observation TEXT, UNIQUE(network,tx_id)
       ) STRICT;
       CREATE TRIGGER IF NOT EXISTS immutable_purchase BEFORE UPDATE OF purchase_id,intent_key,network,quote_json,resource_json,resource_hash ON purchases
       BEGIN SELECT RAISE(ABORT,'Immutable merchant quote'); END;
-      PRAGMA user_version=1; COMMIT;`);
+      `);
+    if(version===1){
+      db.exec('ALTER TABLE purchases ADD COLUMN input_ref TEXT; ALTER TABLE purchases ADD COLUMN valid_to_slot TEXT; ALTER TABLE purchases ADD COLUMN cbor_hash TEXT');
+      for(const row of db.prepare('SELECT purchase_id,attempt_json FROM purchases WHERE attempt_json IS NOT NULL').all()){
+        const attempt=schemas.signedAttempt.parse(parseJson(String(row.attempt_json)));
+        db.prepare('UPDATE purchases SET input_ref=?,valid_to_slot=?,cbor_hash=? WHERE purchase_id=?').run(attempt.inputRef,attempt.validToSlot,resourceHash(Buffer.from(attempt.signedCborHex,'hex')),String(row.purchase_id));
+      }
+      db.exec("UPDATE purchases SET attempt_json=NULL,proof_json=NULL WHERE delivered_once=1 OR state='denied'");
+    }
+    db.exec('PRAGMA user_version=2; COMMIT; PRAGMA wal_checkpoint(TRUNCATE)');
   } catch {try{db?.close();}catch{}throw unavailable();}
   const database=db;
   const read=(row:Record<string,unknown>|undefined):StoredPurchase|undefined=>{
@@ -51,6 +61,8 @@ export function openMerchantStore(path:string):MerchantStore {
     const resource=checkResource(parseJson(String(row.resource_json)) as Resource,String(row.resource_hash));
     return {intentKey:String(row.intent_key),quote,resource,resourceHash:String(row.resource_hash),
       attempt:row.attempt_json===null?null:schemas.signedAttempt.parse(parseJson(String(row.attempt_json))),
+      txId:row.tx_id===null?null:String(row.tx_id),inputRef:row.input_ref===null?null:String(row.input_ref),
+      validToSlot:row.valid_to_slot===null?null:String(row.valid_to_slot),cborHash:row.cbor_hash===null?null:String(row.cbor_hash),
       proof:row.proof_json===null?null:parseJson(String(row.proof_json)),proofHash:row.proof_hash===null?null:String(row.proof_hash),
       verified:row.verified===1,settlementStarted:row.settlement_started===1,deliveredOnce:row.delivered_once===1,
       state:schemas.merchantResult.parse({purchaseId:quote.purchaseId,txId:row.tx_id,state:row.state,resourceHash:null,resource:null,
@@ -75,23 +87,25 @@ export function openMerchantStore(path:string):MerchantStore {
       const row=required(id);schemas.signedAttempt.parse(attempt);
       const encoded=JSON.stringify(proof),hash=resourceHash(new TextEncoder().encode(encoded));
       if(encoded.length>98304)throw new ContractError('INVALID_INPUT','Payment proof too large');
-      if(row.attempt){if(row.attempt.txId!==attempt.txId||row.attempt.inputRef!==attempt.inputRef||row.attempt.signedCborHex!==attempt.signedCborHex||row.attempt.validToSlot!==attempt.validToSlot||row.proofHash!==hash)throw conflict();return row;}
+      const cborHash=resourceHash(Buffer.from(attempt.signedCborHex,'hex'));
+      if(row.txId){if(row.txId!==attempt.txId||row.inputRef!==attempt.inputRef||row.cborHash!==cborHash||row.validToSlot!==attempt.validToSlot||row.proofHash!==hash)throw conflict();return row;}
       const used=database.prepare('SELECT purchase_id FROM purchases WHERE (network=? AND tx_id=?) OR proof_hash=?').get(row.quote.network,attempt.txId,hash);
       if(used)throw conflict();
-      database.prepare("UPDATE purchases SET attempt_json=?,tx_id=?,proof_json=?,proof_hash=?,state='unknown' WHERE purchase_id=?")
-        .run(JSON.stringify(attempt),attempt.txId,encoded,hash,id);
+      database.prepare("UPDATE purchases SET attempt_json=?,tx_id=?,input_ref=?,valid_to_slot=?,cbor_hash=?,proof_json=?,proof_hash=?,state='unknown' WHERE purchase_id=?")
+        .run(JSON.stringify(attempt),attempt.txId,attempt.inputRef,attempt.validToSlot,cborHash,encoded,hash,id);
       return required(id);
     });},
     markVerified(id){tx(()=>{required(id);database.prepare('UPDATE purchases SET verified=1 WHERE purchase_id=?').run(id);});},
     startSettlement(id){tx(()=>{const row=required(id);if(!row.verified||!row.attempt)throw unavailable();database.prepare("UPDATE purchases SET settlement_started=1,state='pending' WHERE purchase_id=?").run(id);});},
-    record(id,state,observation){tx(()=>{
+    record(id,state,observation){const retired=tx(()=>{
       const row=required(id);
       if(!['awaiting','pending','delivered','denied','unknown'].includes(state))throw unavailable();
       if(state==='delivered'&&(!row.verified||!row.settlementStarted||!observation||!confirmedPayment(row.quote,observation)))throw unavailable();
       const encoded=observation?JSON.stringify(schemas.observation.parse(observation)):null;
-      database.prepare('UPDATE purchases SET state=?,delivered_once=MAX(delivered_once,?),first_confirmation=COALESCE(first_confirmation,?),last_observation=? WHERE purchase_id=?')
-        .run(state,state==='delivered'?1:0,state==='delivered'?encoded:null,encoded,id);
-    });},
+      database.prepare("UPDATE purchases SET state=?,delivered_once=MAX(delivered_once,?),first_confirmation=COALESCE(first_confirmation,?),last_observation=?,attempt_json=CASE WHEN ? IN ('delivered','denied') THEN NULL ELSE attempt_json END,proof_json=CASE WHEN ? IN ('delivered','denied') THEN NULL ELSE proof_json END WHERE purchase_id=?")
+        .run(state,state==='delivered'?1:0,state==='delivered'?encoded:null,encoded,state,state,id);
+      return (state==='delivered'||state==='denied')&&row.attempt!==null;
+    });if(retired)guard(()=>database.exec('PRAGMA wal_checkpoint(TRUNCATE)'));},
     close(){if(!closed){closed=true;database.close();}},
   };
 }
