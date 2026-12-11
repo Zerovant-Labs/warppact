@@ -1,5 +1,6 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -16,6 +17,7 @@ const SECRET_ENV_KEYS = [
   'MNEMONIC',
   'WP_AGENT_TOKEN_FILE',
   'WP_DELEGATE_KEY_FILE',
+  'WP_OWNER_KEY_FILE',
   'WP_PAIRING_FILE',
 ];
 
@@ -24,6 +26,8 @@ const HEX_64_RE = /^[0-9a-f]{64}$/;
 const GIT_SHA_RE = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const OUTREF_RE = /^[0-9a-f]{64}#(0|[1-9][0-9]*)$/;
 const SPONSOR_FLOAT_MAX_LOVELACE = 10_000_000n;
+const MIN_CONFIRMATION_DEPTH = 2n;
+const MAX_DEPLOY_FEE_LOVELACE = 2_000_000n;
 
 export const PREPROD_DEFAULTS = Object.freeze({
   network: 'preprod',
@@ -119,16 +123,22 @@ function loadJsonFile(filePath, label) {
   }
 }
 
+function isInsideRepo(targetPath, repoRoot) {
+  const absTarget = resolve(repoRoot, targetPath);
+  const absRepo = resolve(repoRoot);
+  return (
+    absTarget === absRepo ||
+    absTarget.startsWith(`${absRepo}/`) ||
+    absTarget.startsWith(`${absRepo}\\`)
+  );
+}
+
 function assertInsideExternalEnv(merged, repoRoot) {
   const operatorEnvPath = (merged.WP_OPERATOR_ENV ?? '').trim();
   if (!operatorEnvPath) return;
   const absOperator = resolve(repoRoot, operatorEnvPath);
   const absRepo = resolve(repoRoot);
-  const insideRepo =
-    absOperator === absRepo ||
-    absOperator.startsWith(`${absRepo}/`) ||
-    absOperator.startsWith(`${absRepo}\\`);
-  if (insideRepo && absOperator !== resolve(absRepo, '.env')) {
+  if (isInsideRepo(operatorEnvPath, repoRoot) && absOperator !== resolve(absRepo, '.env')) {
     throw new ContractError(
       'INVALID_INPUT',
       'WP_OPERATOR_ENV must live outside the repository checkout',
@@ -430,8 +440,7 @@ export function checkDedicatedAccounts(config) {
   };
 }
 
-/** Probe a configured Cardano Blockfrost-compatible endpoint for readiness and network identity. */
-export async function probeProviderReadiness(options) {
+function normalizeProviderEndpoint(options) {
   const input = assertPlainRecord(options, 'provider readiness config');
   const network = assertBoundedString(input.network, 'network', 16);
   if (!['preprod', 'devnet'].includes(network)) {
@@ -464,25 +473,38 @@ export async function probeProviderReadiness(options) {
       throw new ContractError('INVALID_INPUT', 'Devnet providerUrl must use loopback HTTP');
     }
   }
-
   const fetchImpl = input.fetchImpl ?? globalThis.fetch;
   const timeoutMs = Number.isInteger(input.timeoutMs) && input.timeoutMs > 0 ? input.timeoutMs : 10000;
   const headers = { accept: 'application/json' };
   if (network === 'preprod') {
     headers.project_id = input.projectId.trim();
   }
+  return {
+    network,
+    normalizedBase,
+    projectId: typeof input.projectId === 'string' ? input.projectId.trim() : undefined,
+    fetchImpl,
+    timeoutMs,
+    headers,
+  };
+}
 
-  const getJson = async (suffix) => {
+function createProviderGetter(endpoint) {
+  return async (suffix, { optional = false } = {}) => {
     let response;
     try {
-      response = await fetchImpl(normalizedBase + suffix, {
+      response = await endpoint.fetchImpl(endpoint.normalizedBase + suffix, {
         method: 'GET',
         redirect: 'error',
-        headers,
-        signal: AbortSignal.timeout(timeoutMs),
+        credentials: 'omit',
+        headers: endpoint.headers,
+        signal: AbortSignal.timeout(endpoint.timeoutMs),
       });
     } catch {
       throw new ContractError('PROVIDER_UNAVAILABLE', `Provider probe failed on ${suffix}`);
+    }
+    if (response.status === 404 && optional) {
+      return null;
     }
     if (!response.ok) {
       throw new ContractError(
@@ -496,12 +518,18 @@ export async function probeProviderReadiness(options) {
       throw new ContractError('PROVIDER_UNAVAILABLE', `Provider returned invalid JSON on ${suffix}`);
     }
   };
+}
+
+/** Probe a configured Cardano Blockfrost-compatible endpoint for readiness and network identity. */
+export async function probeProviderReadiness(options) {
+  const endpoint = normalizeProviderEndpoint(options);
+  const getJson = createProviderGetter(endpoint);
 
   const genesis = await getJson('/genesis');
   if (
     !Number.isSafeInteger(genesis?.network_magic) ||
     genesis.network_magic < 0 ||
-    (network === 'preprod' && genesis.network_magic !== PREPROD_DEFAULTS.networkMagic)
+    (endpoint.network === 'preprod' && genesis.network_magic !== PREPROD_DEFAULTS.networkMagic)
   ) {
     throw new ContractError('NETWORK_MISMATCH', 'Provider /genesis network_magic mismatch');
   }
@@ -524,9 +552,10 @@ export async function probeProviderReadiness(options) {
 
   return {
     ready: true,
-    network,
+    network: endpoint.network,
     networkMagic: genesis.network_magic,
     tip: { hash: tipHash, height: String(tip.height), slot: String(tip.slot) },
+    genesis,
   };
 }
 
@@ -835,10 +864,963 @@ function redactErrorMessage(err, env = process.env) {
   return msg;
 }
 
+/** Verify pinned Aiken v1.1.24 is on PATH; G1 hashes forbid Mesh applyParamsToScript fallback. */
+export function ensurePinnedAiken() {
+  let raw;
+  try {
+    raw = execFileSync('aiken', ['--version'], { encoding: 'utf8', timeout: 10000 }).trim();
+  } catch {
+    throw new ContractError(
+      'PROVIDER_UNAVAILABLE',
+      'Pinned Aiken v1.1.24 is required for E07-D script reconstruction and owner recovery',
+    );
+  }
+  if (!/^aiken v1\.1\.24\+/.test(raw)) {
+    throw new ContractError(
+      'PROVIDER_UNAVAILABLE',
+      `Pinned Aiken v1.1.24 is required (found ${raw})`,
+    );
+  }
+  return raw;
+}
+
+function assertExternalStatePath(filePath, repoRoot) {
+  if (typeof filePath !== 'string' || !filePath.trim()) {
+    throw new ContractError('PROVIDER_UNAVAILABLE', 'External file path must be set outside the repository');
+  }
+  const full = resolve(filePath.trim());
+  if (isInsideRepo(full, repoRoot)) {
+    throw new ContractError('INVALID_INPUT', 'External file must reside outside the repository');
+  }
+  return full;
+}
+
+function loadDeployState(statePath, repoRoot) {
+  const full = assertExternalStatePath(statePath, repoRoot);
+  if (!existsSync(full)) return {};
+  return assertPlainRecord(loadJsonFile(full, 'deploy state'), 'deploy state');
+}
+
+function saveDeployState(statePath, state, repoRoot) {
+  const full = assertExternalStatePath(statePath, repoRoot);
+  mkdirSync(dirname(full), { recursive: true });
+  const tmp = `${full}.tmp.${process.pid}`;
+  writeFileSync(tmp, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 });
+  renameSync(tmp, full);
+  try {
+    chmodSync(full, 0o600);
+  } catch {
+    // Windows NTFS ignores POSIX mode bits cleanly.
+  }
+  return full;
+}
+
+async function loadDeployModules() {
+  const [engine, tx, cst, common] = await Promise.all([
+    import('@warppact/engine'),
+    import('@meshsdk/transaction'),
+    import('@meshsdk/core-cst'),
+    import('@meshsdk/common'),
+  ]);
+  return { engine, tx, cst, common };
+}
+
+function assertAllDeployGatesPassed(repoRoot, ledgerStates) {
+  const states = ledgerStates ?? readLedgerGateStates(repoRoot);
+  for (const gateId of PREPROD_DEFAULTS.requiredPrecedingGates) {
+    if (states[gateId] !== 'PASSED') {
+      throw new ContractError(
+        'PROVIDER_UNAVAILABLE',
+        `Gate ${gateId} is ${states[gateId] ?? 'NOT_STARTED'} in planning/integration-ledger.md (expected PASSED)`,
+      );
+    }
+  }
+  return states;
+}
+
+function assertNonOwnerHolderAddress(referenceHolderAddress, accounts) {
+  const holderKeyHash = addressKeyHash(referenceHolderAddress);
+  // engine/blockfrost.ts rejects listing UTxOs on any address holding a reference script,
+  // so reference script outputs must sit outside owner, delegate, and merchant addresses.
+  if ([accounts.ownerKeyHash, accounts.delegateKeyHash, accounts.merchantKeyHash].includes(holderKeyHash)) {
+    throw new ContractError(
+      'INVALID_INPUT',
+      'Reference script holder address must not share a key hash with owner, delegate, or merchant',
+    );
+  }
+  return holderKeyHash;
+}
+
+/** Query live /genesis, tip, and checkpoint block to construct a validated BlockfrostProfile. */
+export async function buildPreprodProfile(options) {
+  const { common } = await loadDeployModules();
+  const network = assertBoundedString(options.network ?? 'preprod', 'network', 16);
+  const genesisHash = assertHex(options.genesisHash, HEX_64_RE, 'genesisHash');
+  const providerUrl =
+    options.providerUrl ?? (network === 'preprod' ? PREPROD_DEFAULTS.providerUrl : undefined);
+  const endpoint = normalizeProviderEndpoint({
+    network,
+    providerUrl,
+    projectId: options.projectId,
+    fetchImpl: options.fetchImpl,
+    timeoutMs: options.timeoutMs,
+  });
+  const getJson = createProviderGetter(endpoint);
+  const probe = await probeProviderReadiness({
+    network,
+    providerUrl: endpoint.normalizedBase,
+    projectId: options.projectId,
+    fetchImpl: options.fetchImpl,
+    timeoutMs: options.timeoutMs,
+  });
+
+  const tipHeight = BigInt(probe.tip.height);
+  const requestedCheckpoint =
+    options.checkpointHeight !== undefined
+      ? BigInt(options.checkpointHeight)
+      : tipHeight >= 20n
+        ? tipHeight - 20n
+        : 0n;
+  if (requestedCheckpoint < 0n || requestedCheckpoint > tipHeight) {
+    throw new ContractError('INVALID_INPUT', 'Checkpoint height exceeds current chain tip');
+  }
+  const checkpointBlock = await getJson(`/blocks/${requestedCheckpoint}`);
+  const checkpointHash = assertHex(checkpointBlock?.hash, HEX_64_RE, 'checkpoint block hash');
+  if (String(checkpointBlock?.height) !== requestedCheckpoint.toString()) {
+    throw new ContractError('PROVIDER_UNAVAILABLE', 'Checkpoint block height mismatch');
+  }
+
+  const slotMs = BigInt(probe.genesis.slot_length) * 1000n;
+  const ttlSlots = String(options.ttlSlots ?? (slotMs > 0n ? 120000n / slotMs : 120n));
+  const meshPreprod = common.networkConfig('preprod');
+  const era =
+    network === 'preprod'
+      ? {
+          zeroTimeMs: String(meshPreprod.slotConfig.zeroTime),
+          zeroSlot: String(meshPreprod.slotConfig.zeroSlot),
+          slotLengthMs: String(meshPreprod.slotConfig.slotLength),
+          ttlSlots,
+        }
+      : {
+          zeroTimeMs: String(BigInt(probe.genesis.system_start) * 1000n),
+          zeroSlot: String(options.zeroSlot ?? '0'),
+          slotLengthMs: slotMs.toString(),
+          ttlSlots,
+        };
+
+  return {
+    profile: {
+      network,
+      baseUrl: endpoint.normalizedBase,
+      genesisHash,
+      checkpoint: { height: requestedCheckpoint.toString(), hash: checkpointHash },
+      genesis: {
+        networkMagic: probe.genesis.network_magic,
+        systemStartMs: String(BigInt(probe.genesis.system_start) * 1000n),
+        epochLength: probe.genesis.epoch_length,
+        slotLengthMs: slotMs.toString(),
+      },
+      era,
+      genesisEndpoint: true,
+    },
+    tip: probe.tip,
+    rawGenesis: probe.genesis,
+  };
+}
+
+/** Reconstruct applied V3 account script via pinned Aiken v1.1.24 and emit unsigned candidate descriptor. */
+export async function prepareCandidateDescriptor(options) {
+  const repoRoot = options.repoRoot ?? process.cwd();
+  const network = assertBoundedString(options.network ?? 'preprod', 'network', 16);
+  if (!['preprod', 'devnet'].includes(network)) {
+    throw new ContractError('NETWORK_MISMATCH', 'Deployment network must be preprod or devnet');
+  }
+  if (!options.skipLedgerCheck) {
+    assertAllDeployGatesPassed(repoRoot, options.ledgerStates);
+  }
+  const ownerKeyHash = assertHex(options.ownerKeyHash, HEX_56_RE, 'ownerKeyHash');
+  const seedRef = assertOutRef(options.seedRef, 'seedRef');
+  const genesisHash = assertHex(options.genesisHash, HEX_64_RE, 'genesisHash');
+
+  const bp = validateBlueprintArtifact({
+    repoRoot,
+    blueprintRelPath: options.blueprintRelPath,
+    blueprintShaRelPath: options.blueprintShaRelPath,
+  });
+  const aikenVersion = ensurePinnedAiken();
+  const blueprintText = readFileSync(
+    resolve(repoRoot, options.blueprintRelPath ?? PREPROD_DEFAULTS.blueprintRelPath),
+    'utf8',
+  );
+
+  const { engine } = await loadDeployModules();
+  const scripts = await engine.createScriptSource({
+    blueprint: blueprintText,
+    blueprintHash: bp.blueprintSha256,
+    network,
+    genesisHash,
+  });
+  const instance = await scripts.derive(ownerKeyHash, seedRef);
+
+  const candidate = {
+    schemaVersion: '1.0.0',
+    status: 'unsigned_candidate',
+    network,
+    genesisHash,
+    blueprintSha256: bp.blueprintSha256,
+    unappliedScriptHash: bp.unappliedScriptHash,
+    appliedScriptHash: instance.scriptHash,
+    plutusVersion: 'PlutusV3',
+    parameterSchema: ['ownerKeyHash', 'seedRef'],
+    parameters: { ownerKeyHash, seedRef },
+    frozenSeedRef: seedRef,
+    scriptAddress: instance.address,
+    markerPolicyId: instance.scriptHash,
+    markerAssetName: PREPROD_DEFAULTS.markerAssetName,
+    accountId: `${network}:${instance.scriptHash}.${PREPROD_DEFAULTS.markerAssetName}`,
+    aikenVersion,
+  };
+
+  if (options.deployStatePath) {
+    const existing = loadDeployState(options.deployStatePath, repoRoot);
+    if (existing.frozenSeedRef && existing.frozenSeedRef !== seedRef) {
+      throw new ContractError(
+        'STALE_STATE',
+        `Existing deploy state binds seed ${existing.frozenSeedRef}; refuse regenerating a different seed`,
+      );
+    }
+    saveDeployState(
+      options.deployStatePath,
+      { ...existing, candidate, frozenSeedRef: seedRef },
+      repoRoot,
+    );
+  }
+
+  return { candidate, instance, scripts, blueprintText };
+}
+
+/** Build an unsigned key-spent transaction publishing the applied V3 account script as a reference output. */
+export async function buildReferencePublishTx(options) {
+  const { tx, cst, common } = await loadDeployModules();
+  const input = assertPlainRecord(options, 'reference publish options');
+  const instance = assertPlainRecord(input.instance, 'script instance');
+  const signerKeyHash = assertHex(input.signerKeyHash, HEX_56_RE, 'signerKeyHash');
+  const referenceHolderAddress = assertBoundedString(input.referenceHolderAddress, 'referenceHolderAddress', 256);
+  const referenceChangeAddress = assertBoundedString(
+    input.referenceChangeAddress ?? input.changeAddress,
+    'referenceChangeAddress',
+    256,
+  );
+  if (addressKeyHash(referenceChangeAddress) !== signerKeyHash) {
+    throw new ContractError('INVALID_INPUT', 'Reference change address must use signerKeyHash');
+  }
+  if (input.accounts) {
+    assertNonOwnerHolderAddress(referenceHolderAddress, checkDedicatedAccounts(input.accounts));
+  }
+
+  const feeUtxo = tx.toUtxo(input.referenceFeeUtxo);
+  if (
+    feeUtxo.datum ||
+    feeUtxo.script ||
+    Object.keys(feeUtxo.value).some((u) => u !== 'lovelace') ||
+    addressKeyHash(feeUtxo.address) !== signerKeyHash
+  ) {
+    throw new ContractError('INVALID_INPUT', 'Reference fee input must be plain ADA controlled by signerKeyHash');
+  }
+  const feeRef = `${feeUtxo.txHash}#${feeUtxo.outputIndex}`;
+  if (input.forbiddenRefs && input.forbiddenRefs.includes(feeRef)) {
+    throw new ContractError('INVALID_INPUT', 'Reference publish fee UTxO must remain separate from seed/creation/collateral UTxOs');
+  }
+
+  const env = assertPlainRecord(input.environment, 'build environment');
+  const networkObj =
+    env.network ??
+    (instance.network === 'preprod'
+      ? common.networkConfig('preprod')
+      : common.customNetwork({
+          name: 'devnet',
+          networkId: 0,
+          magic: 42,
+          systemStart: Number(env.systemStartMs ?? 0),
+          slotLengthMs: 1000,
+          epochLength: 600,
+        }));
+  const params = assertPlainRecord(env.params, 'protocol parameters');
+  const minRefLovelace = tx.minCoin(
+    tx.output({
+      address: referenceHolderAddress,
+      value: {},
+      scriptRef: { code: instance.code, version: 'V3' },
+    }),
+    { coinsPerUtxoSize: params.coinsPerUtxoSize },
+  );
+
+  const builder = new tx.TxBuilder({ network: networkObj, params });
+  const built = await builder.build(
+    [
+      tx.spend.pubKey({ utxo: feeUtxo }),
+      tx.output({
+        address: referenceHolderAddress,
+        value: { lovelace: minRefLovelace },
+        scriptRef: { code: instance.code, version: 'V3' },
+        label: 'reference',
+      }),
+      tx.guard.pubKey({ keyHash: signerKeyHash }),
+    ],
+    {
+      payer: { changeAddress: referenceChangeAddress, utxos: [] },
+      canSelect: () => false,
+    },
+  );
+  const parsed = await new tx.TxBuilder({ network: networkObj }).fromCbor(built.tx, {
+    knownUtxos: [feeUtxo],
+  });
+  const requiredFee = tx.minFee(parsed.prototype, { params, vkeyWitnesses: 1, inputs: [feeUtxo] });
+  if (parsed.fee < requiredFee || parsed.fee > MAX_DEPLOY_FEE_LOVELACE) {
+    throw new ContractError('COST_LIMIT', 'Reference script publish fee outside safety bounds');
+  }
+  if (!parsed.outputs[0]?.script || parsed.outputs[0].script.hash !== instance.scriptHash) {
+    throw new ContractError('INVALID_INPUT', 'Reference output script hash mismatch');
+  }
+  const deserialized = cst.deserializeTx(built.tx);
+  const txId = String(deserialized.getId());
+  const bodyCborHex = Buffer.from(cst.readTransactionItems(built.tx).top.items[0]).toString('hex');
+
+  return {
+    action: 'PublishReference',
+    txId,
+    referenceTxOutRef: `${txId}#0`,
+    unsignedTxCborHex: built.tx,
+    bodyCborHex,
+    fee: parsed.fee.toString(),
+    referenceMinLovelace: minRefLovelace.toString(),
+    referenceHolderAddress,
+    appliedScriptHash: instance.scriptHash,
+    inputs: [feeRef],
+    outputs: parsed.outputs.map((out, index) => ({
+      index: String(index),
+      address: out.address,
+      lovelace: out.value.lovelace.toString(),
+      scriptHash: out.script?.hash ?? null,
+    })),
+  };
+}
+
+/** Build an account Creation draft and unsigned descriptor using E02's createEngineRuntime. */
+export async function buildAccountCreationDraft(options) {
+  const { engine, cst } = await loadDeployModules();
+  const input = assertPlainRecord(options, 'account creation options');
+  const ownerKeyHash = assertHex(input.ownerKeyHash, HEX_56_RE, 'ownerKeyHash');
+  const seedRef = assertOutRef(input.seedRef, 'seedRef');
+  const principal = parseQuantity(input.principal);
+  const reserve = parseQuantity(input.reserve);
+  if (reserve === 0n) {
+    throw new ContractError('INVALID_INPUT', 'Account reserve must be positive');
+  }
+
+  const runtime = engine.createEngineRuntime({
+    ownerKeyHash,
+    provider: input.provider,
+    scripts: input.scripts,
+    descriptors: [],
+    clock: input.clock ?? (() => BigInt(Date.now())),
+    signer: null,
+    delegateFunds: null,
+    ...(input.construct ? { construct: input.construct } : {}),
+  });
+  const built = await runtime.owner.build({
+    descriptor: null,
+    ownerAction: {
+      kind: 'Create',
+      ownerKeyHash,
+      seedRef,
+      principal: principal.toString(),
+      reserve: reserve.toString(),
+    },
+    walletUtxos: input.walletUtxos,
+    changeAddress: input.changeAddress,
+    collateralUtxos: input.collateralUtxos,
+  });
+  const descriptor = await runtime.descriptorForDraft(built.draft);
+  const creationTxId = String(cst.deserializeTx(built.draft.unsignedTxCborHex).getId());
+  return {
+    creationTxId,
+    draft: built.draft,
+    summary: built.summary,
+    descriptor,
+    assemble: (witnesses) => runtime.owner.assemble(built.draft, witnesses),
+  };
+}
+
+async function fetchConfirmedTxWithDepth(getJson, txId, tipHeight, minDepth, label) {
+  const txInfo = await getJson(`/txs/${txId}`, { optional: true });
+  if (!txInfo || txInfo.hash !== txId) {
+    throw new ContractError('NOT_CONFIRMED', `${label} transaction ${txId} is not yet included on-chain`);
+  }
+  if (txInfo.valid_contract !== true) {
+    throw new ContractError('INVALID_INPUT', `${label} transaction ${txId} failed script validation on-chain`);
+  }
+  const height = BigInt(txInfo.block_height);
+  const block = await getJson(`/blocks/${height}`);
+  if (!block || block.hash !== txInfo.block || BigInt(block.slot) !== BigInt(txInfo.slot)) {
+    throw new ContractError('STALE_STATE', `${label} block ${height} disagreed with canonical chain`);
+  }
+  if (tipHeight < height) {
+    throw new ContractError('STALE_STATE', `${label} block ${height} is ahead of tip ${tipHeight}`);
+  }
+  const depth = tipHeight - height + 1n;
+  if (depth < minDepth) {
+    throw new ContractError(
+      'NOT_CONFIRMED',
+      `${label} confirmation depth ${depth} is below required minimum ${minDepth}`,
+    );
+  }
+  return { txInfo, block, depth };
+}
+
+/** Independently read and verify Preprod reference publish + account creation before emitting manifest-v1.json. */
+export async function verifyPreprodDeployment(options) {
+  const { cst } = await loadDeployModules();
+  const repoRoot = options.repoRoot ?? process.cwd();
+  const network = assertBoundedString(options.network ?? 'preprod', 'network', 16);
+  const minDepth =
+    options.minConfirmations !== undefined
+      ? parseQuantity(String(options.minConfirmations))
+      : MIN_CONFIRMATION_DEPTH;
+  if (minDepth < MIN_CONFIRMATION_DEPTH) {
+    throw new ContractError('INVALID_INPUT', 'Confirmation depth must be at least 2 (inclusion + 1 block)');
+  }
+
+  const endpoint = normalizeProviderEndpoint({
+    network,
+    providerUrl: options.providerUrl ?? (network === 'preprod' ? PREPROD_DEFAULTS.providerUrl : undefined),
+    projectId: options.projectId,
+    fetchImpl: options.fetchImpl,
+    timeoutMs: options.timeoutMs,
+  });
+  const getJson = createProviderGetter(endpoint);
+  const probe = await probeProviderReadiness({
+    network,
+    providerUrl: endpoint.normalizedBase,
+    projectId: options.projectId,
+    fetchImpl: options.fetchImpl,
+    timeoutMs: options.timeoutMs,
+  });
+  const tipHeight = BigInt(probe.tip.height);
+
+  const descriptor = assertPlainRecord(options.descriptor, 'descriptor');
+  const referenceTxOutRef = assertOutRef(options.referenceTxOutRef, 'referenceTxOutRef');
+  const [refTxId, refIxStr] = referenceTxOutRef.split('#');
+  const refIx = Number(refIxStr);
+
+  const refConfirm = await fetchConfirmedTxWithDepth(getJson, refTxId, tipHeight, minDepth, 'Reference publish');
+  const refUtxos = await getJson(`/txs/${refTxId}/utxos`);
+  const refOut = Array.isArray(refUtxos?.outputs)
+    ? refUtxos.outputs.find((o) => Number(o?.output_index) === refIx)
+    : null;
+  if (!refOut || refOut.consumed_by_tx !== null) {
+    throw new ContractError('NOT_CONFIRMED', `Reference script output ${referenceTxOutRef} is missing or already spent`);
+  }
+  if (refOut.reference_script_hash !== descriptor.scriptHash) {
+    throw new ContractError('INVALID_INPUT', `Reference output ${referenceTxOutRef} hash mismatch`);
+  }
+  if (options.referenceHolderAddress && refOut.address !== options.referenceHolderAddress) {
+    throw new ContractError('INVALID_INPUT', 'Reference output holder address mismatch');
+  }
+
+  const creationConfirm = await fetchConfirmedTxWithDepth(
+    getJson,
+    descriptor.creationTxId,
+    tipHeight,
+    minDepth,
+    'Account creation',
+  );
+  if ((await options.provider.verifyCreation(descriptor)) !== true) {
+    throw new ContractError('NOT_CONFIRMED', 'Independent engine verifyCreation rejected creation transaction');
+  }
+  const snapshot = await options.provider.snapshot(descriptor);
+  if (!Array.isArray(snapshot?.outputs) || snapshot.outputs.length !== 1) {
+    throw new ContractError('NOT_FOUND', 'Canonical account marker output not found in independent snapshot');
+  }
+
+  const aikenVersion = options.tooling?.aiken ?? ensurePinnedAiken();
+  const bp = validateBlueprintArtifact({
+    repoRoot,
+    blueprintRelPath: options.blueprintRelPath,
+    blueprintShaRelPath: options.blueprintShaRelPath,
+  });
+  const scriptAddress = String(cst.scriptHashToBech32(descriptor.scriptHash, undefined, 0));
+  const minConfirm =
+    creationConfirm.depth < refConfirm.depth ? creationConfirm : refConfirm;
+
+  const manifest = {
+    schemaVersion: EXPECTED_MANIFEST_SCHEMA.schemaVersion,
+    network,
+    genesisHash: descriptor.genesisHash,
+    blueprintSha256: bp.blueprintSha256,
+    appliedScriptHash: descriptor.scriptHash,
+    plutusVersion: EXPECTED_MANIFEST_SCHEMA.plutusVersion,
+    parameterSchema: [...EXPECTED_MANIFEST_SCHEMA.parameterSchema],
+    parameters: { ownerKeyHash: descriptor.ownerKeyHash, seedRef: descriptor.seedRef },
+    scriptAddress,
+    markerPolicyId: descriptor.scriptHash,
+    markerAssetName: EXPECTED_MANIFEST_SCHEMA.markerAssetName,
+    referenceTxOutRef,
+    creationTxId: descriptor.creationTxId,
+    confirmation: {
+      slot: String(minConfirm.block.slot),
+      blockHash: String(minConfirm.block.hash),
+      depth: minConfirm.depth.toString(),
+    },
+    sourceSha: assertHex(options.sourceSha, GIT_SHA_RE, 'sourceSha'),
+    verifiedBy: assertBoundedString(options.verifiedBy ?? 'E07-D deployment verifier', 'verifiedBy', 128),
+    tooling: {
+      node: options.tooling?.node ?? process.version,
+      npm: options.tooling?.npm ?? '10.9.4',
+      aiken: aikenVersion.replace(/^aiken\s+/, ''),
+    },
+  };
+  validateExpectedManifest(manifest, {
+    expectedBlueprintSha256: bp.blueprintSha256,
+    expectedGenesisHash: descriptor.genesisHash,
+    expectedOwnerKeyHash: descriptor.ownerKeyHash,
+    expectedSeedRef: descriptor.seedRef,
+  });
+
+  return { manifest, snapshot, refOut, creationDepth: creationConfirm.depth.toString(), refDepth: refConfirm.depth.toString() };
+}
+
+/**
+ * Orchestrate fail-closed E07-D deployment: candidate descriptor, reference publish, account Create,
+ * independent confirmation check (depth >= 2), and release manifest emission.
+ */
+export async function runPreprodDeployment(options) {
+  const { engine, cst } = await loadDeployModules();
+  const repoRoot = options.repoRoot ?? process.cwd();
+  const env = { ...(options.env ?? {}) };
+  const network = assertBoundedString(env.WP_NETWORK ?? '', 'WP_NETWORK', 16);
+  if (network !== PREPROD_DEFAULTS.network && !options.allowDevnetTest) {
+    throw new ContractError('NETWORK_MISMATCH', 'E07-D deployment requires WP_NETWORK=preprod');
+  }
+  if ((env.WP_SMOKE_MODE ?? '').trim() !== 'authorized') {
+    throw new ContractError('SCOPE_DENIED', 'Separate human authorization (WP_SMOKE_MODE=authorized) is required before public deployment');
+  }
+  if (!options.skipLedgerCheck) {
+    assertAllDeployGatesPassed(repoRoot, options.ledgerStates);
+  }
+  const accounts = checkDedicatedAccounts(options.accounts);
+  assertNonOwnerHolderAddress(options.referenceHolderAddress, accounts);
+  if (typeof options.approveSubmit !== 'function') {
+    throw new ContractError('SCOPE_DENIED', 'Explicit interactive operator confirmation callback (approveSubmit) is required');
+  }
+
+  const statePath = assertExternalStatePath(
+    options.deployStatePath ?? env.WP_DEPLOY_STATE_FILE ?? '',
+    repoRoot,
+  );
+  let state = loadDeployState(statePath, repoRoot);
+
+  const genesisHash = assertHex(
+    options.expectedGenesisHash ?? env.WP_PREPROD_GENESIS_HASH,
+    HEX_64_RE,
+    'WP_PREPROD_GENESIS_HASH',
+  );
+  const { candidate, instance, scripts } = await prepareCandidateDescriptor({
+    repoRoot,
+    network,
+    ownerKeyHash: accounts.ownerKeyHash,
+    seedRef: options.accounts.seedRef,
+    genesisHash,
+    skipLedgerCheck: options.skipLedgerCheck,
+    ledgerStates: options.ledgerStates,
+    deployStatePath: statePath,
+  });
+
+  const providerUrl = (env.WP_PROVIDER_URL ?? '').trim() || PREPROD_DEFAULTS.providerUrl;
+  const projectId = (env.BLOCKFROST_PROJECT_ID ?? '').trim();
+  const { profile } = await buildPreprodProfile({
+    network,
+    providerUrl,
+    projectId,
+    genesisHash,
+    checkpointHeight: options.checkpointHeight,
+    fetchImpl: options.fetchImpl,
+  });
+  const provider = engine.createBlockfrostProvider({
+    ...profile,
+    ...(projectId ? { projectId } : {}),
+    fetch: options.fetchImpl,
+  });
+  const endpoint = normalizeProviderEndpoint({ network, providerUrl, projectId, fetchImpl: options.fetchImpl });
+  const getJson = createProviderGetter(endpoint);
+
+  // Step 1: Publish or reconcile the reference script output before creating the account.
+  let referenceTxOutRef = state.referenceTxOutRef ?? null;
+  if (referenceTxOutRef) {
+    const [existingRefTxId] = referenceTxOutRef.split('#');
+    const seenRef = await getJson(`/txs/${existingRefTxId}`, { optional: true });
+    if (!seenRef) {
+      throw new ContractError(
+        'RECONCILE_REQUIRED',
+        `Previous prospective reference publish tx ${existingRefTxId} is unresolved; reconcile state before retrying`,
+      );
+    }
+  } else {
+    const ctx = await provider.context();
+    const resolved = await provider.resolve([options.accounts.referenceFeeUtxoRef]);
+    const refBuilt = await buildReferencePublishTx({
+      instance,
+      signerKeyHash: options.referenceSignerKeyHash ?? accounts.ownerKeyHash,
+      referenceHolderAddress: options.referenceHolderAddress,
+      referenceChangeAddress: options.referenceChangeAddress,
+      referenceFeeUtxo: resolved[0],
+      forbiddenRefs: [
+        options.accounts.seedRef,
+        options.accounts.feeUtxoRef,
+        options.accounts.collateralUtxoRef,
+      ],
+      environment: {
+        ...ctx.environment,
+        systemStartMs: profile.genesis.systemStartMs,
+      },
+      accounts: options.accounts,
+    });
+    const acceptedRef = await options.approveSubmit('publish_reference', refBuilt);
+    if (acceptedRef !== true) {
+      throw new ContractError('SCOPE_DENIED', 'Operator rejected reference script publication');
+    }
+    // Persist prospective tx ID BEFORE submission to satisfy PREPROD-DEPLOYMENT resume rules.
+    state = {
+      ...loadDeployState(statePath, repoRoot),
+      prospectiveReferenceTxId: refBuilt.txId,
+      referenceTxOutRef: refBuilt.referenceTxOutRef,
+      referenceHolderAddress: options.referenceHolderAddress,
+    };
+    saveDeployState(statePath, state, repoRoot);
+
+    const signedRef = await options.signReferenceTx(refBuilt);
+    const submittedRefTxId = await provider.submit(signedRef);
+    if (submittedRefTxId !== refBuilt.txId) {
+      throw new ContractError('RECONCILE_REQUIRED', 'Reference submission txId mismatch');
+    }
+    referenceTxOutRef = refBuilt.referenceTxOutRef;
+  }
+
+  // Poll/confirm reference output before creation if confirmation hook provided.
+  const minDepth =
+    options.minConfirmations !== undefined
+      ? parseQuantity(String(options.minConfirmations))
+      : MIN_CONFIRMATION_DEPTH;
+  const awaitConfirmation = async (txId, label) => {
+    const maxPolls = Number.isInteger(options.maxPolls) && options.maxPolls > 0 ? options.maxPolls : 24;
+    const pollMs = Number.isInteger(options.pollIntervalMs) && options.pollIntervalMs >= 0 ? options.pollIntervalMs : 5000;
+    for (let attempt = 0; attempt < maxPolls; attempt++) {
+      try {
+        const latest = await getJson('/blocks/latest');
+        return await fetchConfirmedTxWithDepth(getJson, txId, BigInt(latest.height), minDepth, label);
+      } catch (err) {
+        if (!(err instanceof ContractError) || err.code !== 'NOT_CONFIRMED' || attempt + 1 >= maxPolls) {
+          throw err;
+        }
+        if (options.onWaitConfirmation) {
+          await options.onWaitConfirmation(label, txId, attempt);
+        } else if (pollMs > 0) {
+          await new Promise((r) => setTimeout(r, pollMs));
+        }
+      }
+    }
+    throw new ContractError('NOT_CONFIRMED', `${label} confirmation timed out`);
+  };
+  await awaitConfirmation(referenceTxOutRef.split('#')[0], 'Reference publish');
+
+  // Step 2: Build or reconcile E02 Create transaction (owner builder).
+  let descriptor = state.descriptor ?? null;
+  if (descriptor) {
+    const seenCreate = await getJson(`/txs/${descriptor.creationTxId}`, { optional: true });
+    if (!seenCreate) {
+      throw new ContractError(
+        'RECONCILE_REQUIRED',
+        `Previous prospective account creation tx ${descriptor.creationTxId} is unresolved; reconcile before retrying`,
+      );
+    }
+  } else {
+    const resolvedOwnerUtxos = await provider.resolve([
+      options.accounts.seedRef,
+      options.accounts.feeUtxoRef,
+      options.accounts.collateralUtxoRef,
+    ]);
+    const txMod = (await loadDeployModules()).tx;
+    const utxoAsCbor = (u) => cst.toTxUnspentOutput(txMod.toMeshUtxo(u)).toCbor();
+
+    const created = await buildAccountCreationDraft({
+      ownerKeyHash: accounts.ownerKeyHash,
+      seedRef: options.accounts.seedRef,
+      principal: options.accounts.principal,
+      reserve: options.accounts.reserve,
+      provider,
+      scripts,
+      clock: options.clock,
+      walletUtxos: resolvedOwnerUtxos.slice(0, 2).map(utxoAsCbor),
+      collateralUtxos: [utxoAsCbor(resolvedOwnerUtxos[2])],
+      changeAddress: options.ownerChangeAddress,
+    });
+    const acceptedCreate = await options.approveSubmit('create_account', created);
+    if (acceptedCreate !== true) {
+      throw new ContractError('SCOPE_DENIED', 'Operator rejected account creation transaction');
+    }
+
+    descriptor = created.descriptor;
+    state = {
+      ...loadDeployState(statePath, repoRoot),
+      prospectiveCreationTxId: created.creationTxId,
+      descriptor,
+    };
+    saveDeployState(statePath, state, repoRoot);
+
+    const signedCreate = await options.signCreationTx(created);
+    const submittedCreateId = await provider.submit(signedCreate);
+    if (submittedCreateId !== created.creationTxId) {
+      throw new ContractError('RECONCILE_REQUIRED', 'Creation submission txId mismatch');
+    }
+  }
+  await awaitConfirmation(descriptor.creationTxId, 'Account creation');
+
+  const sourceSha =
+    options.sourceSha ??
+    execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' }).trim();
+  const verified = await verifyPreprodDeployment({
+    repoRoot,
+    network,
+    providerUrl,
+    projectId,
+    fetchImpl: options.fetchImpl,
+    descriptor,
+    referenceTxOutRef,
+    referenceHolderAddress: options.referenceHolderAddress,
+    provider,
+    minConfirmations: minDepth,
+    sourceSha,
+    verifiedBy: options.verifiedBy ?? 'E07-D authorized Preprod deployer',
+    tooling: options.tooling,
+  });
+
+  state = {
+    ...loadDeployState(statePath, repoRoot),
+    manifest: verified.manifest,
+  };
+  saveDeployState(statePath, state, repoRoot);
+
+  if (options.writeManifest === true) {
+    const manifestOut = resolve(repoRoot, options.manifestOutRelPath ?? PREPROD_DEFAULTS.manifestRelPath);
+    mkdirSync(dirname(manifestOut), { recursive: true });
+    writeFileSync(manifestOut, `${JSON.stringify(verified.manifest, null, 2)}\n`);
+  }
+
+  return {
+    candidate,
+    descriptor,
+    referenceTxOutRef,
+    manifest: verified.manifest,
+    verification: verified,
+    statePath,
+  };
+}
+
+/** Launch standalone loopback owner recovery using pinned Aiken v1.1.24 and an external provider. */
+export async function startOwnerRecovery(options = {}) {
+  const repoRoot = options.repoRoot ?? process.cwd();
+  const env = { ...(options.env ?? {}) };
+  assertInsideExternalEnv(env, repoRoot);
+  ensurePinnedAiken();
+
+  const network = (env.WP_NETWORK ?? '').trim();
+  if (!['preprod', 'devnet'].includes(network)) {
+    throw new ContractError('PROVIDER_UNAVAILABLE', 'WP_NETWORK must be preprod or devnet for owner recovery');
+  }
+  const manifestRel = (env.WP_MANIFEST ?? '').trim();
+  const manifest = loadJsonFile(manifestRel ? resolve(repoRoot, manifestRel) : '', 'WP_MANIFEST');
+  if (manifest.network !== network || !HEX_64_RE.test(manifest.genesisHash ?? '')) {
+    throw new ContractError('NETWORK_MISMATCH', 'WP_MANIFEST lacks valid network/genesisHash');
+  }
+  const descriptorRel = (env.WP_OWNER_DESCRIPTOR ?? '').trim();
+  const descriptor = loadJsonFile(
+    descriptorRel ? resolve(repoRoot, descriptorRel) : '',
+    'WP_OWNER_DESCRIPTOR',
+  );
+  const pairingPath = (env.WP_PAIRING_FILE ?? '').trim();
+  const pairing = loadJsonFile(pairingPath ? resolve(repoRoot, pairingPath) : '', 'WP_PAIRING_FILE');
+  const operatorCode = assertHex(pairing.operatorCode, HEX_64_RE, 'operatorCode');
+  const providerUrl = (env.WP_PROVIDER_URL ?? '').trim() || (network === 'preprod' ? PREPROD_DEFAULTS.providerUrl : '');
+  const projectId = (env.BLOCKFROST_PROJECT_ID ?? '').trim();
+  const bp = validateBlueprintArtifact({ repoRoot });
+  const blueprintText = readFileSync(resolve(repoRoot, PREPROD_DEFAULTS.blueprintRelPath), 'utf8');
+  const port = options.port !== undefined ? options.port : parsePort(env.WP_OWNER_PORT, 8572, 'WP_OWNER_PORT');
+
+  const { profile } = await buildPreprodProfile({
+    network,
+    providerUrl,
+    projectId,
+    genesisHash: manifest.genesisHash,
+    checkpointHeight: options.checkpointHeight,
+    fetchImpl: options.fetchImpl,
+  });
+  const { engine } = await loadDeployModules();
+  return engine.startRecovery({
+    provider: {
+      ...profile,
+      ...(projectId ? { projectId } : {}),
+      fetch: options.fetchImpl,
+    },
+    blueprint: blueprintText,
+    blueprintHash: bp.blueprintSha256,
+    ownerKeyHash: descriptor.ownerKeyHash,
+    descriptors: [descriptor],
+    operatorCode,
+    port,
+    ...(options.browserBundle !== undefined ? { browserBundle: options.browserBundle } : {}),
+    ...(options.clock !== undefined ? { clock: options.clock } : {}),
+  });
+}
+
+function loadExternalSigningKey(keyFilePath, repoRoot) {
+  const full = assertExternalStatePath(keyFilePath, repoRoot);
+  if (!existsSync(full)) {
+    throw new ContractError('PROVIDER_UNAVAILABLE', 'Missing external signing key file');
+  }
+  const raw = readFileSync(full, 'utf8').trim();
+  if (raw.startsWith('{')) {
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new ContractError('INVALID_INPUT', 'Malformed JSON in external signing key file');
+    }
+    if (typeof parsed?.cborHex === 'string' && parsed.cborHex.trim()) {
+      return parsed.cborHex.trim();
+    }
+    throw new ContractError('INVALID_INPUT', 'External signing key JSON lacks cborHex');
+  }
+  if (!raw) {
+    throw new ContractError('INVALID_INPUT', 'External signing key file is empty');
+  }
+  return raw;
+}
+
+async function deployAccountsFromEnv(env) {
+  return {
+    ownerKeyHash: (env.WP_OWNER_KEY_HASH ?? '').trim(),
+    delegateKeyHash: (env.WP_DELEGATE_KEY_HASH ?? '').trim(),
+    merchantAddress: (env.WP_MERCHANT_ADDRESS ?? '').trim(),
+    sponsorChangeAddress: (env.WP_SPONSOR_CHANGE_ADDRESS ?? '').trim(),
+    seedRef: (env.WP_SEED_REF ?? '').trim(),
+    feeUtxoRef: (env.WP_FEE_UTXO_REF ?? '').trim(),
+    referenceFeeUtxoRef: (env.WP_REFERENCE_FEE_UTXO_REF ?? '').trim(),
+    collateralUtxoRef: (env.WP_COLLATERAL_UTXO_REF ?? '').trim(),
+    principal: (env.WP_PRINCIPAL ?? '').trim(),
+    reserve: (env.WP_RESERVE ?? '').trim(),
+    ...(env.WP_SPONSOR_FLOAT ? { sponsorFloatLovelace: env.WP_SPONSOR_FLOAT.trim() } : {}),
+  };
+}
+
+async function runDeployPreprodCli(argv = process.argv, env = process.env, repoRoot = process.cwd()) {
+  const dryRun = argv.includes('--dry-run');
+  const confirmSubmit = argv.includes('--confirm-submit');
+  const asJson = argv.includes('--json');
+
+  const hasAccountInputs = Boolean((env.WP_OWNER_KEY_HASH ?? '').trim() && (env.WP_SEED_REF ?? '').trim());
+  const accounts = hasAccountInputs ? await deployAccountsFromEnv(env) : undefined;
+  const report = await resolveDeploymentPreflight({
+    repoRoot,
+    env,
+    accounts,
+    expectedGenesisHash: (env.WP_PREPROD_GENESIS_HASH ?? '').trim() || undefined,
+    probeProvider: Boolean(hasAccountInputs && (env.BLOCKFROST_PROJECT_ID ?? '').trim()),
+  });
+
+  if (dryRun) {
+    let candidate = null;
+    if (accounts && (env.WP_PREPROD_GENESIS_HASH ?? '').trim()) {
+      const prepared = await prepareCandidateDescriptor({
+        repoRoot,
+        network: (env.WP_NETWORK ?? '').trim() || 'preprod',
+        ownerKeyHash: accounts.ownerKeyHash,
+        seedRef: accounts.seedRef,
+        genesisHash: env.WP_PREPROD_GENESIS_HASH.trim(),
+        deployStatePath: (env.WP_DEPLOY_STATE_FILE ?? '').trim() || undefined,
+      });
+      candidate = prepared.candidate;
+    }
+    if (asJson) console.log(JSON.stringify({ preflight: report, candidate }, null, 2));
+    else console.log(`Preprod dry-run preflight ready=${report.ready} blockers=${report.blockers.length}`);
+    if (!report.ready && !candidate) process.exit(1);
+    return;
+  }
+
+  if (!report.ready) {
+    if (asJson) console.log(JSON.stringify(report, null, 2));
+    else for (const b of report.blockers) console.error(`[${b.code}] (${b.area}) ${b.detail}`);
+    process.exit(1);
+  }
+  if (!confirmSubmit) {
+    throw new ContractError(
+      'SCOPE_DENIED',
+      'Live Preprod submission requires --confirm-submit and interactive operator confirmation',
+    );
+  }
+  const keyFile = (env.WP_OWNER_KEY_FILE ?? '').trim();
+  const referenceAddress = (env.WP_REFERENCE_ADDRESS ?? '').trim();
+  if (!keyFile || !referenceAddress) {
+    throw new ContractError(
+      'PROVIDER_UNAVAILABLE',
+      'Live CLI submission requires external WP_OWNER_KEY_FILE and WP_REFERENCE_ADDRESS',
+    );
+  }
+  const { tx } = await loadDeployModules();
+  const ownerSigner = tx.keySigner(loadExternalSigningKey(keyFile, repoRoot));
+  const { enterpriseAddress } = await import('@warppact/v1');
+  const ownerEnterprise = enterpriseAddress(accounts.ownerKeyHash);
+  const { createInterface } = await import('node:readline/promises');
+
+  const result = await runPreprodDeployment({
+    repoRoot,
+    env,
+    accounts,
+    referenceHolderAddress: referenceAddress,
+    referenceChangeAddress: ownerEnterprise,
+    ownerChangeAddress: ownerEnterprise,
+    writeManifest: true,
+    minConfirmations: (env.WP_DEPLOYMENT_CONFIRMATIONS ?? '').trim() || '2',
+    approveSubmit: async (stage, detail) => {
+      console.error(`=== APPROVAL REQUIRED: ${stage} ===`);
+      console.error(JSON.stringify({ txId: detail.txId ?? detail.creationTxId, summary: detail.summary ?? detail.outputs, fee: detail.fee ?? detail.draft?.fee }, null, 2));
+      const rl = createInterface({ input: process.stdin, output: process.stderr });
+      try {
+        const answer = await rl.question('Type DEPLOY PREPROD to sign and broadcast: ');
+        return answer.trim() === 'DEPLOY PREPROD';
+      } finally {
+        rl.close();
+      }
+    },
+    signReferenceTx: async (refBuilt) => {
+      const witness = await tx.signWitnesses(ownerSigner, refBuilt.unsignedTxCborHex);
+      return tx.addWitnesses(refBuilt.unsignedTxCborHex, witness);
+    },
+    signCreationTx: async (created) => {
+      const witness = await tx.signWitnesses(ownerSigner, created.draft.unsignedTxCborHex);
+      return created.assemble(witness);
+    },
+  });
+  if (asJson) {
+    console.log(JSON.stringify(result.manifest, null, 2));
+  } else {
+    console.log(`Preprod deployment verified: account=${result.descriptor.accountId} manifest=${PREPROD_DEFAULTS.manifestRelPath}`);
+  }
+}
+
 async function main() {
   if (process.argv.includes('--help')) {
     console.log(
-      'Usage: node release/frontend.mjs [--check | --deploy-preflight [--json] [--probe]]\n' +
+      'Usage: node release/frontend.mjs [--check | --deploy-preflight [--json] [--probe] | --deploy-preprod [--dry-run] [--confirm-submit] [--json] | --recover-owner]\n' +
         'Requires WP_NETWORK, WP_MANIFEST, WP_OWNER_DESCRIPTOR, provider config, and loopback ports.',
     );
     return;
@@ -859,6 +1841,29 @@ async function main() {
     }
     if (!report.ready) {
       process.exit(1);
+    }
+    return;
+  }
+
+  if (process.argv.includes('--deploy-preprod')) {
+    try {
+      await runDeployPreprodCli();
+    } catch (err) {
+      const code = err instanceof ContractError ? err.code : 'PROVIDER_UNAVAILABLE';
+      console.error(`[${code}] ${redactErrorMessage(err)}`);
+      process.exit(code === 'INVALID_INPUT' || code === 'NETWORK_MISMATCH' ? 2 : 1);
+    }
+    return;
+  }
+
+  if (process.argv.includes('--recover-owner')) {
+    try {
+      const service = await startOwnerRecovery({ env: process.env });
+      console.log(`Owner recovery listening at ${service.origin}`);
+    } catch (err) {
+      const code = err instanceof ContractError ? err.code : 'PROVIDER_UNAVAILABLE';
+      console.error(`[${code}] ${redactErrorMessage(err)}`);
+      process.exit(code === 'INVALID_INPUT' || code === 'NETWORK_MISMATCH' ? 2 : 1);
     }
     return;
   }
