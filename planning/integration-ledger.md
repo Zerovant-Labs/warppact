@@ -1921,6 +1921,28 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E07D-4-REVIEW",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-11T21:35:00Z",
+  "pr": "#46",
+  "head": "1c1e67309dab7f941a312224771cbbddb1fa7a20",
+  "tree": "0047172c8c2bb8ebc33bab61ba1bdf047b7dfffc",
+  "base": "dd3dc914 (behind develop 896328ff by the E06-only PR #26 merge; no E07 path affected)",
+  "scope": "release/frontend.mjs: invalidBefore reads validity_start_interval (plus a comment); verification/E07/E07-D.test.mjs regression on a real built Create body (key 8 and key 3 read from raw CBOR, preview equality, a future start refused STALE_STATE); progress note. Transaction construction, reviewDigestOfBody and the authorization gates unchanged.",
+  "ci": "Run 48876150126 on the head: classify, fast, strict, ci-required SUCCESS.",
+  "leadVerified": [
+    "E07-D suite on the head: 5/5 pass",
+    "With only the field name reverted: 3/5, 2 fail ('E07D-4: real Create body reports its key-8 start')",
+    "reviewDigestOfBody at the head reproduces both operator dry-run digests (a1b7dc91…, e103e358…)"
+  ],
+  "nextAction": "The operator reruns the unsigned dry run at 1c1e673. Expected: identical reviewedDigests, and a Create invalidBefore that is non-null and ≤ the observed current slot. Then the deployment authorization request."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
