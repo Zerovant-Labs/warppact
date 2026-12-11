@@ -208,7 +208,7 @@ None of these can sign or submit: none loads a key, and DR-5 attaches no signer.
 |Dry run|Network|Needs|Proves|
 |---|---|---|---|
 |DR-0|none|nothing|The synthetic unsigned Pay is accepted by Aiken, and changed states are refused|
-|DR-1|none|identities; refs and amounts optional|Testnet addresses, distinct keys, approved amounts, and pool ≤ 10 tADA. Prints the derived key hashes and addresses|
+|DR-1|none|identities; refs and amounts optional|Testnet addresses, distinct keys, pool ≤ 10 tADA, and principal and reserve printed for comparison with the approved mandate. Prints the derived key hashes and addresses|
 |DR-2|none, pinned Aiken|owner, seed, genesisHash|The expected account identity (script hash, script address, accountId) before Create, derived from the published G1 blueprint|
 |DR-3|Blockfrost, read-only|key, checkpoint|The seed, fee and collateral UTxOs exist unspent, plain ADA, with the declared amounts and keys, and the delegate address holds only the pool|
 |DR-4|Blockfrost, read-only|key, operator code|The loopback owner service at `http://127.0.0.1:8522`. It builds unsigned Create, Set and other owner drafts for review. Declining in the wallet is the dry run; only the wallet can sign|
@@ -234,9 +234,8 @@ const refs=[a.seedRef,a.feeRef,a.collateralRef];
 if(refs.some(r=>r!==undefined)) {
   if(!refs.every(r=>/^[0-9a-f]{64}#(0|[1-9][0-9]{0,3})$/.test(r??''))||new Set(refs).size!==3)fail('seedRef, feeRef and collateralRef must be distinct txid#index');
   const [principal,reserve,fee,collateral]=[a.principal,a.reserve,a.feeLovelace,a.collateralLovelace].map(lovelace);
-  if(principal!==25000000n||reserve!==5000000n)fail('approved principal 25000000 and reserve 5000000');
   if(fee<3000000n||collateral<3000000n||fee+collateral>10000000n)fail('pool: fee and collateral UTxOs each at least 3 tADA, together at most 10 tADA');
-  out.pool=(fee+collateral).toString();
+  out.principal=principal.toString();out.reserve=reserve.toString();out.pool=(fee+collateral).toString();
 }
 console.log(JSON.stringify({...out,checks:out.pool?'identities and allocation passed':'identities passed; allocation not yet supplied'},null,1));
 JS
@@ -373,20 +372,19 @@ At any time, the owner can Revoke, Withdraw or Close through DR-4 without the ga
 
 With these values, one 2 tADA purchase leaves 8 tADA of lifetime authority. Remaining authority is min(principal, ceiling − spent) = min(23, 8) = 8 tADA.
 
-### Decisions and remaining items (2026-12-11)
+### Lead decisions (`DEC-E02-P-DECISIONS`, PR #21, 2026-12-11)
 
-- **Decided:**
-  - Pay change stays at the delegate enterprise address (plan 04).
-  - Fee and collateral UTxOs stay explicitly selected, and a human rotates their references after each Pay.
-  - The signer backend takes key bytes from E04's preflight.
-- **Forwarded to the lead:** whether E07's distinct sponsor-change check applies only to E07-D's own allocation.
-- **With E04:** the signer equivocation guard below.
+- **DEC-E02-SPONSOR:** E07's separate sponsor-change identity applies only to E07-D's deployment. E02's Pay returns change to the delegate enterprise address (plan 04).
+- **DEC-E02-FEE-UTXO:** fee and collateral UTxOs stay explicitly operator-selected, and a human rotates their references after each Pay. Automatic delegate UTxO discovery belongs to E04-T02; E02 does not build it.
+- **DEC-E02-GRANT:** the provisional mandate above. The final values depend on the merchant quote, the live minimum output and A5. They stay configuration (the allocation file and the owner's Set form) and are never hard-coded in the engine. DR-1 prints principal and reserve for review instead of fixing them.
+- **DEC-E02-SIGNER:** refuse a conflicting body for the same account input, keep identical-attempt idempotency, and fail closed across restarts. Placement and durability must be agreed with E04 and approved by the lead before implementation (below).
+- **Key hand-off:** the backend takes the key material that E04's `prepareSignerEnvironment` returns, and never reopens the key file.
 
-## Signer equivocation guard: design for review with E04
+## Signer equivocation guard: proposal agreed with E04, for lead approval
 
-Prepared, **not implemented**. It goes in E02's `createDelegateSigner` (`off-chain/engine/src/signer.ts`) and needs no change to V1, to E04's worker, socket protocol or store, or to the gateway's reconciliation.
+Prepared, **not implemented**. E02 changes no E04 file, no V1 interface and nothing in the gateway's reconciliation.
 
-**Threat.** The delegate key signs two different Pay bodies that spend the same account state. Only one can be included, because both spend `inputRef`. But if the one that lands is not the attempt the gateway committed, reconciliation reads the chain as `conflicting`, releases the reservation, and a retried purchase can pay the merchant twice (WP-12). Ways this can happen:
+**Threat.** The delegate key signs two different Pay bodies that spend the same account input. Only one can be included. But if the one that lands is not the attempt the gateway committed, reconciliation reads the chain as `conflicting`, releases the reservation, and a retried purchase can pay the merchant twice (WP-12). Ways this can happen:
 - a gateway bug;
 - two gateway processes against one signer;
 - a compromised gateway OS user;
@@ -397,30 +395,45 @@ Prepared, **not implemented**. It goes in E02's `createDelegateSigner` (`off-cha
 - the signed attempt committed (`synchronous=FULL`) before any broadcaster or merchant sees it;
 - start-up failure of operations that were never committed;
 - release on `conflicting` or `expiredUnspent` only at depth 2 or more;
-- the worker's in-flight `busy` set per account, which covers concurrent requests only.
+- the worker's in-flight `busy` set, which covers concurrent requests only.
 
-The guard adds a single property that the gateway's inference relies on: **at any moment, at most one valid signed Pay body exists per account.** It keeps no durable state, reads no chain and makes no lifecycle decision.
+The guard adds one property that the gateway's inference relies on: **for each account input, at most one valid signed body exists.** It reads no chain and makes no lifecycle decision.
 
 **Rules,** applied after the ten checks pass and before signing. Times use the configured era and the signer's own clock.
-1. **Bounded validity.** Refuse `SIGN_DENIED` unless `slotTime(draft.validToSlot) ≤ now + W`, where W = (`ttlSlots` + 1) × `slotLengthMs`. On the pinned profile that is 31 s; profile validation caps it at 121 s. The engine already builds `until ≤ clockSlot + 1 + ttlSlots` (`validityWindow`), so every honest draft passes.
-2. **One live body per account.** The guard keeps an in-memory map from account to `{bodyHash, inputRef, releaseAtMs}`, where `releaseAtMs = slotTime(validToSlot) + M`. M is a clock-skew margin: 30,000 ms by default, and configurable above 0 up to 120,000 ms.
-   - No entry, or the entry's time has passed: record the new body and sign.
-   - Same `bodyHash`: sign again. Ed25519 is deterministic, so this returns byte-identical `signedCborHex`; it is idempotent and creates no new body.
-   - Different `bodyHash`: refuse with `BUSY`. That is an existing V1 code, already `RETRYABLE` at the gateway. The refusal clears by itself at `releaseAtMs`, after which the earlier body can never be included because its ttl has passed.
-3. **Restart quarantine.** For `W + M` after the backend starts, refuse every request with `BUSY`. Any body signed by a previous process has expired by then, so no state has to persist. The cost is at most 151 s of unavailability, or 61 s on the pinned profile with the default margin.
-4. **Size.** At most one entry per configured account. An entry is dropped when its time passes.
-5. **One signer per key.** Exactly one signer process may hold a delegate key. E04's `clearStaleSocket` already refuses a second listener on the same socket; the operator runbook forbids starting the same key file at another socket path.
+1. **Bounded validity.** Refuse `SIGN_DENIED` unless `slotTime(draft.validToSlot) ≤ now + W`, where W = (`ttlSlots` + 1) × `slotLengthMs`. On the pinned profile that is 31 s; profile validation caps it at 121 s. The engine builds `until ≤ clockSlot + 1 + ttlSlots` (`validityWindow`), so every honest draft passes.
+2. **One live body per account input.** The guard keeps a record keyed by `(accountId, inputRef)` holding `{bodyHash, releaseAtMs}`, where `releaseAtMs = slotTime(validToSlot) + M`. M is a clock-skew margin: 30,000 ms by default, and configurable above 0 up to 120,000 ms.
+   - No live record: record the body, then sign.
+   - Same `bodyHash`: sign again. Ed25519 is deterministic, so this returns byte-identical `signedCborHex`. It is idempotent and creates no new body.
+   - Different `bodyHash`: refuse with `BUSY`, an existing V1 code. The refusal clears at `releaseAtMs`; after that the earlier body can never be included, because its ttl has passed.
+   - At the gateway, `BUSY` has two meanings, told apart by phase, `retryable` and `opId`. At intake, when the account is already blocked, it is thrown with `retryable: true` and no operation is created. From `authorizePay`, inside the pipeline, the operation ends `phase=failed`, `error=BUSY`, with its `opId` set and `retryable: false`. Replaying the same intent key returns that failed operation. Nothing was paid, and a new intent key is allowed once the guard clears, as E05's `wallet_pay` text already says.
+   - Records expire at `releaseAtMs`. Each account holds at most 4 live records; beyond that the guard refuses with `BUSY`.
+3. **Fail closed across restarts.** Two options:
+   - **D1, recommended and agreed with E04:** no durable record. For `W + M` after start, measured on a monotonic clock so that a wall-clock step cannot shorten it, the backend refuses every request with `BUSY`. The backend exposes when the quarantine ends (a promise), so E04-T02's entry point can log one fixed, value-free line when it starts and one when it ends. Rule 1 means any body signed by a previous process has expired by then. Nothing is written, so there is no corruption or replay case. The cost is 61 s of unavailability after each signer start on the pinned profile, and at most 241 s.
+   - **D2, if the lead prefers a durable record:** an append-only JSON-lines file `$WP_RUNTIME_DIR/signer-guard.jsonl`, owned by the signer user, mode 0600, in a 0700 directory only the signer can write, outside every checkout. Each line is `{accountId, inputRef, bodyHash, releaseAtMs}`; it holds no key, signature or body. A line is written and fsynced **before** the signature is returned, and the file is replayed at start, with expired lines ignored. If the file is unreadable, malformed or owned by anyone else, the backend falls back to the D1 quarantine rather than starting open. `WP_RUNTIME_DIR` is already in E04's signer environment allowlist.
+4. **One signer per key.** Exactly one signer process may hold a delegate key, and the runbook forbids starting the same key file at another socket path.
+   - E04's `clearStaleSocket` is a liveness probe, not a lock. Two signers started together on a stale socket can both pass it; the later one removes the first one's path, so only the later one is reachable.
+   - The guarantee therefore comes from the later signer's `W + M` quarantine, which covers anything the earlier one signed.
+   - A hard instance lock beside the socket would be an E04 change needing lead approval, and nobody is proposing it now.
 
-**Questions for E04:**
-1. The worker passes a backend `ContractError` code through unchanged, so `BUSY` reaches the gateway. During its pipeline the gateway then ends that operation as `failed` with `BUSY`, which is terminal for the intent key (`operations.ts`). Is it acceptable that an agent retries with a new intent key after at most W + M?
-2. Should E04-T02's live start-up log a fixed, value-free line while the quarantine runs, so the operator can see why requests are `BUSY`?
-3. Is per-account scope (not per-`inputRef`) right for E04? It costs at most W + M of latency between consecutive payments on one account, which is shorter than reaching the gateway's 2-confirmation release on Preprod.
+**Placement.** Proposed: **backend, in `off-chain/engine/src/signer.ts`** (E02-owned), inside `createDelegateSigner`. The backend already holds the verified body hash, the decoded ttl and the era, and it can refuse *before* producing a signature.
+
+The alternative is the worker in `off-chain/gateway/src/signer-worker.ts` (E04-owned). It sees only the returned `SignedAttempt`, so a conflicting signature would exist in memory before the worker discards it, and the worker would need its own era configuration. D2's file, if chosen, is runtime data rather than a repository path, so no ownership registry change is needed.
+
+**E04 review (2026-12-12).** E04 agrees with backend placement, no worker change, D1, the ttl bound and the quarantine. It asked for per-input keying (adopted above) instead of per-account. A per-account rule would give a second honest payment within `W + M` a terminal `BUSY` and burn its intent key. On devnet, and sometimes on Preprod, depth 2 arrives within 61 s, which would hit E04's sequence cases and the G5 demo. E04 changes no code; when E04-T02 is released it adds a gateway case: a backend `BUSY` gives a failed, terminal operation with nothing sent, and a new key works after the guard clears.
+
+**Trade-off for the lead to record.** Per-input keying does not refuse a chained body that spends an earlier attempt's unconfirmed output (`A.txid#i`).
+- This is not equivocation: the two bodies do not conflict, and each is an authorized payment bounded by the validator's budget and cap.
+- The honest gateway never builds one, because it reads state only at depth 2 or more.
+- The ten signer checks use no provider, so the signer cannot tell whether `inputRef` is current.
+- Refusing any input whose transaction ID is a live signed body would again block the honest next payment.
 
 **E02-P tests,** with a synthetic key and an injected clock:
-- a different body for the same account within the window → `BUSY`;
+- a different body for the same account input within the window → `BUSY`;
 - the same body → identical bytes;
 - a new body after `releaseAtMs` → signed;
-- a request during the quarantine → `BUSY`, and signed after it;
+- a body for a different input on the same account → signed (requested by E04);
+- a request during the start-up quarantine → `BUSY`, and signed after it;
 - a ttl beyond W → `SIGN_DENIED`;
 - a second account is unaffected;
+- if D2: write before return, replay after restart, and quarantine on a corrupt file;
 - no refusal ever carries a body, key or path.
