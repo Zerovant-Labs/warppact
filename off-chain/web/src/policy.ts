@@ -1,5 +1,5 @@
 import {addressKeyHash,parseQuantity,type Account} from '@warppact/v1';
-import {h,amount,code,field,list,notice,formatUtc,formatAda,input,adaValue} from './ui.js';
+import {h,amount,code,field,list,stats,notice,formatUtc,formatAda,input,adaValue} from './ui.js';
 import {authority,checkPayment,confidenceNotice,type OwnerForm} from './owner.js';
 
 export function policyView(account:Account,nowMs:bigint):HTMLElement {
@@ -12,12 +12,14 @@ export function policyView(account:Account,nowMs:bigint):HTMLElement {
  section.append(
   h('h2',{id:'wp-policy'},'Delegated spending'),
   confidenceNotice(account)??'',
-  list(
+  stats(
    field('Status',status,'wp-policy-status'),
    field('Lifetime budget',policy.ceiling===null?'Not set':amount(policy.ceiling)),
    field('Spent to date',amount(policy.spent),'wp-spent'),
    field('Budget remaining',amount(remaining)),
    field('Available now',amount(auth.available)),
+  ),
+  list(
    field('Per-payment cap',policy.enabled?amount(policy.cap):'None'),
    field('Delegate key hash',policy.delegateKeyHash?code(policy.delegateKeyHash):'None'),
    field('Approved merchant',policy.payTo?code(policy.payTo):'None'),

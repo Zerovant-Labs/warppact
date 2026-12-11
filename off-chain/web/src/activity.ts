@@ -21,7 +21,7 @@ export function operationItem(op:Operation):HTMLLIElement {
    field('Delivery',DELIVERY_LABEL[op.delivery]),
    field('Transaction',op.txId===null?'Not established':code(op.txId)),
    field('Updated',op.updatedAt.replace('T',' ').replace(/(\.\d+)?Z$/,' UTC')),
-   op.error?field('Error',`${op.error.code}: ${op.error.message}`):document.createDocumentFragment(),
+   op.error?field('Error',`${op.error.code}: ${op.error.message}`):null,
   ),
   receiptLink?h('p',null,receiptLink):null);
 }

@@ -1,5 +1,5 @@
 import {ContractError,addressBytes,enterpriseAddress,parseQuantity,type Account,type Descriptor,type Network,type OwnerAction,type OwnerBuildResult,type OwnerPort,type Quantity} from '@warppact/v1';
-import {h,amount,code,field,list,notice,formatUtc,formatAda,input,adaValue,loading,errorPanel,errorCode,announce,type Input} from './ui.js';
+import {h,amount,code,field,list,stats,notice,formatUtc,formatAda,input,adaValue,loading,errorPanel,errorCode,announce,type Input} from './ui.js';
 import {href} from './routes.js';
 
 // Minimal CIP-30 surface used by the console. Wallet objects are untrusted input.
@@ -129,7 +129,7 @@ export function accountView(account:Account,nowMs:bigint,network:Network):HTMLEl
  section.append(
   h('h2',{id:'wp-balance'},'Balance'),
   confidenceNotice(account)??'',
-  list(
+  stats(
    field('Principal',amount(account.principal),'wp-principal'),
    field('Reserve (minimum output floor)',amount(account.reserve)),
    field(authorityLabel,amount(auth.available),'wp-available'),
@@ -236,7 +236,7 @@ async function ensureFresh(ctx:FlowContext,stateRef:string|null):Promise<void> {
  if(fresh.confidence!=='confirmed')throw new Halt(notice('warn','Account not confirmed','The account has an unconfirmed change or could not be refreshed. Wait for confirmation, then review again.'));
 }
 
-function actionFields(action:OwnerAction,summary:OwnerBuildResult['summary'],ctx:FlowContext):DocumentFragment[] {
+function actionFields(action:OwnerAction,summary:OwnerBuildResult['summary'],ctx:FlowContext):HTMLDivElement[] {
  switch(action.kind){
   case 'Create':return [field('Principal',amount(action.principal)),field('Reserve (minimum output floor)',amount(action.reserve)),field('Owner key hash',code(action.ownerKeyHash)),field('Seed input',code(action.seedRef)),field('New account ID',code(summary.accountId),'wp-review-account')];
   case 'Fund':return [field('Add to principal',amount(action.deltaPrincipal)),field('Add to reserve',amount(action.deltaReserve))];
