@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, generateKeyPairSync } from 'node:crypto';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -869,6 +869,113 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
     assert.equal(extDry.creationEstimate.principalLovelace, '25000000');
     assert.equal(extDry.creationEstimate.reserveLovelace, '5000000');
     assert.equal(extDry.creationEstimate.accountOutputLovelace, '30000000');
+    assert.equal(extDry.signingPath.ownerKeyVerified, true);
+
+    // Owner key hash verification fails closed when WP_OWNER_KEY_FILE disagrees with WP_OWNER_KEY_HASH
+    const wrongPair = generateKeyPairSync('ed25519');
+    const wrongPriv = wrongPair.privateKey.export({ format: 'der', type: 'pkcs8' }).subarray(-32);
+    const wrongKeyFile = join(extDir, 'wrong-owner.skey');
+    writeFileSync(
+      wrongKeyFile,
+      `${JSON.stringify({ type: 'PaymentSigningKeyShelley_ed25519', cborHex: `5820${wrongPriv.toString('hex')}` })}\n`,
+      { mode: 0o600 },
+    );
+    assert.throws(
+      () => deploy.loadExternalSigningKey(wrongKeyFile, ROOT, ownerKeyHash),
+      { code: 'INVALID_INPUT' },
+    );
+    await assert.rejects(
+      deploy.computeDeploymentDryRun({
+        repoRoot: ROOT,
+        env: { WP_OPERATOR_ENV: extEnvFile, WP_OWNER_KEY_FILE: wrongKeyFile },
+      }),
+      { code: 'INVALID_INPUT' },
+    );
+    const wrongPreflight = await deploy.resolveDeploymentPreflight({
+      repoRoot: ROOT,
+      env: { WP_OPERATOR_ENV: extEnvFile, WP_OWNER_KEY_FILE: wrongKeyFile, WP_SMOKE_MODE: 'authorized' },
+      accounts: {
+        ownerKeyHash,
+        delegateKeyHash: delegateHash,
+        merchantAddress: merchantAddr,
+        sponsorChangeAddress: sponsorAddr,
+        seedRef: `${seedTx}#0`,
+        feeUtxoRef: `${feeTx}#0`,
+        referenceFeeUtxoRef: `${refFeeTx}#0`,
+        collateralUtxoRef: `${colTx}#0`,
+        principal: '25000000',
+        reserve: '5000000',
+      },
+    });
+    assert.equal(wrongPreflight.ready, false);
+    assert.ok(wrongPreflight.blockers.some((b) => b.area === 'ownerKey' && b.code === 'INVALID_INPUT'));
+
+    // Symlink rejection (directory symlink/junction everywhere + direct/dangling file symlinks where OS allows)
+    const symDir = join(tmpdir(), `wp-e07-d-sym-${process.pid}-${Date.now()}`);
+    t.after(() => rmSync(symDir, { recursive: true, force: true }));
+    symlinkSync(extDir, symDir, process.platform === 'win32' ? 'junction' : 'dir');
+    assert.throws(
+      () => deploy.loadExternalSigningKey(join(symDir, 'owner.skey'), ROOT, ownerKeyHash),
+      { code: 'INVALID_INPUT' },
+    );
+    const symEnvRes = spawnSync(
+      process.execPath,
+      ['release/frontend.mjs', '--deploy-preprod', '--dry-run', '--json'],
+      { cwd: ROOT, env: { ...process.env, WP_OPERATOR_ENV: join(symDir, 'operator.env') }, encoding: 'utf8' },
+    );
+    assert.notEqual(symEnvRes.status, 0);
+    assert.match(symEnvRes.stderr, /INVALID_INPUT/);
+    await assert.rejects(
+      deploy.runPreprodDeployment({
+        repoRoot: ROOT,
+        env: { WP_NETWORK: 'preprod', WP_SMOKE_MODE: 'authorized', WP_DEPLOY_STATE_FILE: join(symDir, 'deploy-state.json') },
+        accounts: {
+          ownerKeyHash,
+          delegateKeyHash: delegateHash,
+          merchantAddress: merchantAddr,
+          sponsorChangeAddress: sponsorAddr,
+          seedRef: `${seedTx}#0`,
+          feeUtxoRef: `${feeTx}#0`,
+          referenceFeeUtxoRef: `${refFeeTx}#0`,
+          collateralUtxoRef: `${colTx}#0`,
+          principal: '25000000',
+          reserve: '5000000',
+        },
+        referenceHolderAddress: refHolderAddr,
+        approveSubmit: async () => true,
+      }),
+      { code: 'INVALID_INPUT' },
+    );
+
+    if (process.platform !== 'win32') {
+      const symKeyFile = join(extDir, 'link-owner.skey');
+      const danglingKeyFile = join(extDir, 'dangling-owner.skey');
+      const symEnvFile = join(extDir, 'link-operator.env');
+      symlinkSync(ownerKeyFile, symKeyFile);
+      symlinkSync(join(extDir, 'nonexistent.skey'), danglingKeyFile);
+      symlinkSync(extEnvFile, symEnvFile);
+      assert.throws(() => deploy.loadExternalSigningKey(symKeyFile, ROOT, ownerKeyHash), { code: 'INVALID_INPUT' });
+      assert.throws(() => deploy.loadExternalSigningKey(danglingKeyFile, ROOT, ownerKeyHash), { code: 'INVALID_INPUT' });
+
+      // Restrictive mode-0600 check on WP_OPERATOR_ENV on POSIX
+      chmodSync(extEnvFile, 0o644);
+      const openEnvRes = spawnSync(
+        process.execPath,
+        ['release/frontend.mjs', '--deploy-preprod', '--dry-run', '--json'],
+        { cwd: ROOT, env: { ...process.env, WP_OPERATOR_ENV: extEnvFile }, encoding: 'utf8' },
+      );
+      chmodSync(extEnvFile, 0o600);
+      assert.notEqual(openEnvRes.status, 0);
+      assert.match(openEnvRes.stderr, /INVALID_INPUT/);
+
+      const symEnvLinkRes = spawnSync(
+        process.execPath,
+        ['release/frontend.mjs', '--deploy-preprod', '--dry-run', '--json'],
+        { cwd: ROOT, env: { ...process.env, WP_OPERATOR_ENV: symEnvFile }, encoding: 'utf8' },
+      );
+      assert.notEqual(symEnvLinkRes.status, 0);
+      assert.match(symEnvLinkRes.stderr, /INVALID_INPUT/);
+    }
 
     // Missing --confirm-submit fails closed with SCOPE_DENIED even when WP_SMOKE_MODE=authorized
     const noConfirmRes = spawnSync(
@@ -880,7 +987,7 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
     assert.match(noConfirmRes.stderr, /SCOPE_DENIED/);
 
     // Verify keySigner + signWitnesses + addWitnesses + created.assemble signing path matches ownerKeyHash
-    const ownerSigner = tx.keySigner(deploy.loadExternalSigningKey(ownerKeyFile, ROOT));
+    const ownerSigner = tx.keySigner(deploy.loadExternalSigningKey(ownerKeyFile, ROOT, ownerKeyHash));
     const deployRes = await deploy.runPreprodDeployment({
       repoRoot: ROOT,
       env: { WP_OPERATOR_ENV: extEnvFile, WP_SMOKE_MODE: 'authorized' },
@@ -907,6 +1014,21 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
       onWaitConfirmation: async () => chain.addBlock(chain.tip().slot + 20),
       approveSubmit: async () => true,
       signReferenceTx: async (refBuilt) => {
+        await deploy.verifySignerMatchesKeyHash(
+          ownerSigner,
+          refBuilt.txId,
+          refBuilt.unsignedTxCborHex,
+          ownerKeyHash,
+        );
+        await assert.rejects(
+          deploy.verifySignerMatchesKeyHash(
+            tx.keySigner(deploy.loadExternalSigningKey(wrongKeyFile, ROOT)),
+            refBuilt.txId,
+            refBuilt.unsignedTxCborHex,
+            ownerKeyHash,
+          ),
+          { code: 'INVALID_INPUT' },
+        );
         const w = await tx.signWitnesses(ownerSigner, refBuilt.unsignedTxCborHex);
         return tx.addWitnesses(refBuilt.unsignedTxCborHex, w);
       },

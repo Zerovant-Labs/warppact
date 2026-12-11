@@ -1,8 +1,22 @@
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { createHash, createPrivateKey, createPublicKey, randomBytes } from 'node:crypto';
+import {
+  chmodSync,
+  closeSync,
+  constants,
+  existsSync,
+  fstatSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { blake2b } from 'blakejs';
 import {
   ContractError,
   addressBytes,
@@ -10,6 +24,9 @@ import {
   parseQuantity,
   requireLive,
 } from '@warppact/v1';
+
+const PKCS8_ED25519_PREFIX = Buffer.from('302e020100300506032b657004220420', 'hex');
+const DARWIN_SYSTEM_SYMLINKS = new Set(['/tmp', '/var', '/etc']);
 
 const SECRET_ENV_KEYS = [
   'BLOCKFROST_PROJECT_ID',
@@ -88,9 +105,8 @@ export const EXPECTED_MANIFEST_SCHEMA = Object.freeze({
   markerAssetName: '5750',
 });
 
-function parseEnvFile(filePath) {
+function parseEnvText(text) {
   const result = {};
-  const text = readFileSync(filePath, 'utf8');
   for (const rawLine of text.split(/\r?\n/)) {
     const line = rawLine.trim();
     if (!line || line.startsWith('#')) continue;
@@ -144,21 +160,127 @@ function isInsideRepo(targetPath, repoRoot) {
   );
 }
 
+function assertNoSymlinkPath(absPath, label, { allowDirectoryOnly = false } = {}) {
+  let cur = absPath;
+  for (;;) {
+    try {
+      const st = lstatSync(cur);
+      if (st.isSymbolicLink() && (process.platform !== 'darwin' || !DARWIN_SYSTEM_SYMLINKS.has(cur))) {
+        throw new ContractError(
+          'INVALID_INPUT',
+          `${label} must not reference or traverse a symbolic link`,
+        );
+      }
+      if (cur === absPath && !allowDirectoryOnly && !st.isFile()) {
+        throw new ContractError('INVALID_INPUT', `${label} must be a regular file`);
+      }
+    } catch (err) {
+      if (err instanceof ContractError) throw err;
+      if (err?.code !== 'ENOENT') {
+        throw new ContractError('INVALID_INPUT', `Unable to inspect ${label}`);
+      }
+    }
+    const parent = dirname(cur);
+    if (parent === cur) break;
+    cur = parent;
+  }
+}
+
+function resolveRealPathMaybeMissing(absTarget) {
+  const pending = [];
+  let cur = absTarget;
+  while (!existsSync(cur)) {
+    const parent = dirname(cur);
+    if (parent === cur) return absTarget;
+    pending.unshift(cur.slice(parent.length).replace(/^[\\/]+/, ''));
+    cur = parent;
+  }
+  const baseReal = realpathSync(cur);
+  return pending.length > 0 ? resolve(baseReal, ...pending) : baseReal;
+}
+
+function assertRealPathOutsideRepo(absTarget, repoRoot, { allowDotEnv = false, label = 'External file' } = {}) {
+  const absRepo = resolve(repoRoot);
+  const dotEnvPath = resolve(absRepo, '.env');
+  const isLexicalInside = isInsideRepo(absTarget, absRepo);
+  if (isLexicalInside && !(allowDotEnv && absTarget === dotEnvPath)) {
+    throw new ContractError('INVALID_INPUT', `${label} must reside outside the repository checkout`);
+  }
+  const realRepo = existsSync(absRepo) ? realpathSync(absRepo) : absRepo;
+  const realTarget = resolveRealPathMaybeMissing(absTarget);
+  const isRealInside = isInsideRepo(realTarget, realRepo);
+  if (isRealInside && !(allowDotEnv && absTarget === dotEnvPath && realTarget === resolveRealPathMaybeMissing(dotEnvPath))) {
+    throw new ContractError('INVALID_INPUT', `${label} must reside outside the repository checkout`);
+  }
+}
+
+function readProtectedExternalText(absPath, label, { enforceMode0600 = true } = {}) {
+  assertNoSymlinkPath(absPath, label);
+  let targetStat;
+  try {
+    targetStat = lstatSync(absPath);
+  } catch (err) {
+    if (err?.code === 'ENOENT') {
+      throw new ContractError('PROVIDER_UNAVAILABLE', `Missing ${label} file`);
+    }
+    throw new ContractError('INVALID_INPUT', `Unable to inspect ${label}`);
+  }
+  if (targetStat.isSymbolicLink()) {
+    throw new ContractError('INVALID_INPUT', `${label} must not reference or traverse a symbolic link`);
+  }
+  if (!targetStat.isFile()) {
+    throw new ContractError('INVALID_INPUT', `${label} must be a regular file`);
+  }
+  if (process.platform === 'win32') {
+    return readFileSync(absPath, 'utf8');
+  }
+  let fd;
+  try {
+    fd = openSync(
+      absPath,
+      constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
+    );
+  } catch (err) {
+    if (err?.code === 'ELOOP') {
+      throw new ContractError('INVALID_INPUT', `${label} must not be a symbolic link`);
+    }
+    if (err?.code === 'ENOENT') {
+      throw new ContractError('PROVIDER_UNAVAILABLE', `Missing ${label} file`);
+    }
+    throw new ContractError('INVALID_INPUT', `Unable to open ${label}`);
+  }
+  try {
+    const fdStat = fstatSync(fd);
+    if (!fdStat.isFile()) {
+      throw new ContractError('INVALID_INPUT', `${label} must be a regular file`);
+    }
+    if (enforceMode0600 && (fdStat.mode & 0o077) !== 0) {
+      throw new ContractError(
+        'INVALID_INPUT',
+        `${label} must enforce restrictive mode 0600 (operator-only access)`,
+      );
+    }
+    if (typeof process.getuid === 'function' && fdStat.uid !== process.getuid()) {
+      throw new ContractError('INVALID_INPUT', `${label} must belong to the current operator user`);
+    }
+    return readFileSync(fd, 'utf8');
+  } finally {
+    closeSync(fd);
+  }
+}
+
 function assertInsideExternalEnv(merged, repoRoot) {
   const operatorEnvPath = (merged.WP_OPERATOR_ENV ?? '').trim();
   if (!operatorEnvPath) return;
   const absOperator = resolve(repoRoot, operatorEnvPath);
   const absRepo = resolve(repoRoot);
-  if (isInsideRepo(operatorEnvPath, repoRoot) && absOperator !== resolve(absRepo, '.env')) {
-    throw new ContractError(
-      'INVALID_INPUT',
-      'WP_OPERATOR_ENV must live outside the repository checkout',
-    );
-  }
-  if (!existsSync(absOperator)) {
-    throw new ContractError('PROVIDER_UNAVAILABLE', 'WP_OPERATOR_ENV file does not exist');
-  }
-  const fileValues = parseEnvFile(absOperator);
+  assertNoSymlinkPath(absOperator, 'WP_OPERATOR_ENV');
+  assertRealPathOutsideRepo(absOperator, repoRoot, { allowDotEnv: true, label: 'WP_OPERATOR_ENV' });
+  const isDotEnv = absOperator === resolve(absRepo, '.env');
+  const raw = readProtectedExternalText(absOperator, 'WP_OPERATOR_ENV', {
+    enforceMode0600: !isDotEnv,
+  });
+  const fileValues = parseEnvText(raw);
   for (const [k, v] of Object.entries(fileValues)) {
     if (!(k in merged) || merged[k] === '') {
       merged[k] = v;
@@ -700,6 +822,16 @@ export async function resolveDeploymentPreflight(options = {}) {
     }
   }
 
+  const keyFile = (merged.WP_OWNER_KEY_FILE ?? '').trim();
+  if (keyFile) {
+    try {
+      const expectedKeyHash = accounts?.ownerKeyHash || ((merged.WP_OWNER_KEY_HASH ?? '').trim() || undefined);
+      loadExternalSigningKey(keyFile, repoRoot, expectedKeyHash);
+    } catch (err) {
+      blockers.push({ code: err instanceof ContractError ? err.code : 'INVALID_INPUT', area: 'ownerKey', detail: err.message });
+    }
+  }
+
   let manifestSummary = null;
   const manifestRel = (merged.WP_MANIFEST ?? '').trim();
   if (manifestRel) {
@@ -895,28 +1027,53 @@ export function ensurePinnedAiken() {
   return raw;
 }
 
-function assertExternalStatePath(filePath, repoRoot) {
+function assertExternalStatePath(filePath, repoRoot, label = 'External file') {
   if (typeof filePath !== 'string' || !filePath.trim()) {
-    throw new ContractError('PROVIDER_UNAVAILABLE', 'External file path must be set outside the repository');
+    throw new ContractError('PROVIDER_UNAVAILABLE', `${label} path must be set outside the repository`);
   }
   const full = resolve(filePath.trim());
-  if (isInsideRepo(full, repoRoot)) {
-    throw new ContractError('INVALID_INPUT', 'External file must reside outside the repository');
-  }
+  assertNoSymlinkPath(full, label);
+  assertRealPathOutsideRepo(full, repoRoot, { allowDotEnv: false, label });
   return full;
 }
 
 function loadDeployState(statePath, repoRoot) {
-  const full = assertExternalStatePath(statePath, repoRoot);
-  if (!existsSync(full)) return {};
-  return assertPlainRecord(loadJsonFile(full, 'deploy state'), 'deploy state');
+  const full = assertExternalStatePath(statePath, repoRoot, 'WP_DEPLOY_STATE_FILE');
+  let st;
+  try {
+    st = lstatSync(full);
+  } catch (err) {
+    if (err?.code === 'ENOENT') return {};
+    throw new ContractError('INVALID_INPUT', 'Unable to inspect deploy state file');
+  }
+  if (st.isSymbolicLink() || !st.isFile()) {
+    throw new ContractError('INVALID_INPUT', 'WP_DEPLOY_STATE_FILE must be a regular file, not a symbolic link');
+  }
+  const raw = readProtectedExternalText(full, 'WP_DEPLOY_STATE_FILE', { enforceMode0600: true });
+  try {
+    return assertPlainRecord(JSON.parse(raw), 'deploy state');
+  } catch (err) {
+    if (err instanceof ContractError) throw err;
+    throw new ContractError('INVALID_INPUT', 'Invalid JSON in deploy state file');
+  }
 }
 
 function saveDeployState(statePath, state, repoRoot) {
-  const full = assertExternalStatePath(statePath, repoRoot);
-  mkdirSync(dirname(full), { recursive: true });
-  const tmp = `${full}.tmp.${process.pid}`;
-  writeFileSync(tmp, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 });
+  const full = assertExternalStatePath(statePath, repoRoot, 'WP_DEPLOY_STATE_FILE');
+  const parent = dirname(full);
+  assertNoSymlinkPath(parent, 'WP_DEPLOY_STATE_FILE directory', { allowDirectoryOnly: true });
+  mkdirSync(parent, { recursive: true });
+  const tmp = `${full}.tmp.${process.pid}.${randomBytes(6).toString('hex')}`;
+  const fd = openSync(
+    tmp,
+    constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0),
+    0o600,
+  );
+  try {
+    writeFileSync(fd, `${JSON.stringify(state, null, 2)}\n`, 'utf8');
+  } finally {
+    closeSync(fd);
+  }
   renameSync(tmp, full);
   try {
     chmodSync(full, 0o600);
@@ -1694,18 +1851,72 @@ export async function startOwnerRecovery(options = {}) {
   });
 }
 
-export function loadExternalSigningKey(keyFilePath, repoRoot) {
-  const full = assertExternalStatePath(keyFilePath, repoRoot);
-  if (!existsSync(full)) {
-    throw new ContractError('PROVIDER_UNAVAILABLE', 'Missing external signing key file');
+/**
+ * Derive Cardano Blake2b-224 payment key hash from Shelley 5820 CBOR hex or 64-hex Ed25519 seed.
+ * Returns null for extended/bech32 formats that require async Mesh keySigner verification.
+ */
+export function deriveSigningKeyHash(keyMaterial) {
+  if (typeof keyMaterial !== 'string') {
+    throw new ContractError('INVALID_INPUT', 'Expected signing key string');
   }
-  if (process.platform !== 'win32') {
-    const mode = statSync(full).mode;
-    if ((mode & 0o077) !== 0) {
-      throw new ContractError('INVALID_INPUT', 'External signing key file must enforce mode 0600 (operator-only access)');
-    }
+  const trimmed = keyMaterial.trim();
+  let seedHex = null;
+  if (/^5820[0-9a-fA-F]{64}$/.test(trimmed)) {
+    seedHex = trimmed.slice(4);
+  } else if (/^[0-9a-fA-F]{64}$/.test(trimmed)) {
+    seedHex = trimmed;
+  } else {
+    return null;
   }
-  const raw = readFileSync(full, 'utf8').trim();
+  const privKey = createPrivateKey({
+    key: Buffer.concat([PKCS8_ED25519_PREFIX, Buffer.from(seedHex, 'hex')]),
+    format: 'der',
+    type: 'pkcs8',
+  });
+  const spki = createPublicKey(privKey).export({ format: 'der', type: 'spki' });
+  const pubRaw = spki.subarray(-32);
+  return Buffer.from(blake2b(pubRaw, undefined, 28)).toString('hex');
+}
+
+/** Verify an external signing key string derives the expected 28-byte ownerKeyHash synchronously when possible. */
+export function verifyExternalKeyHash(keyMaterial, expectedOwnerKeyHash) {
+  const expected = assertHex(expectedOwnerKeyHash, HEX_56_RE, 'expectedOwnerKeyHash');
+  const derived = deriveSigningKeyHash(keyMaterial);
+  if (derived !== null && derived !== expected) {
+    throw new ContractError(
+      'INVALID_INPUT',
+      'WP_OWNER_KEY_FILE public key hash does not match WP_OWNER_KEY_HASH',
+    );
+  }
+  return derived;
+}
+
+/** Verify any Mesh keySigner instance signs for expectedOwnerKeyHash on an unsigned transaction CBOR. */
+export async function verifySignerMatchesKeyHash(signer, txIdHex, unsignedTxCborHex, expectedOwnerKeyHash) {
+  const expected = assertHex(expectedOwnerKeyHash, HEX_56_RE, 'expectedOwnerKeyHash');
+  const matches = await signer.signTxHash({
+    txHash: txIdHex,
+    tx: unsignedTxCborHex,
+  });
+  if (!Array.isArray(matches) || matches.length === 0) {
+    throw new ContractError(
+      'INVALID_INPUT',
+      'WP_OWNER_KEY_FILE signer does not derive WP_OWNER_KEY_HASH',
+    );
+  }
+  const vkeyBytes = Buffer.from(String(matches[0].vkey ?? ''), 'hex');
+  if (vkeyBytes.length !== 32 || Buffer.from(blake2b(vkeyBytes, undefined, 28)).toString('hex') !== expected) {
+    throw new ContractError(
+      'INVALID_INPUT',
+      'WP_OWNER_KEY_FILE verification key hash disagrees with WP_OWNER_KEY_HASH',
+    );
+  }
+}
+
+export function loadExternalSigningKey(keyFilePath, repoRoot, expectedOwnerKeyHash) {
+  const full = assertExternalStatePath(keyFilePath, repoRoot, 'WP_OWNER_KEY_FILE');
+  const raw = readProtectedExternalText(full, 'WP_OWNER_KEY_FILE', { enforceMode0600: true }).trim();
+  let keyMaterial;
   if (raw.startsWith('{')) {
     let parsed;
     try {
@@ -1714,14 +1925,20 @@ export function loadExternalSigningKey(keyFilePath, repoRoot) {
       throw new ContractError('INVALID_INPUT', 'Malformed JSON in external signing key file');
     }
     if (typeof parsed?.cborHex === 'string' && parsed.cborHex.trim()) {
-      return parsed.cborHex.trim();
+      keyMaterial = parsed.cborHex.trim();
+    } else {
+      throw new ContractError('INVALID_INPUT', 'External signing key JSON lacks cborHex');
     }
-    throw new ContractError('INVALID_INPUT', 'External signing key JSON lacks cborHex');
+  } else {
+    if (!raw) {
+      throw new ContractError('INVALID_INPUT', 'External signing key file is empty');
+    }
+    keyMaterial = raw;
   }
-  if (!raw) {
-    throw new ContractError('INVALID_INPUT', 'External signing key file is empty');
+  if (expectedOwnerKeyHash !== undefined) {
+    verifyExternalKeyHash(keyMaterial, expectedOwnerKeyHash);
   }
-  return raw;
+  return keyMaterial;
 }
 
 /**
@@ -1753,10 +1970,15 @@ export async function computeDeploymentDryRun(options = {}) {
     fetchImpl: options.fetchImpl,
   });
 
-  const ownerKeyHash = configuredAccounts?.ownerKeyHash || '11'.repeat(28);
+  const explicitOwnerHash = configuredAccounts?.ownerKeyHash || (env.WP_OWNER_KEY_HASH ?? '').trim();
+  const ownerKeyHash = explicitOwnerHash || '11'.repeat(28);
   const seedRef = configuredAccounts?.seedRef || `${'44'.repeat(32)}#0`;
-  const delegateKeyHash = configuredAccounts?.delegateKeyHash || '22'.repeat(28);
-  const merchantAddress = configuredAccounts?.merchantAddress || v1.enterpriseAddress('33'.repeat(28));
+  const delegateKeyHash =
+    configuredAccounts?.delegateKeyHash || (env.WP_DELEGATE_KEY_HASH ?? '').trim() || '22'.repeat(28);
+  const merchantAddress =
+    configuredAccounts?.merchantAddress ||
+    (env.WP_MERCHANT_ADDRESS ?? '').trim() ||
+    v1.enterpriseAddress('33'.repeat(28));
   const referenceHolderAddress =
     (options.referenceHolderAddress ?? env.WP_REFERENCE_ADDRESS ?? '').trim() ||
     v1.enterpriseAddress('55'.repeat(28));
@@ -1816,8 +2038,8 @@ export async function computeDeploymentDryRun(options = {}) {
     environment: { network: common.networkConfig('preprod'), params },
   });
 
-  const principal = (configuredAccounts?.principal ?? '').trim() || '25000000';
-  const reserve = (configuredAccounts?.reserve ?? '').trim() || '5000000';
+  const principal = (configuredAccounts?.principal ?? env.WP_PRINCIPAL ?? '').trim() || '25000000';
+  const reserve = (configuredAccounts?.reserve ?? env.WP_RESERVE ?? '').trim() || '5000000';
   const accountOutputLovelace = (parseQuantity(principal) + parseQuantity(reserve)).toString();
   const marker = `${prepared.candidate.appliedScriptHash}5750`;
   const worstDatum = {
@@ -1847,6 +2069,26 @@ export async function computeDeploymentDryRun(options = {}) {
     sanitizedCandidate.identitySource = 'dry_run_example';
   } else {
     sanitizedCandidate.identitySource = 'configured_accounts';
+  }
+
+  let ownerKeyVerified = false;
+  const keyFile = (env.WP_OWNER_KEY_FILE ?? '').trim();
+  if (keyFile) {
+    const keyMaterial = loadExternalSigningKey(
+      keyFile,
+      repoRoot,
+      explicitOwnerHash || undefined,
+    );
+    if (explicitOwnerHash) {
+      const checkSigner = tx.keySigner(keyMaterial);
+      await verifySignerMatchesKeyHash(
+        checkSigner,
+        refBuilt.txId,
+        refBuilt.unsignedTxCborHex,
+        explicitOwnerHash,
+      );
+      ownerKeyVerified = true;
+    }
   }
 
   return {
@@ -1903,6 +2145,7 @@ export async function computeDeploymentDryRun(options = {}) {
       envLoader: 'WP_OPERATOR_ENV (external mode-0600 file outside repo)',
       keyLoader: 'WP_OWNER_KEY_FILE (external mode-0600 key outside repo; keySigner + signWitnesses)',
       authorizationGates: ['WP_SMOKE_MODE=authorized', '--confirm-submit', 'interactive DEPLOY PREPROD prompt'],
+      ownerKeyVerified,
       repoManifestExists: existsSync(resolve(repoRoot, PREPROD_DEFAULTS.manifestRelPath)),
     },
   };
@@ -1981,7 +2224,8 @@ async function runDeployPreprodCli(argv = process.argv, rawEnv = process.env, re
     );
   }
   const { tx } = await loadDeployModules();
-  const ownerSigner = tx.keySigner(loadExternalSigningKey(keyFile, repoRoot));
+  const keyMaterial = loadExternalSigningKey(keyFile, repoRoot, accounts.ownerKeyHash);
+  const ownerSigner = tx.keySigner(keyMaterial);
   const { enterpriseAddress } = await import('@warppact/v1');
   const ownerEnterprise = enterpriseAddress(accounts.ownerKeyHash);
   const { createInterface } = await import('node:readline/promises');
@@ -1997,6 +2241,12 @@ async function runDeployPreprodCli(argv = process.argv, rawEnv = process.env, re
       writeManifest: true,
       minConfirmations: (env.WP_DEPLOYMENT_CONFIRMATIONS ?? '').trim() || '2',
       approveSubmit: async (stage, detail) => {
+        await verifySignerMatchesKeyHash(
+          ownerSigner,
+          stage === 'publish_reference' ? detail.txId : detail.creationTxId,
+          stage === 'publish_reference' ? detail.unsignedTxCborHex : detail.draft.unsignedTxCborHex,
+          accounts.ownerKeyHash,
+        );
         console.error(`=== APPROVAL REQUIRED: ${stage} ===`);
         console.error(
           JSON.stringify(
