@@ -1046,14 +1046,17 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
   "id": "VERIFY-CONCERN-E04-ECONNRESET",
   "revision": "WP-PLAN-R2",
   "owner": "E04",
-  "state": "WAITING",
+  "state": "PASSED",
   "reportedBy": "E07 on PR #14 (2026-12-11)",
   "concern": "verification/E04/E04-T01.test.mjs:542-553: asynchronous 'read ECONNRESET' race on the rogue client socket after its subtest resolves; may surface as a flaky failure on Linux CI.",
   "impact": "E04-T01 acceptance (PR #22, 41/41 strict on H1) is not reopened. Blocks CI0 only if it makes the live ci-required run flaky; then E04 fixes it in its own branch (handle the socket error/close before the subtest resolves) under D11.",
   "consumers": [
     "CI0",
     "E04-T02"
-  ]
+  ],
+  "resolution": "PR #33 (issue #30) merged 5531ffe40e3349fef20ce528429336e4ebc8afc7 at 2026-12-11T09:30:34Z; head 7daa3d1d87a043f7a5d22f33f2fba1278c4439e1, merged tree = head tree 87c1a1af…. Test-only (verification/E04/E04-T01.test.mjs + progress). Fixes: order-independent duplicate-intent and concurrent_limit assertions (one creator/one fulfilled, one signature, one send, one row); rogue server tolerates only ECONNRESET/EPIPE and fails on any other error code, waits for both peers, destroys them in t.after; wrongly started workers are closed. No assertion removed, no test skipped.",
+  "evidence": "Lead-verified log hashes: 20/20 consecutive runs on exact head, 41/41 each, 0 uncaughtException (0179bebabed91147f28ad75d3a6e80c383bc4e7503b62bf238e8d3a02a314b27); 60-run stress incl. reversed order, injected reset, CPU load, 0 failures (655f39eeca025866e30b47f014078a896033fa6636ef021833b251d43cb0712a); merged-tree Sync checks (ccc61c4c158ed28cecc1e29ad1b0e5056fc91d16274027d20a23546f329c3034). Lead: ownership 2 E04 paths, diff check, gitleaks. Commit tier; strict not required (no trigger path in diff; incoming develop changes were PR #32's strict-verified changes).",
+  "limitation": "Not yet confirmed on Linux; first Linux confirmation is PR #29's Actions run after sync. The 50 ms delay in 'signer: one signature at a time per account' is unchanged."
 }
 ```
 
