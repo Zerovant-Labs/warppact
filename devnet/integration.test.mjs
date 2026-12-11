@@ -106,13 +106,23 @@ async function main() {
   //    reliable liveness + correctness check on a fresh devnet. A well-formed
   //    response proves the Yaci Store indexer is serving the chain.
   const block = await getJson("blocks/latest");
-  if (typeof block.hash !== "string" || typeof block.slot !== "number") {
+  if (
+    typeof block.hash !== "string" ||
+    !/^[0-9a-f]{64}$/i.test(block.hash) ||
+    typeof block.slot !== "number" ||
+    !Number.isInteger(block.height)
+  ) {
     fail(`Latest block missing expected fields: ${JSON.stringify(block).slice(0, 200)}`);
+  }
+  if (requireDevnet && (block.height < 1 || block.slot <= 0)) {
+    fail(
+      `Devnet required (CARDANO_INIT_REQUIRE_DEVNET) but chain has not forged advancing blocks (height=${block.height}, slot=${block.slot}).`,
+    );
   }
   pass(`Indexer serving the chain (latest block: hash=${block.hash}, height=${block.height}, slot=${block.slot}).`);
 
-  // 2. Blueprint — produced by the on-chain `just build`. Optional: a project
-  //    may not have built (or may not have) an on-chain component yet.
+  // 2. Blueprint - produced by the on-chain `just build`. Optional unless
+  //    CARDANO_INIT_REQUIRE_DEVNET is set.
   if (existsSync(blueprintPath)) {
     let blueprint;
     try {
@@ -125,6 +135,8 @@ async function main() {
       fail("../blueprint/plutus.json has no validators.");
     }
     pass(`Blueprint loaded: ${validators.length} validator(s) ready to deploy against the devnet.`);
+  } else if (requireDevnet) {
+    fail("No ../blueprint/plutus.json found, but CARDANO_INIT_REQUIRE_DEVNET is set.");
   } else {
     skip("No ../blueprint/plutus.json yet — build the on-chain component to deploy against the devnet.");
   }

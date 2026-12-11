@@ -1,4 +1,5 @@
-import {ContractError, type Descriptor, type Point, type ProviderPort} from '@warppact/v1';
+import {addressBytes,ContractError,parameterData,parseQuantity, type Descriptor, type Point, type ProviderPort} from '@warppact/v1';
+import {decodeDatum} from './codec.js';
 
 export type AccountOutput = {
   stateRef:string; address:string; values:{unit:string;quantity:string}[]; datum:unknown; depth:string;
@@ -24,5 +25,18 @@ export async function readSnapshot(provider:AccountProvider, descriptor:Descript
         output.values.some(value=>!value || typeof value.unit!=='string' || typeof value.quantity!=='string'))) {
     throw new ContractError('PROVIDER_UNAVAILABLE','Provider returned an invalid account snapshot');
   }
+  try {
+    parseQuantity(snapshot.point.slot);
+    if (!/^[0-9a-f]{64}$/.test(snapshot.point.blockHash)) throw new Error();
+    for (const output of snapshot.outputs) {
+      parameterData(descriptor.ownerKeyHash,output.stateRef);
+      addressBytes(output.address);parseQuantity(output.depth);
+      for (const value of output.values) {
+        if (value.unit!=='lovelace' && !/^[0-9a-f]{56}\.(?:[0-9a-f]{2}){0,32}$/.test(value.unit)) throw new Error();
+        parseQuantity(value.quantity);
+      }
+      if (output.values.some(value=>value.unit===descriptor.scriptHash+'.5750')) decodeDatum(output.datum);
+    }
+  } catch {throw new ContractError('PROVIDER_UNAVAILABLE','Provider returned invalid account fields');}
   return snapshot;
 }

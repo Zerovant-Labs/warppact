@@ -198,7 +198,8 @@ test('operation: direct payment advances to confirmed with a receipt and release
 test('operation: duplicate intents sign and send once; a changed intent conflicts',async t=>{
   const c=setup(t);
   const both=await Promise.all([c.pay(),c.pay()]);
-  assert.deepEqual(both.map(r=>r.created),[true,false]);
+  // Intents are hashed asynchronously, so either request may be the one that creates the operation.
+  assert.deepEqual(both.map(r=>r.created).sort(),[false,true]);
   assert.equal(both[0].operation.opId,both[1].operation.opId);
   const rotated=await c.pay();
   assert.equal(rotated.created,false);
@@ -206,13 +207,18 @@ test('operation: duplicate intents sign and send once; a changed intent conflict
   await assert.rejects(c.pay(1,{...direct,amount:'2000000'}),error=>error.code==='IDEMPOTENCY_CONFLICT'&&error.opId===rotated.operation.opId);
   assert.equal(c.world.read().signed,1);
   assert.equal(c.world.read().sent.length,1);
+  assert.equal(c.store.all('SELECT * FROM operations').length,1);
 });
 
 test('concurrent_limit: simultaneous intents yield one attempt on the account',async t=>{
   const c=setup(t);
   const results=await Promise.allSettled([c.pay(1),c.pay(2),c.pay(3)]);
-  assert.equal(results[0].status,'fulfilled');
-  for(const refused of results.slice(1))assert.equal(refused.reason.code,'BUSY');
+  // Any one of the three may reach the account first.
+  const won=results.filter(r=>r.status==='fulfilled'),refused=results.filter(r=>r.status==='rejected');
+  assert.deepEqual([won.length,refused.length],[1,2]);
+  assert.equal(won[0].value.created,true);
+  for(const result of refused)assert.equal(result.reason.code,'BUSY');
+  assert.equal(c.world.read().signed,1);
   assert.equal(c.world.read().sent.length,1);
   assert.equal(c.store.all('SELECT * FROM operations').length,1);
 });
@@ -539,22 +545,37 @@ test('signer: one signature at a time per account, and no backend means refusal'
   await assert.rejects(closed.client.authorizePay(draft,preview),code('PROVIDER_UNAVAILABLE'));
 });
 
-test('signer: rejects an impostor socket and an exposed or occupied socket path',async t=>{
+test('signer: rejects an impostor socket and an exposed or occupied socket path',{timeout:30000},async t=>{
   const dir=scratch(t),socketPath=join(dir,'rogue.sock');
+  // The impostor has two peers: the client under test, then the second worker's liveness probe. The probe
+  // hangs up with the greeting unread, which Linux reports here as ECONNRESET or EPIPE.
+  const peers=[],closed=[],unexpected=[];
+  let accepted;
+  const bothPeers=new Promise(resolve=>{accepted=resolve;});
   const rogue=createServer(socket=>{
+    peers.push(socket);
+    socket.on('error',error=>{if(!['ECONNRESET','EPIPE'].includes(error.code))unexpected.push(error.code);});
+    if(closed.push(new Promise(resolve=>socket.on('close',resolve)))===2)accepted();
     socket.write(JSON.stringify({v:1,nonce:'a'.repeat(64)})+'\n');
     socket.once('data',()=>socket.end(JSON.stringify({v:1,ok:true,attempt:{},mac:'0'.repeat(64)})+'\n'));
   });
-  rogue.listen(socketPath);await once(rogue,'listening');t.after(()=>rogue.close());
+  rogue.listen(socketPath);await once(rogue,'listening');
+  t.after(()=>{for(const peer of peers)peer.destroy();rogue.close();});
   const {draft,preview}=await signing();
   await assert.rejects(createSignerClient({socketPath,secret:randomBytes(32)}).authorizePay(draft,preview),code('SIGN_DENIED'));
 
-  const options={secret:randomBytes(32),backend:null,accounts:new Set()};
-  await assert.rejects(startSignerWorker({...options,socketPath}),/already listening/);
+  // A worker that wrongly starts is still closed, so a regression fails the test and does not hang the run.
+  const start=async path=>{
+    const worker=await startSignerWorker({secret:randomBytes(32),backend:null,accounts:new Set(),socketPath:path});
+    t.after(()=>worker.close());
+  };
+  await assert.rejects(start(socketPath),/already listening/);
+  await bothPeers;await Promise.all(closed);
+  assert.deepEqual(unexpected,[]);
   const file=join(dir,'file');writeFileSync(file,'');
-  await assert.rejects(startSignerWorker({...options,socketPath:file}),/occupied/);
+  await assert.rejects(start(file),/occupied/);
   chmodSync(dir,0o755);
-  await assert.rejects(startSignerWorker({...options,socketPath:join(dir,'new.sock')}),/open to other users/);
+  await assert.rejects(start(join(dir,'new.sock')),/open to other users/);
 });
 
 test('signer: a gateway signs through a separate signer process and survives its loss',async t=>{
