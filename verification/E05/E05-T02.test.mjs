@@ -56,13 +56,34 @@ test('handshake negotiates tools only and lists six closed tool schemas',async t
   }
 });
 
-test('wallet_pay tells the agent that a successful call is not a successful payment',async t=>{
+test('wallet_pay description separates tool success, reconciliation, terminal phases, receipt and delivery',async t=>{
   const {client}=await connect(t);
   const {description}=(await client.listTools()).tools.find(tool=>tool.name==='wallet_pay');
-  assert.match(description,/successful call does not mean the payment succeeded or settled/);
-  assert.match(description,/inspect the returned phase/);
-  assert.match(description,/rejected, failed and reconciliation_required are not confirmed payments/);
-  assert.match(description,/after any unknown outcome repeat the same key and intent\. A new key is a new payment\./);
+  for(const [point,pattern] of [
+    ['success is not payment',/successful call does not mean the payment succeeded or settled: inspect the returned phase/],
+    ['in progress',/requested, validated, authorized, submitted and pending are still in progress/],
+    ['not confirmed',/Only confirmed is a confirmed payment; rejected, failed and reconciliation_required are not confirmed payments/],
+    ['reconciliation',/On reconciliation_required or any unknown outcome, repeat the same intentKey and intent so the original transaction is reconciled; never start a new payment with a new key/],
+    ['terminal',/rejected and failed are terminal and nothing was paid; only these allow a new intent under a new intentKey/],
+    ['receipt',/A receipt \(wallet_receipt\) is issued only for a confirmed payment/],
+    ['delivery',/Payment confirmation does not mean the merchant delivered: merchant delivery is a separate state, reported in delivery/],
+  ])await t.test(point,()=>assert.match(description,pattern));
+});
+
+test('wallet_pay input schema is unchanged',async t=>{
+  const {client}=await connect(t);
+  const {inputSchema}=(await client.listTools()).tools.find(tool=>tool.name==='wallet_pay');
+  const uuid='^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$';
+  const amount={type:'string',pattern:'^[1-9][0-9]{0,18}$',description:'Lovelace as a decimal string'};
+  assert.deepStrictEqual(inputSchema,{type:'object',additionalProperties:false,required:['intent','intentKey'],properties:{
+    intent:{oneOf:[
+      {type:'object',additionalProperties:false,required:['kind','resourceId','maxAmount'],properties:{
+        kind:{const:'x402'},resourceId:{const:'report-v1'},maxAmount:amount}},
+      {type:'object',additionalProperties:false,required:['kind','amount','payTo','asset'],properties:{
+        kind:{const:'direct'},amount,payTo:{type:'string',maxLength:200},asset:{const:'lovelace'}}},
+    ]},
+    intentKey:{type:'string',pattern:uuid},
+  }});
 });
 
 test('no task capability: task methods are unknown and a task-augmented payment sends nothing',async t=>{
