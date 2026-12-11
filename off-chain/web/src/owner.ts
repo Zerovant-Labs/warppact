@@ -1,5 +1,5 @@
 import {ContractError,addressBytes,enterpriseAddress,parseQuantity,type Account,type Descriptor,type Network,type OwnerAction,type OwnerBuildResult,type OwnerPort,type Quantity} from '@warppact/v1';
-import {h,amount,code,field,list,notice,formatUtc,formatAda,input,adaValue,loading,errorPanel,errorCode,announce,type Input} from './ui.js';
+import {h,amount,code,field,list,stats,notice,formatUtc,formatAda,input,adaValue,loading,errorPanel,errorCode,announce,type Input} from './ui.js';
 import {href} from './routes.js';
 
 // Minimal CIP-30 surface used by the console. Wallet objects are untrusted input.
@@ -100,6 +100,27 @@ export function authority(account:Account,nowMs:bigint):Authority {
  return {state:'active',available:account.spendable};
 }
 
+// Pay rule from 04 against the last confirmed state: 0 < a <= cap, spent + a <= ceiling, a <= principal,
+// enabled and before expiry. Min-output and fees are checked by the wallet engine at request time.
+// Like the engine, it answers only for a confirmed account: anything else fails closed, so a confidence value
+// added later is refused until this check is taught about it.
+export type PaymentCheck={ok:true;remainingAfter:string;principalAfter:string}|{ok:false;reason:string};
+export function checkPayment(account:Account,nowMs:bigint,amount:bigint):PaymentCheck {
+ if(account.confidence!=='confirmed')return {ok:false,reason:account.confidence==='stale'
+  ?'This view could not be refreshed. Reload the account before checking a payment.'
+  :'A change to this account is not confirmed yet. Wait for it to confirm on chain before checking a payment.'};
+ const p=account.policy;
+ if(!p.enabled||p.ceiling===null||!p.payTo)return {ok:false,reason:'No active mandate. Grant one on the policy page first.'};
+ if(nowMs>=parseQuantity(p.expiryMs))return {ok:false,reason:'The mandate has expired.'};
+ if(amount<=0n)return {ok:false,reason:'A payment must be above zero.'};
+ if(amount>parseQuantity(p.cap))return {ok:false,reason:`Above the per-payment cap of ${formatAda(p.cap)}.`};
+ const remaining=parseQuantity(p.ceiling)-parseQuantity(p.spent);
+ if(amount>remaining)return {ok:false,reason:`Above the remaining lifetime budget of ${formatAda(remaining.toString())}.`};
+ const principal=parseQuantity(account.principal);
+ if(amount>principal)return {ok:false,reason:`Above the principal of ${formatAda(account.principal)}.`};
+ return {ok:true,remainingAfter:(remaining-amount).toString(),principalAfter:(principal-amount).toString()};
+}
+
 export function confidenceNotice(account:Account):HTMLElement|null {
  if(account.confidence==='stale')return notice('warn','Possibly out of date',`This view was read at slot ${account.point.slot} and could not be refreshed. Reload before acting on it.`);
  if(account.confidence==='pending')return notice('warn','Pending confirmation','A change to this account is not confirmed yet. The values below are the last confirmed state; the change is not effective until confirmed on chain.');
@@ -113,7 +134,7 @@ export function accountView(account:Account,nowMs:bigint,network:Network):HTMLEl
  section.append(
   h('h2',{id:'wp-balance'},'Balance'),
   confidenceNotice(account)??'',
-  list(
+  stats(
    field('Principal',amount(account.principal),'wp-principal'),
    field('Reserve (minimum output floor)',amount(account.reserve)),
    field(authorityLabel,amount(auth.available),'wp-available'),
@@ -220,7 +241,7 @@ async function ensureFresh(ctx:FlowContext,stateRef:string|null):Promise<void> {
  if(fresh.confidence!=='confirmed')throw new Halt(notice('warn','Account not confirmed','The account has an unconfirmed change or could not be refreshed. Wait for confirmation, then review again.'));
 }
 
-function actionFields(action:OwnerAction,summary:OwnerBuildResult['summary'],ctx:FlowContext):DocumentFragment[] {
+function actionFields(action:OwnerAction,summary:OwnerBuildResult['summary'],ctx:FlowContext):HTMLDivElement[] {
  switch(action.kind){
   case 'Create':return [field('Principal',amount(action.principal)),field('Reserve (minimum output floor)',amount(action.reserve)),field('Owner key hash',code(action.ownerKeyHash)),field('Seed input',code(action.seedRef)),field('New account ID',code(summary.accountId),'wp-review-account')];
   case 'Fund':return [field('Add to principal',amount(action.deltaPrincipal)),field('Add to reserve',amount(action.deltaReserve))];
