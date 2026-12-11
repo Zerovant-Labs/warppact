@@ -82,6 +82,28 @@ export function errorPanel(error:unknown,retry?:()=>void):HTMLDivElement {
  return panel;
 }
 
+export type Input={wrap:HTMLDivElement;input:HTMLInputElement;fail(message:string|null):boolean};
+// Labelled input with a hint and an error line wired through aria-describedby.
+export function input(id:string,label:string,hint:string,attrs:Attrs={}):Input {
+ const control=h('input',{id,name:id,type:'text',autocomplete:'off',spellcheck:'false','aria-describedby':`${id}-hint`,...attrs});
+ const error=h('p',{id:`${id}-error`,class:'field-error'});
+ error.hidden=true;
+ const wrap=h('div',{class:'form-field'},h('label',{for:id},label),h('p',{id:`${id}-hint`,class:'hint'},hint),control,error);
+ return {wrap,input:control,fail(message){
+  error.hidden=!message;error.textContent=message??'';
+  if(message){control.setAttribute('aria-invalid','true');control.setAttribute('aria-describedby',`${id}-hint ${id}-error`);}
+  else{control.removeAttribute('aria-invalid');control.setAttribute('aria-describedby',`${id}-hint`);}
+  return !message;
+ }};
+}
+
+// Reads an ADA field into exact lovelace, or records the field error and returns null.
+export function adaValue(field:Input,check:(lovelace:bigint)=>string|null):Quantity|null {
+ let value:Quantity;
+ try{value=parseAdaInput(field.input.value);}catch(error){field.fail((error as Error).message);return null;}
+ return field.fail(check(BigInt(value)))?value:null;
+}
+
 export function loading(label:string):HTMLParagraphElement {
  return h('p',{class:'loading','aria-busy':'true'},label);
 }

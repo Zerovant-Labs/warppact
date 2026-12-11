@@ -16,6 +16,9 @@ const baseOwner=f.createOwnerFixture('fixture');
 let release:()=>void=()=>{};
 const gate=scenario==='slow'?new Promise<void>(resolve=>{release=resolve;}):Promise.resolve();
 (window as unknown as {wpRelease:()=>void}).wpRelease=()=>release();
+// Simulates a confirmed state change by someone else between review and signature.
+let bumped=false;
+(window as unknown as {wpBumpSeq:()=>void}).wpBumpSeq=()=>{bumped=true;};
 
 function unavailable():never {throw new ContractError('PROVIDER_UNAVAILABLE','Fixture provider unavailable');}
 
@@ -27,6 +30,7 @@ async function readAccount(id:string):Promise<Account> {
  if(scenario==='stale')account.confidence='stale';
  if(scenario==='pending')account.confidence='pending';
  if(scenario==='afterpay')account={...f.afterPay,reserved:null};
+ if(bumped)account={...account,seq:(BigInt(account.seq)+1n).toString(),stateRef:'ab'.repeat(32)+'#0'};
  return schemas.account.parse(account);
 }
 

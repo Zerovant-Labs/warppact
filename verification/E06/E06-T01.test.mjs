@@ -326,7 +326,7 @@ test('responsive_all_routes: desktop and 375px without clipping, named controls'
  assert.equal(await text(missing.page,'h1'),'Page not found');
  await missing.close();
  const later=await open('/accounts/new');
- await later.page.waitForSelector('.notice:has-text("Not available in this build")');
+ await later.page.waitForSelector('.notice:has-text("Connect the owner wallet")');
  await later.close();
 });
 

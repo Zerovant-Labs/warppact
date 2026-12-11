@@ -1,8 +1,8 @@
-import type {GatewayPort,Network,OwnerActivityPort,OwnerPort} from '@warppact/v1';
+import type {Account,Descriptor,GatewayPort,Network,OwnerAction,OwnerActivityPort,OwnerPort} from '@warppact/v1';
 import {h,notice,errorPanel,errorCode,loading,announce} from './ui.js';
 import {parseRoute,href,title,type Route} from './routes.js';
-import {discoverWallets,connectWallet,walletNotice,accountCard,accountView,type WalletInfo,type WalletState} from './owner.js';
-import {policyView} from './policy.js';
+import {discoverWallets,connectWallet,walletNotice,accountCard,accountView,runOwnerFlow,withSeed,createForm,fundForm,withdrawForm,closeForm,submissionsNotice,Halt,ACTION_LABEL,type FlowContext,type OwnerForm,type Submission,type WalletInfo,type WalletState} from './owner.js';
+import {policyView,setForm,revokeForm} from './policy.js';
 import {operationItem,receiptView} from './activity.js';
 
 export type Mode='fixture'|'live';
@@ -20,11 +20,15 @@ export function mount(root:HTMLElement,deps:AppDeps):{navigate(path:string):void
  let wallet:WalletState={kind:'idle'};
  let token=0;
  let opener:HTMLElement|null=null;
+ let submissions:Submission[]=[];
+ let actionOpener:string|null=null;
+ let rerenderOnClose=false;
 
  const status=h('div',{id:'wp-status',class:'visually-hidden',role:'status','aria-live':'polite'});
  const walletArea=h('div',{class:'wallet-area'});
  const main=h('main',{id:'main',tabindex:'-1'});
  const dialog=h('dialog',{id:'wp-wallet-dialog','aria-labelledby':'wp-wallet-dialog-title'});
+ const actionDialog=h('dialog',{id:'wp-action-dialog','aria-labelledby':'wp-action-title'});
  const networkLabel=deps.network==='preprod'?'Preprod testnet':'Local devnet';
  const header=h('header',{class:'site-header'},
   h('a',{class:'brand',href:'/','data-link':true},'WarpPact'),
@@ -35,7 +39,7 @@ export function mount(root:HTMLElement,deps:AppDeps):{navigate(path:string):void
   h('a',{class:'skip-link',href:'#main'},'Skip to main content'),
   header,main,
   h('footer',{class:'site-footer'},h('p',null,`${networkLabel} only. Test funds have no value. Owner keys stay in your wallet.`)),
-  dialog,status);
+  dialog,actionDialog,status);
 
  root.querySelector('.skip-link')!.addEventListener('click',event=>{event.preventDefault();main.focus();});
 
@@ -84,6 +88,127 @@ export function mount(root:HTMLElement,deps:AppDeps):{navigate(path:string):void
   opener=null;
  }
 
+ // Form, then review and wallet signature in the same container. Nothing is shown as effective after submit.
+ function ownerAction(container:HTMLElement,kind:OwnerAction['kind'],form:OwnerForm,ctx:FlowContext,close:()=>void):void {
+  const formSlot=h('form',{novalidate:true,class:'owner-form'});
+  const flowSlot=h('div',{class:'flow'});
+  const review=h('button',{type:'submit'},'Review transaction');
+  const cancel=h('button',{type:'button',class:'secondary'},'Cancel');
+  cancel.addEventListener('click',close);
+  formSlot.append(form.node,h('p',{class:'actions'},review,cancel));
+  const showForm=()=>{flowSlot.replaceChildren();formSlot.hidden=false;formSlot.querySelector<HTMLElement>('input')?.focus();};
+  formSlot.addEventListener('submit',async event=>{
+   event.preventDefault();
+   let action:OwnerAction|null;
+   try{action=await form.read();}catch(error){
+    if(!(error instanceof Halt))throw error;
+    flowSlot.replaceChildren(error.panel);announce(error.panel.querySelector('.notice-title')?.textContent??'');return;
+   }
+   if(!action){announce('Check the highlighted fields');return;}
+   const chosen=action;
+   formSlot.hidden=true;
+   await runOwnerFlow(flowSlot,ctx,w=>withSeed(chosen,w),{
+    back:showForm,
+    restart(){rerenderOnClose=true;close();announce('The account changed. Review it again before acting.');},
+    submitted(txId,accountId){
+     submissions=[...submissions.filter(x=>x.txId!==txId),{accountId,kind,txId,seq:ctx.account?.seq??null}];
+     rerenderOnClose=true;
+     const done=h('button',{type:'button',id:'wp-done'},'Done');done.addEventListener('click',close);
+     flowSlot.append(h('p',{class:'actions'},done));done.focus();
+    },
+   });
+  });
+  container.append(formSlot,flowSlot);
+ }
+
+ function openActionDialog(from:HTMLElement,kind:OwnerAction['kind'],form:OwnerForm,ctx:FlowContext):void {
+  actionOpener=from.id||null;
+  actionDialog.replaceChildren(h('h2',{id:'wp-action-title'},ACTION_LABEL[kind]));
+  ownerAction(actionDialog,kind,form,ctx,()=>actionDialog.close());
+  actionDialog.showModal();
+  actionDialog.querySelector<HTMLElement>('input')?.focus();
+ }
+ actionDialog.addEventListener('close',()=>{
+  actionDialog.replaceChildren();
+  const restore=()=>{const target=actionOpener?document.getElementById(actionOpener):null;target?.focus();actionOpener=null;};
+  if(rerenderOnClose){rerenderOnClose=false;void render(false).then(()=>setTimeout(restore,0));}else restore();
+ });
+
+ function pendingFor(accountId:string,account:Account|null):HTMLElement|null {
+  if(account)submissions=submissions.filter(x=>x.accountId!==accountId||x.seq===null||BigInt(account.seq)<=BigInt(x.seq)||account.confidence!=='confirmed');
+  return submissionsNotice(submissions.filter(x=>x.accountId===accountId));
+ }
+
+ function actionButton(id:string,label:string,secondary:boolean,run:(button:HTMLElement)=>void):HTMLButtonElement {
+  const button=h('button',{type:'button',id,class:secondary?'secondary':undefined},label);
+  button.addEventListener('click',()=>run(button));
+  return button;
+ }
+
+ // Owner actions need the registered descriptor; loaded separately so read views never depend on it.
+ function actionsSection(current:number,account:Account,which:'account'|'policy'):HTMLElement {
+  const section=h('section',{'aria-labelledby':`wp-actions-${which}`},h('h2',{id:`wp-actions-${which}`},'Owner actions'));
+  if(account.confidence!=='confirmed'){
+   section.append(notice('warn','Actions paused','Owner actions are available once the account reads back confirmed. Reload when the pending change settles.'));
+   return section;
+  }
+  const slot=h('div');section.append(slot);
+  void load(current,slot,'Loading owner actions...',()=>deps.activity.accounts(),(descriptors:Descriptor[])=>{
+   const descriptor=descriptors.find(d=>d.accountId===account.accountId)??null;
+   if(!descriptor)return notice('info','Not registered for this session','The operator has not registered this account with the owner session, so owner actions are unavailable here.');
+   const ctx:FlowContext={owner:deps.owner,wallet:()=>wallet,descriptor,account};
+   const row=h('p',{class:'actions'});
+   if(which==='account')row.append(
+    actionButton('wp-action-fund','Fund',false,b=>openActionDialog(b,'Fund',fundForm(),ctx)),
+    actionButton('wp-action-withdraw','Withdraw',true,b=>openActionDialog(b,'Withdraw',withdrawForm(account),ctx)),
+    actionButton('wp-action-close','Close and recover',true,b=>openActionDialog(b,'Close',closeForm(account),ctx)));
+   else{
+    row.append(actionButton('wp-action-set',account.policy.enabled?'Change mandate':'Grant mandate',false,b=>openActionDialog(b,'Set',setForm(account,deps.now()),ctx)));
+    if(account.policy.enabled)row.append(actionButton('wp-action-revoke','Revoke mandate',true,b=>openActionDialog(b,'Revoke',revokeForm(account),ctx)));
+   }
+   const f=document.createDocumentFragment();
+   f.append(row);
+   if(wallet.kind!=='connected')f.append(h('p',{class:'muted'},'Connect the owner wallet to sign these actions.'));
+   return f;
+  });
+  return section;
+ }
+
+ function createView():HTMLElement[] {
+  const container=h('section',{'aria-labelledby':'wp-create'},h('h2',{id:'wp-create'},'New account'));
+  const nodes=[h('p',{class:'crumb'},h('a',{href:'/','data-link':true},'All accounts')),h('h1',{tabindex:'-1'},'Create account'),
+   h('p',{class:'lead'},'Creates a script-controlled account owned by the connected wallet. No agent can spend until you grant a mandate.'),container];
+  if(wallet.kind!=='connected'){
+   container.append(walletNotice(wallet,deps.network)??notice('warn','Connect the owner wallet','Connect the wallet that will own the account, then fill in the amounts.'));
+   return nodes;
+  }
+  const ctx:FlowContext={owner:deps.owner,wallet:()=>wallet,descriptor:null,account:null};
+  ownerAction(container,'Create',createForm(ctx),ctx,()=>navigate('/'));
+  return nodes;
+ }
+
+ function connectView(current:number):HTMLElement[] {
+  const slot=h('div');
+  void load(current,slot,'Loading accounts...',()=>deps.activity.accounts(),(descriptors:Descriptor[])=>descriptors.length
+   ?h('ul',{class:'cards',id:'wp-agent-accounts'},...descriptors.map(d=>h('li',{class:'card'},h('h3',null,'Account ID'),h('p',null,h('code',{class:'hash'},d.accountId)))))
+   :notice('info','No accounts yet','Create and register an account before connecting an agent.'));
+  const tools=['wallet_balance','wallet_permissions','wallet_preview','wallet_pay','wallet_status','wallet_receipt'];
+  return [
+   h('h1',{tabindex:'-1'},'Connect an agent'),
+   h('p',{class:'lead'},'Agents use the WarpPact SDK or the local MCP server. They get a narrow, account-scoped credential and never an owner key.'),
+   h('section',{'aria-labelledby':'wp-agent-steps'},h('h2',{id:'wp-agent-steps'},'Steps'),
+    h('ol',{class:'steps'},
+     h('li',null,'Grant a mandate on the account policy page and wait until it is confirmed.'),
+     h('li',null,'On the gateway host, the operator issues an agent credential scoped to one account. This console never sees, stores or displays it.'),
+     h('li',null,'Configure the agent with the account ID below and the credential through the local launcher described in the SDK package README.'),
+     h('li',null,'Payment requests are authenticated separately from this owner session and are checked against the on-chain mandate.'))),
+   h('section',{'aria-labelledby':'wp-agent-tools'},h('h2',{id:'wp-agent-tools'},'What the agent can call'),
+    h('ul',{id:'wp-agent-tool-list'},...tools.map(t=>h('li',null,h('code',null,t)))),
+    notice('info','No owner capability','Agents cannot create, fund, change, revoke, withdraw or close accounts, and cannot submit arbitrary transactions.')),
+   h('section',{'aria-labelledby':'wp-agent-accounts-title'},h('h2',{id:'wp-agent-accounts-title'},'Your accounts'),slot),
+  ];
+ }
+
  function tabs(route:Route&{id:string}):HTMLElement {
   const items:[Route,string][]=[[{name:'account',id:route.id},'Overview'],[{name:'policy',id:route.id},'Policy'],[{name:'activity',id:route.id,op:null},'Activity']];
   return h('nav',{class:'tabs','aria-label':'Account sections'},h('ul',null,...items.map(([target,label])=>
@@ -122,8 +247,9 @@ export function mount(root:HTMLElement,deps:AppDeps):{navigate(path:string):void
   const slot=h('div');
   const heading=h('h1',{tabindex:'-1'},route.name==='account'?'Account':route.name==='policy'?'Spending policy':'Activity');
   const nodes=[h('p',{class:'crumb'},h('a',{href:'/','data-link':true},'All accounts')),heading,h('p',{class:'account-id'},h('code',{class:'hash'},route.id)),tabs(route),slot];
-  if(route.name==='account')void load(current,slot,'Loading account...',()=>deps.owner.read(route.id),a=>accountView(a,deps.now(),deps.network));
-  if(route.name==='policy')void load(current,slot,'Loading policy...',()=>deps.owner.read(route.id),a=>policyView(a,deps.now()));
+  const withActions=(view:HTMLElement,a:Account,which:'account'|'policy')=>{const f=document.createDocumentFragment();const p=pendingFor(route.id,a);if(p)f.append(p);f.append(view,actionsSection(current,a,which));return f;};
+  if(route.name==='account')void load(current,slot,'Loading account...',()=>deps.owner.read(route.id),a=>withActions(accountView(a,deps.now(),deps.network),a,'account'));
+  if(route.name==='policy')void load(current,slot,'Loading policy...',()=>deps.owner.read(route.id),a=>withActions(policyView(a,deps.now()),a,'policy'));
   if(route.name==='activity'){
    const receiptSlot=h('div');
    nodes.splice(nodes.length-1,0,receiptSlot);
@@ -150,10 +276,6 @@ export function mount(root:HTMLElement,deps:AppDeps):{navigate(path:string):void
   return nodes;
  }
 
- function unavailableView(heading:string):HTMLElement[] {
-  return [h('h1',{tabindex:'-1'},heading),notice('info','Not available in this build','This page is not part of the current release yet.'),h('p',null,h('a',{href:'/','data-link':true},'Back to the owner console'))];
- }
-
  async function render(moveFocus:boolean):Promise<void> {
   const current=++token;
   const route=parseRoute(location.pathname,location.search);
@@ -162,8 +284,8 @@ export function mount(root:HTMLElement,deps:AppDeps):{navigate(path:string):void
   switch(route.name){
    case 'home':nodes=homeView(current);break;
    case 'account':case 'policy':case 'activity':nodes=accountRoute(route,current);break;
-   case 'new':nodes=unavailableView('Create account');break;
-   case 'connect':nodes=unavailableView('Connect an agent');break;
+   case 'new':nodes=createView();break;
+   case 'connect':nodes=connectView(current);break;
    default:nodes=[h('h1',{tabindex:'-1'},'Page not found'),h('p',null,h('a',{href:'/','data-link':true},'Back to the owner console'))];
   }
   main.replaceChildren(...nodes);

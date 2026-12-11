@@ -14,13 +14,16 @@
     }
   },
   "scripts": {
-    "build": "tsc -p .",
+    "build": "tsc -p . && esbuild src/browser.ts --bundle --platform=browser --format=esm --outfile=dist/browser.bundle.js",
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {
-    "@meshsdk/core": "2.0.1",
+    "@harmoniclabs/cbor": "1.6.0",
+    "@meshsdk/common": "2.0.1",
     "@meshsdk/core-cst": "2.0.1",
-    "@warppact/v1": "1.0.0"
+    "@meshsdk/transaction": "2.0.1",
+    "@warppact/v1": "1.0.0",
+    "blakejs": "1.2.1"
   },
   "devDependencies": {
     "@types/node": "22.20.8"
