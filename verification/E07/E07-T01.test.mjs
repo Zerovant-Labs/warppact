@@ -10,6 +10,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -921,4 +922,73 @@ test('devnet-test.sh refuses skip when CARDANO_INIT_REQUIRE_DEVNET=1 and yaci-de
     assert.notEqual(res.status, 0);
   }
   assert.ok(existsSync(resolve(ROOT, 'devnet/scripts/devnet-test.sh')));
+});
+
+test('CLI scripts execute main() fail-closed when invoked through a symlinked path (R6)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wp-r6-symlink-'));
+  try {
+    const repoLink = join(dir, 'repo-link');
+    symlinkSync(ROOT, repoLink, 'junction');
+
+    const badFile = join(dir, 'sample.bin');
+    writeFileSync(badFile, 'r6-symlink-test');
+
+    const runViaLink = (relScript, args = [], extraEnv = {}) =>
+      spawnSync(process.execPath, [join(repoLink, relScript), ...args], {
+        cwd: repoLink,
+        env: { ...process.env, ...extraEnv },
+        encoding: 'utf8',
+      });
+
+    // 1. release/frontend.mjs fails closed instead of exiting 0 silently
+    const cleanFrontendEnv = { ...process.env };
+    delete cleanFrontendEnv.WP_NETWORK;
+    delete cleanFrontendEnv.WP_OPERATOR_ENV;
+    const feRes = spawnSync(process.execPath, [join(repoLink, 'release/frontend.mjs')], {
+      cwd: repoLink,
+      env: cleanFrontendEnv,
+      encoding: 'utf8',
+    });
+    assert.notEqual(feRes.status, 0, 'frontend.mjs must not silently exit 0 via symlink');
+    assert.match(feRes.stderr, /PROVIDER_UNAVAILABLE/);
+
+    // 2. .github/scripts/run-verifications.mjs enforces digest failure via symlink
+    const rvRes = runViaLink('.github/scripts/run-verifications.mjs', [
+      '--verify-sha256',
+      badFile,
+      '00'.repeat(32),
+    ]);
+    assert.notEqual(rvRes.status, 0, 'run-verifications.mjs must not silently exit 0 via symlink');
+    assert.match(rvRes.stderr, /SHA-256 mismatch/);
+
+    // 3. .github/scripts/classify-ci.mjs --gate fails closed via symlink
+    const clRes = runViaLink('.github/scripts/classify-ci.mjs', ['--gate'], {
+      EVENT_NAME: 'pull_request',
+      BASE_BRANCH: 'develop',
+      HEAD_BRANCH: 'feat/e07-verification-release',
+      PR_HEAD_REPO_FULL_NAME: 'Zerovant-Labs/warppact',
+      PR_HEAD_REPO_ID: '1491254893',
+      BOOTSTRAP_UNTRUSTED: 'false',
+      CLASSIFY_RESULT: 'success',
+      FAST_RESULT: 'failure',
+      STRICT_RESULT: 'skipped',
+      STRICT_REQUIRED: 'true',
+      STRICT_STATUS: '',
+    });
+    assert.notEqual(clRes.status, 0, 'classify-ci.mjs must not silently exit 0 via symlink');
+    assert.match(clRes.stdout, /ci-required FAILED/);
+
+    // 4. .github/scripts/ci-ownership.mjs rejects missing PR identity via symlink
+    const coRes = runViaLink('.github/scripts/ci-ownership.mjs', [], {
+      GITHUB_EVENT_NAME: 'pull_request',
+      GITHUB_BASE_REF: 'develop',
+      GITHUB_HEAD_REF: 'feat/e07-verification-release',
+      PR_HEAD_REPO_FULL_NAME: '',
+      PR_HEAD_REPO_ID: '',
+    });
+    assert.notEqual(coRes.status, 0, 'ci-ownership.mjs must not silently exit 0 via symlink');
+    assert.match(coRes.stderr, /PR head repository name/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
