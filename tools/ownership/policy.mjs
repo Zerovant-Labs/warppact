@@ -5,7 +5,7 @@ export function normalized(path){
 }
 export function ownerFor(input,baseline){
  const p=normalized(input);
- if(p.split('/').at(-1)==='package.json'||['package-lock.json','.gitignore','AGENTS.md','CLAUDE.md','SETUP.md','FREEZE-CHECKLIST.md','PLANNING-PROGRESS.md','.npmrc','.nvmrc'].includes(p)||/^tsconfig[^/]*\.json$/.test(p))return 'lead';
+ if(p.split('/').at(-1)==='package.json'||['package-lock.json','.gitignore','AGENTS.md','CLAUDE.md','SETUP.md','FREEZE-CHECKLIST.md','PLANNING-PROGRESS.md','.npmrc','.nvmrc','.gitleaksignore'].includes(p)||/^tsconfig[^/]*\.json$/.test(p))return 'lead';
  if(p.startsWith('shared/v1/')||p.startsWith('tools/ownership/')||p.startsWith('spec/'))return 'lead';
  const progress=/^planning\/progress\/(E0[1-7])\.md$/.exec(p);if(progress)return progress[1];
  const verification=/^verification\/(E0[1-7])\//.exec(p);if(verification)return verification[1];
