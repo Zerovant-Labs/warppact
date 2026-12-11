@@ -501,6 +501,12 @@ printf 'Public A3 evidence directory: %s\n' "$WP_A3_EVIDENCE"
 
 Return the public evidence directory path or its source hashes, provenance, NTP/time checks and full DR-1/DR-3 output. A failed check leaves A3 pending. The live commands have not been run by the executor. The accepted signer design still requires per-input equivocation protection, decoded body TTL validation, fixed 241 s monotonic quarantine, bounded fee/collateral, protected key use and fail-closed time sync. E02-P acceptance retains strict CI and its real script-payer evidence. A4–A5 require their own reviewed previews and approvals.
 
+### A4 account target under the approved E02-P runbook
+
+A4 targets an independently instantiated E02 smart account. The allocated seed is `554d0e6e8473fa586290d0a7ba2d9aab891fbc3150fcca4bcfcafb8c3220ef5e#2`. E07-D's existing account was instantiated with seed `41eaf9ff13c48ea87cdd8739a256e6b1b92a68f503f665dab325ae84f04320b8#0`. The protocol derives account identity from the owner key hash and unique seed, so the fresh seed produces its own applied script identity, script address and marker policy. [Canonical account identity](../../planning/04-FINANCIAL-PROTOCOL.md)
+
+This follows the approved independent H1 E02-P allocation. It uses the existing validator blueprint, owner identity, delegate identity and merchant identity. The Create preview will allocate 25,000,000 lovelace principal plus 5,000,000 reserve, with costs paid externally and owner change returned separately. E02 builders use inline applied scripts under the approved D1 decision. A4 needs DR-2 identity derivation, a fresh unsigned Create preview, explicit transaction-specific authorization, canonical confirmation and a saved descriptor. Those steps remain pending. Reusing the E07-D account would require an explicit lead revision of the account target, descriptor, allocation and applicable checkpoints. That revision has not been authorized.
+
 ## E02-P Preprod account provisioning on H1: operator runbook
 
 For the human operator. Prepared before E07-D; **nothing here has run against Preprod**. E02 does not create, read or export the operator's keys, does not submit transactions and starts no real E02-P integration until the lead formally accepts E07-D. Each checkpoint below names who approves it. A step is not done until its approval is recorded on PR #21 or in the ledger.
