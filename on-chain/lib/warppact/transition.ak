@@ -13,6 +13,7 @@
 use aiken/collection/list
 use aiken/crypto.{VerificationKeyHash}
 use aiken/interval.{Finite, Interval, IntervalBound}
+use aiken/primitive/bytearray
 use cardano/address.{Address, Script, VerificationKey}
 use cardano/assets.{Assets}
 use cardano/transaction.{
@@ -142,8 +143,8 @@ pub fn validate_fund(
 
 /// 1 Set(limit, delegate, cap, merchant, expiryMs): owner. The first Set fixes
 /// the lifetime ceiling; later limits are <= the previous ceiling and >= spent.
-/// Delegate differs from owner; merchant is a key-controlled enterprise
-/// address whose key differs from both. 0 < cap <= limit. Expiry is finite and
+/// Delegate is a 28-byte key hash different from owner; merchant is a
+/// key-controlled enterprise address whose 28-byte key differs from both. 0 < cap <= limit. Expiry is finite and
 /// later than the finite upper bound of the validity interval. Spent and
 /// reserve are preserved; V' = V.
 pub fn validate_set(
@@ -170,7 +171,7 @@ pub fn validate_set(
       Address {
         payment_credential: VerificationKey(key),
         stake_credential: None,
-      } -> key != owner && key != delegate
+      } -> is_key_hash(key) && key != owner && key != delegate
       _ -> False
     }
   let expiry_ok =
@@ -183,6 +184,7 @@ pub fn validate_set(
     is_uint(limit)?,
     limit_ok?,
     (limit >= current.spent)?,
+    is_key_hash(delegate)?,
     (delegate != owner)?,
     merchant_key_ok?,
     (cap > 0)?,
@@ -403,6 +405,12 @@ pub fn validate_close(
     )?,
     payout?,
   }
+}
+
+/// A Cardano payment key hash is exactly 28 bytes (Blake2b-224). Shorter or
+/// longer byte strings could never match a witness and would strand a grant.
+fn is_key_hash(key: ByteArray) -> Bool {
+  bytearray.length(key) == 28
 }
 
 fn ada_only(value: Assets) -> Bool {
