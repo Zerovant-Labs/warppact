@@ -1981,6 +1981,27 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "DEC-E07-D-LIVE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-11T21:50:00Z",
+  "approvedBy": "technical lead, 2026-12-11",
+  "answers": "DEPLOY-AUTH-REQUEST-E07-D",
+  "authorization": "One operator deployment at 1c1e67309dab7f941a312224771cbbddb1fa7a20, restricted to the reviewed reference publication and account Create transactions, signed with the disposable owner key under DEC-E07D-3.",
+  "mustMatch": {
+    "WP_REVIEWED_REFERENCE_DIGEST": "a1b7dc91f159a82a0f181e454b9317ed2e4f51ed1a73e99b4ffd1642678e2580",
+    "WP_REVIEWED_CREATE_DIGEST": "e103e35855820b0ecb19c61a7c5ef64e95d7d38c81563f19e18abcdfe63ce743"
+  },
+  "approvedAllocation": "26.04 tADA reference output (26036710 lovelace), 30 tADA smart account (principal 25000000, reserve 5000000), estimated fees 0.88 tADA within the 2 tADA per-transaction bound.",
+  "safeguards": "Interval window, fingerprint stop, key-hash binding, per-transaction typed DEPLOY PREPROD, persisted state before submission, reconciliation without blind resubmission, depth ≥ 2 before the manifest. No other transaction, retry with different inputs, or second deployment is authorized.",
+  "afterDepth2": "Release E07 solely for independent manifest verification, commit, develop synchronization and green CI. The lead reviews; merge on acceptance; then E07-D PASSED and E02-P released subject to A1–A3.",
+  "status": "Authorized; not yet executed."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
