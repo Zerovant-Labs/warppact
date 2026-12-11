@@ -1852,6 +1852,29 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E07-D-DRYRUN-REVIEW",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "BLOCKED",
+  "recordedAtUTC": "2026-12-11T21:20:00Z",
+  "head": "40f95e31c8c683ec645a271990c263fea951ae47",
+  "evidence": "Operator dry run (H3 operator, private shell): ~/warppact-ops/dryrun.json, exit 0, status TRANSACTIONS_BUILT, complete; only blocker the expected SCOPE_DENIED; clock offset +0.002664 s; no secrets (5 gitleaks hits are the public key-hash fields).",
+  "leadVerified": [
+    "Both txIds recomputed as Blake2b-256 of the bodies; both review digests recomputed with reviewDigestOfBody and equal to reviewedDigests (reference a1b7dc91…2580 = its body hash; Create e103e358…e743).",
+    "Value conserved: reference 30 tADA in = 26.03671 holder + 3.538937 change + 0.424353 fee; Create 40 tADA in = 30 tADA account + 9.545004 change + 0.454996 fee.",
+    "Applied script 0a58a516…6ea8c3 and script address re-derived offline with pinned Aiken v1.1.24 from the G1 blueprint (sha ed71b822…) and (owner d565800a…, seed 41eaf9ff…#0); the reference output script and mint policy match.",
+    "Inline datum: version 1, seq 0, reserve 5000000, no ceiling, spent 0, disabled, no delegate, cap 0, no merchant, expiry 0. Principal 25 tADA = 30 tADA − reserve.",
+    "All inputs and collateral at the owner's enterprise address; collateral ADA-only 5 tADA, total collateral 682494, return 4317506; owner is the only required signer; no reference inputs.",
+    "Ledger gates CI0, E02-T02, G1, E07-T02 PASSED; genesis, era values and checkpoint accepted; tip 5517930."
+  ],
+  "finding": "E07D-4 BLOCKING: describeUnsignedTransaction reads body.validity_interval_start, but the Mesh prototype field is validity_start_interval. The Create body carries invalid_before 141339767 (key 8), yet the preview reports invalidBefore null, so the preview omits it and assertValidityWindow's invalid_before ≤ current check never runs. That is a condition of DEC-E07D-REVIEW-DIGEST. No funds risk (a future start only delays validity).",
+  "fix": "One-line field-name fix in release/frontend.mjs, plus a test on a real built Create body asserting that invalidBefore is non-null and that a future start is refused before the prompt. Then green CI on the new head, and an operator dry-run rerun on that head (digests are expected to be unchanged).",
+  "nextAction": "Technical lead releases E07 for E07D-4 only; then the deployment authorization request."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
