@@ -2055,6 +2055,32 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E07D-5-REVIEW",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-11T22:06:43Z",
+  "pr": "#46",
+  "head": "5d904f350c40c84e5009faf27e5489039d4193a8",
+  "tree": "524e1a2d152af46790ffd7517564c9f0647df370",
+  "featureCommit": "8fe8098",
+  "mergedDevelop": "896328ff (ordinary merge)",
+  "scope": "release/frontend.mjs only (plus E07-D tests and progress): createProviderDiagnostics wraps every provider fetch of runPreprodDeployment (engine provider, getJson, profile build, verification); sanitized method/path/status/duration/error cause, Blockfrost short message redacted, value-free block field-type summary; GET-only retries (404 on /blocks/{number|hash}, 429, 5xx, network) 4 attempts, 400/1200/2800 ms; POST never retried; optional-404 reads unchanged; provider-class errors append the last 3 request lines. Engine (E02) untouched.",
+  "rootCause": "Not deterministically identified by code reading (E07 and lead agree no live-only cause in preflight, key load, signer check or fetch binding); leading explanation a transient on the engine's back-to-back reads. Any recurrence now names the exact request.",
+  "ci": "Run 48883212640 on the head: classify, fast, strict, ci-required SUCCESS.",
+  "leadVerified": [
+    "E07-D 6/6 on the head (throwaway clone, npm ci, builds)",
+    "Mutation: disabling the /blocks 404 retry fails 2 of 6",
+    "reviewDigestOfBody reproduces both reviewed digests a1b7dc91… and e103e358…",
+    "No diff lines touch construction, digest, validity window, approval, state persistence or submit",
+    "gitleaks clean on develop..head"
+  ],
+  "nextAction": "Operator: read-only diagnostic optional, then the unchanged live resume at 5d904f3 under DEC-E07-D-LIVE (code change only; bodies and fingerprints unchanged)."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
