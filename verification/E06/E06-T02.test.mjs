@@ -370,3 +370,47 @@ test('forms_responsive_a11y: dialogs at 375px, labels, no overflow',async()=>{
  await labelled(create.page);await noOverflow(create.page);
  await create.close();
 });
+
+test('unit_payment_check: Pay limits from 04 against the confirmed state',async()=>{
+ const f=await import('@warppact/v1/testing');
+ const now=f.fixtureClock,a=f.account;
+ assert.deepEqual(owner.checkPayment(a,now,5000000n),{ok:true,remainingAfter:'20000000',principalAfter:'95000000'});
+ assert.equal(owner.checkPayment(f.afterPay,now,5000000n).remainingAfter,'17000000','spent reduces the remaining budget');
+ assert.match(owner.checkPayment(a,now,5000001n).reason,/per-payment cap/);
+ assert.match(owner.checkPayment(a,now,0n).reason,/above zero/);
+ assert.match(owner.checkPayment({...a,policy:{...a.policy,spent:'22000000'}},now,4000000n).reason,/remaining lifetime budget of 3\.000000 ADA/);
+ assert.match(owner.checkPayment({...a,principal:'2000000'},now,3000000n).reason,/principal/);
+ assert.match(owner.checkPayment(a,BigInt(a.policy.expiryMs),1n).reason,/expired/);
+ assert.match(owner.checkPayment({...a,policy:{...a.policy,enabled:false}},now,1n).reason,/No active mandate/);
+});
+
+test('payment_preview: permitted and refused amounts, nothing signed',async()=>{
+ const {page,close}=await open(`/accounts/${ENC}`);
+ await page.waitForSelector('#wp-preview-amount');
+ await page.fill('#wp-preview-amount','5');
+ await page.click('text=Check payment');
+ await page.waitForSelector('#wp-preview-result .notice.ok');
+ const ok=await text(page,'#wp-preview-result');
+ assert.match(ok,/Permitted/);
+ assert.match(ok,/20\.000000 ADA 20000000 lovelace/);
+ assert.match(ok,/95\.000000 ADA 95000000 lovelace/);
+ assert.match(ok,new RegExp(v1.enterpriseAddress('33'.repeat(28))));
+ await page.fill('#wp-preview-amount','5.000001');
+ await page.click('text=Check payment');
+ await page.waitForSelector('#wp-preview-result .notice.warn');
+ assert.match(await text(page,'#wp-preview-result'),/per-payment cap of 5\.000000 ADA/);
+ await page.fill('#wp-preview-amount','1.1234567');
+ await page.click('text=Check payment');
+ assert.match(await text(page,'#wp-preview-amount-error'),/six decimal places/);
+ assert.equal(await text(page,'#wp-preview-result'),'');
+ assert.deepEqual(await calls(page),[],'the preview never touches the wallet');
+ await close();
+ for(const [fixture,reason] of [['revoked',/No active mandate/],['expired',/expired/]]){
+  const r=await open(`/accounts/${ENC}`,{fixture});
+  await r.page.fill('#wp-preview-amount','1');
+  await r.page.click('text=Check payment');
+  await r.page.waitForSelector('#wp-preview-result .notice.warn');
+  assert.match(await text(r.page,'#wp-preview-result'),reason,fixture);
+  await r.close();
+ }
+});

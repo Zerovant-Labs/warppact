@@ -1,6 +1,6 @@
 import {addressKeyHash,parseQuantity,type Account} from '@warppact/v1';
 import {h,amount,code,field,list,notice,formatUtc,formatAda,input,adaValue} from './ui.js';
-import {authority,confidenceNotice,type OwnerForm} from './owner.js';
+import {authority,checkPayment,confidenceNotice,type OwnerForm} from './owner.js';
 
 export function policyView(account:Account,nowMs:bigint):HTMLElement {
  const policy=account.policy,auth=authority(account,nowMs);
@@ -70,4 +70,24 @@ export function revokeForm(account:Account):OwnerForm {
   list(field('Lifetime budget kept',account.policy.ceiling===null?'Not set':amount(account.policy.ceiling)),field('Spent to date, kept',amount(account.policy.spent))),
   h('p',null,'The delegate loses the ability to pay as soon as the revocation is confirmed on chain. Until then the current mandate stays in force.'));
  return {node,read(){return {kind:'Revoke'};}};
+}
+
+// Read-only check of what the delegate could pay now. Sends nothing; the ledger enforces the same limits.
+export function paymentPreview(account:Account,nowMs:bigint):HTMLElement {
+ const amountInput=input('wp-preview-amount','Payment amount (ADA)','Checked against the last confirmed mandate. Nothing is signed or sent.',{inputmode:'decimal'});
+ const result=h('div',{id:'wp-preview-result','aria-live':'polite'});
+ const form=h('form',{novalidate:true,class:'owner-form'},amountInput.wrap,h('p',{class:'actions'},h('button',{type:'submit',class:'secondary'},'Check payment')));
+ form.addEventListener('submit',event=>{
+  event.preventDefault();
+  const value=adaValue(amountInput,()=>null);
+  if(value===null){result.replaceChildren();amountInput.input.focus();return;}
+  const check=checkPayment(account,nowMs,BigInt(value));
+  result.replaceChildren(check.ok
+   ?notice('ok','Permitted',`The delegate could pay ${formatAda(value)} to the approved merchant now.`,
+     list(field('Payee',code(account.policy.payTo!)),field('Budget remaining after',amount(check.remainingAfter)),field('Principal after',amount(check.principalAfter))),
+     h('p',{class:'muted'},'Network fees come from the operating wallet, not from the budget. Minimum output is checked when the agent requests the payment.'))
+   :notice('warn','Not permitted',check.reason));
+ });
+ return h('section',{'aria-labelledby':'wp-preview'},h('h2',{id:'wp-preview'},'Permitted payment preview'),
+  h('p',null,'Check whether a payment of a given amount fits the current mandate. The ledger enforces these limits for every agent payment.'),form,result);
 }

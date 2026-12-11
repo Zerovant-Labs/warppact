@@ -100,6 +100,22 @@ export function authority(account:Account,nowMs:bigint):Authority {
  return {state:'active',available:account.spendable};
 }
 
+// Pay rule from 04 against the last confirmed state: 0 < a <= cap, spent + a <= ceiling, a <= principal,
+// enabled and before expiry. Min-output and fees are checked by the wallet engine at request time.
+export type PaymentCheck={ok:true;remainingAfter:string;principalAfter:string}|{ok:false;reason:string};
+export function checkPayment(account:Account,nowMs:bigint,amount:bigint):PaymentCheck {
+ const p=account.policy;
+ if(!p.enabled||p.ceiling===null||!p.payTo)return {ok:false,reason:'No active mandate. Grant one on the policy page first.'};
+ if(nowMs>=parseQuantity(p.expiryMs))return {ok:false,reason:'The mandate has expired.'};
+ if(amount<=0n)return {ok:false,reason:'A payment must be above zero.'};
+ if(amount>parseQuantity(p.cap))return {ok:false,reason:`Above the per-payment cap of ${formatAda(p.cap)}.`};
+ const remaining=parseQuantity(p.ceiling)-parseQuantity(p.spent);
+ if(amount>remaining)return {ok:false,reason:`Above the remaining lifetime budget of ${formatAda(remaining.toString())}.`};
+ const principal=parseQuantity(account.principal);
+ if(amount>principal)return {ok:false,reason:`Above the principal of ${formatAda(account.principal)}.`};
+ return {ok:true,remainingAfter:(remaining-amount).toString(),principalAfter:(principal-amount).toString()};
+}
+
 export function confidenceNotice(account:Account):HTMLElement|null {
  if(account.confidence==='stale')return notice('warn','Possibly out of date',`This view was read at slot ${account.point.slot} and could not be refreshed. Reload before acting on it.`);
  if(account.confidence==='pending')return notice('warn','Pending confirmation','A change to this account is not confirmed yet. The values below are the last confirmed state; the change is not effective until confirmed on chain.');
