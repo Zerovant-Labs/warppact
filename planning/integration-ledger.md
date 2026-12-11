@@ -1356,6 +1356,31 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
 }
 ```
 
+```json
+{
+  "id": "E07-T02",
+  "revision": "WP-PLAN-R2",
+  "owner": "E07",
+  "writer": "Dimank92",
+  "state": "PASSED",
+  "acceptedBy": "technical lead, 2026-12-11",
+  "pr": "#41",
+  "head": "2bcbad783a917347e0becedb5df3b6f0e1a06f24",
+  "tree": "0c23ef14fa07b97dfc39869cd7e431bbebb37864",
+  "base": "39c71a0e03a38d669cfbbccabef911621b7ac6dd",
+  "merged": "33a344c1c56ebcb36a8dd61deb3ce4c78cb31ebe",
+  "mergedAtUTC": "2026-12-11T15:44:24Z",
+  "mergedTreeEqualsHead": true,
+  "evidence": [
+    "GitHub CI run 48813565474 on the synced head: classify, fast (284/284 across 15 verification files incl. E07-T02; foundation 15/15; workspace node:test 39/39; imports 57; gitleaks clean), strict (Aiken 589/0, devnet, All tests passed), ci-required SUCCESS. Accepted as the D11 Sync and Strict evidence for this head (E07 did not post a separate Sync report).",
+    "Lead ownership with develop's trusted tools: 6 E07 paths, inventory 242.",
+    "Lead content review of aa1159c3: closed manifest schema, forbidden secret fields, preprod-only, genesis and blueprint binding, parameters [ownerKeyHash, seedRef], address and policy bound to appliedScriptHash, separate seed/reference/creation txs, positive depth; provider probe pinned to Preprod URL, rejects credentials in URL, requires server-side BLOCKFROST_PROJECT_ID, devnet loopback only; loopback-only test fixtures with synthetic tokens. Lead ran validateBlueprintArtifact against the G1 blueprint: accepted.",
+    "Sync delta 2bcbad7: E07-T02 test now verifies the published G1 blueprint and vectors read-only (digest, unapplied hash, parameter order, applied instance digests and address/accountId derivations)."
+  ],
+  "dependents": "E07-D (needs G1 PASSED, E02-T02 PASSED, E07-T02 PASSED): all edges satisfied once this ledger batch is on develop (E07 preflight reads G1 state from the ledger). First Preprod transaction still requires the technical lead's account, funding, network and mandate approvals (plan 12)."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
