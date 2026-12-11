@@ -101,3 +101,86 @@ export function fakeChain({genesisHash='cc'.repeat(32),systemStartMs=17971630000
       genesis:{networkMagic:42,systemStartMs:systemStartMs.toString(),epochLength,slotLengthMs:'1000'},
       era:{zeroTimeMs:systemStartMs.toString(),zeroSlot:'0',slotLengthMs:'1000',ttlSlots:'30'}}};
 }
+
+// Test-only protocol parameters for the fake chain, taken from the Mesh defaults.
+export async function fixtureChainParams(chain) {
+  const m=await fixtureMesh(),p=m.DEFAULT_PROTOCOL_PARAMETERS;
+  chain.setParams({coins_per_utxo_size:String(p.coinsPerUtxoSize),collateral_percent:p.collateralPercent,decentralisation_param:0,key_deposit:String(p.keyDeposit),
+    pool_deposit:String(p.poolDeposit),min_pool_cost:p.minPoolCost,min_fee_a:p.minFeeA,min_fee_b:p.minFeeB,max_block_size:p.maxBlockSize,max_block_header_size:p.maxBlockHeaderSize,
+    max_tx_size:p.maxTxSize,max_collateral_inputs:p.maxCollateralInputs,max_val_size:String(p.maxValSize),price_mem:p.priceMem,price_step:p.priceStep,max_tx_ex_mem:p.maxTxExMem,
+    max_tx_ex_steps:p.maxTxExSteps,max_block_ex_mem:p.maxBlockExMem,max_block_ex_steps:p.maxBlockExSteps,min_fee_ref_script_cost_per_byte:p.minFeeRefScriptCostPerByte,
+    cost_models_raw:{PlutusV1:m.DEFAULT_V1_COST_MODEL_LIST,PlutusV2:m.DEFAULT_V2_COST_MODEL_LIST,PlutusV3:m.DEFAULT_V3_COST_MODEL_LIST}});
+}
+
+// Phase-2 evaluation of a transaction against the published script with pinned Aiken 1.1.24
+// `tx simulate`, resolving inputs from the fake chain's own outputs. No network, no key.
+export async function aikenSimulate(chain,txHex,{dir}) {
+  const {execFileSync}=await import('node:child_process'),{writeFileSync,mkdtempSync}=await import('node:fs'),{join}=await import('node:path');
+  const c=await import('@meshsdk/core-cst'),m=await fixtureMesh(),body=c.deserializeTx(txHex).body();
+  const refs=[...body.inputs().values(),...(body.collateral()?.values()??[])].map(i=>i.transactionId()+'#'+Number(i.index()));
+  const utxos=refs.map(r=>{const [h,i]=r.split('#'),o=chain.txs.get(h)?.outputs[Number(i)];if(!o)throw new Error('Unresolved fixture input '+r);
+    return c.toTxUnspentOutput({input:{txHash:h,outputIndex:Number(i)},output:{address:o.address,amount:o.amount,...(o.inline_datum?{plutusData:o.inline_datum}:{})}});});
+  const arr=items=>{if(items.length>=24)throw new Error('Too many fixture inputs');return (0x80+items.length).toString(16)+items.join('');};
+  const work=mkdtempSync(join(dir,'sim-')),file=n=>join(work,n);
+  writeFileSync(file('tx'),txHex);writeFileSync(file('in'),arr(utxos.map(u=>u.input().toCbor())));writeFileSync(file('out'),arr(utxos.map(u=>u.output().toCbor())));
+  const zero=chain.profile.genesis.systemStartMs;
+  let units;
+  try {units=JSON.parse(execFileSync('aiken',['tx','simulate','--slot-length','1000','--zero-time',zero,'--zero-slot','0',file('tx'),file('in'),file('out')],
+    {encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:60000}));}
+  catch (error) {throw new Error('Aiken simulate refused: '+String(error.stdout??'')+String(error.stderr??''));}
+  const redeemers=c.transactionPrototypeFromHex(txHex).witness_set.redeemers??[];
+  if (units.length!==redeemers.length) throw new Error('Simulator redeemer count differs');
+  return redeemers.map((r,i)=>({tag:r.tag.type.toLowerCase(),index:Number(r.index),mem:units[i].mem,steps:units[i].cpu}));
+}
+
+// Synthetic payer setup: an account created and granted on a fake chain (Create, then Set),
+// plus a delegate operating pool of one 5 ADA fee UTxO and a separate 5 ADA ADA-only collateral
+// UTxO. All keys are the shared synthetic hashes; nothing here can sign.
+export async function fixturePayer(e,v,f,{dir}) {
+  const chain=fakeChain(),blueprint=fixtureBlueprint();
+  await fixtureChainParams(chain);
+  chain.setEvaluate(async body=>({result:{EvaluationResult:Object.fromEntries((await aikenSimulate(chain,String(body),{dir}))
+    .map(u=>[u.tag+':'+u.index,{memory:u.mem,steps:u.steps}]))}}));
+  const scripts=await e.createScriptSource({blueprint,blueprintHash:G1.sha256,network:'devnet',genesisHash:chain.profile.genesisHash});
+  const instance=await scripts.derive(f.ownerKeyHash,f.seedRef),marker=instance.scriptHash+'5750';
+  const ada=q=>[{unit:'lovelace',quantity:q}],ownerAddress=v.enterpriseAddress(f.ownerKeyHash),delegateAddress=v.enterpriseAddress(f.delegateKeyHash);
+  const stateValue=[...ada('105000000'),{unit:marker,quantity:'1'}],datumCbor=d=>v.dataToCbor(v.datumData(d));
+  chain.block(5);
+  chain.addTx({hash:'66'.repeat(32),mint:1,inputs:[{ref:f.seedRef,address:ownerAddress,amount:ada('110000000')}],
+    outputs:[{address:instance.address,amount:stateValue,inline_datum:datumCbor(f.initialDatum)}]});
+  chain.block(6);
+  chain.addTx({hash:'67'.repeat(32),inputs:[{ref:'66'.repeat(32)+'#0'}],outputs:[{address:instance.address,amount:stateValue,inline_datum:datumCbor(f.datum)}]});
+  chain.addTx({hash:'d0'.repeat(32),outputs:[{address:delegateAddress,amount:ada('5000000')},{address:delegateAddress,amount:ada('5000000')},
+    {address:delegateAddress,amount:[...ada('2000000'),{unit:'77'.repeat(28)+'01',quantity:'9'}]},{address:ownerAddress,amount:ada('5000000')},
+    {address:delegateAddress,amount:ada('1000000')}]});
+  for (let slot=7;slot<=12;slot++) chain.block(slot);
+  const clock=()=>BigInt(chain.profile.genesis.systemStartMs)+BigInt(chain.tip().slot)*1000n;
+  const descriptor={accountId:'devnet:'+instance.scriptHash+'.5750',ownerKeyHash:f.ownerKeyHash,seedRef:f.seedRef,scriptHash:instance.scriptHash,
+    blueprintHash:G1.sha256,creationTxId:'66'.repeat(32),genesisHash:chain.profile.genesisHash};
+  const provider=e.createBlockfrostProvider({...chain.profile,fetch:chain.fetch});
+  const pool={feeRefs:['d0'.repeat(32)+'#0'],collateralRef:'d0'.repeat(32)+'#1'};
+  const runtime=(overrides={})=>e.createEngineRuntime({ownerKeyHash:f.ownerKeyHash,provider,scripts,clock,descriptors:[descriptor],
+    signer:null,delegateFunds:pool,...overrides});
+  return {chain,instance,descriptor,provider,scripts,clock,pool,runtime,delegateAddress,ownerAddress,
+    tokenRef:'d0'.repeat(32)+'#2',ownerRef:'d0'.repeat(32)+'#3',extraRef:'d0'.repeat(32)+'#4',stateRef:'67'.repeat(32)+'#0'};
+}
+
+// Decodes an unsigned Pay draft using only the draft itself, i.e. what an isolated signer sees
+// (no provider, no resolved inputs). The E02-P signer backend must check the same facts.
+export async function payDraftFacts(draft) {
+  const c=await import('@meshsdk/core-cst'),{blake2b}=await import('blakejs');
+  const tx=c.deserializeTx(draft.unsignedTxCborHex),body=tx.body(),proto=c.transactionPrototypeFromHex(draft.unsignedTxCborHex);
+  const ref=i=>i.transactionId()+'#'+Number(i.index()),present=o=>Object.entries(o).filter(([,x])=>x!==undefined&&x!==null).map(([k])=>k).sort();
+  const value=v=>{const assets={};for (const [unit,qty] of v.multiasset()?.entries()??[]) assets[unit]=qty.toString();return {coin:v.coin().toString(),assets};};
+  const out=o=>({address:o.address().toBech32(),...value(o.amount()),datumHash:!!o.datum()?.asDataHash?.(),inlineDatum:o.datum()?.asInlineData()?.toCbor()??null,script:!!o.scriptRef()});
+  const witness=tx.witnessSet(),ret=body.collateralReturn();
+  return {
+    bodyHash:Buffer.from(blake2b(Buffer.from(draft.bodyCborHex,'hex'),undefined,32)).toString('hex'),txId:tx.getId().toString(),
+    bodyEmbedded:draft.unsignedTxCborHex.includes(draft.bodyCborHex),isValid:tx.isValid(),bodyKeys:present(proto.body),witnessKeys:present(proto.witness_set),
+    networkId:body.networkId()??null,inputs:body.inputs().values().map(ref),collateral:body.collateral()?.values().map(ref)??[],
+    collateralReturn:ret?out(ret):null,totalCollateral:body.totalCollateral()?.toString()??null,fee:body.fee().toString(),
+    validFrom:body.validityStartInterval()?.toString()??null,ttl:body.ttl()?.toString()??null,
+    requiredSigners:body.requiredSigners()?.values().map(s=>s.value().toString())??[],outputs:body.outputs().map(out),
+    scriptHashes:(witness.plutusV3Scripts()?.values()??[]).map(s=>s.hash().toString()),vkeyWitnesses:witness.vkeys()?.size()??0,
+    redeemers:(witness.redeemers()?.values()??[]).map(r=>({tag:Number(r.tag()),index:Number(r.index()),data:r.data().toCbor()}))};
+}
