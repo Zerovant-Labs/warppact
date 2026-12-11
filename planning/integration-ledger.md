@@ -8,6 +8,8 @@ Origin https://github.com/Zerovant-Labs/warppact.git, public from 2026-12-10T12:
 
 F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, verified on that exact commit and accepted by the technical lead. CI0 and G1–G9 are NOT_STARTED, waiting for their producers in plan 07. The seven feature origins were created at exactly F0_SHA and are recorded, PASSED, in the BRANCH-ORIGINS entry below. The technical lead has authorized each executor to commit, push and open pull requests from its assigned branch only. No executor has been launched.
 
+Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-DEMETER. Keep the legacy Blockfrost Preprod endpoint and existing private credentials through deployment, integration, G8, submission and judging. Demeter is deferred; no migration, dual-provider, failover or dependency changes are authorized. See the appended decision and [deployment guidance](12-DEPLOYMENT-AND-SUBMISSION.md).
+
 ## Recorded gate entries
 
 ```json
@@ -1378,6 +1380,748 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
     "Sync delta 2bcbad7: E07-T02 test now verifies the published G1 blueprint and vectors read-only (digest, unapplied hash, parameter order, applied instance digests and address/accountId derivations)."
   ],
   "dependents": "E07-D (needs G1 PASSED, E02-T02 PASSED, E07-T02 PASSED): all edges satisfied once this ledger batch is on develop (E07 preflight reads G1 state from the ledger). First Preprod transaction still requires the technical lead's account, funding, network and mandate approvals (plan 12)."
+}
+```
+
+```json
+{
+  "id": "DEC-E07D-3-DEPLOYMENT-SIGNER",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "approvedBy": "technical lead, 2026-12-11",
+  "kind": "Approved deployment-only deviation from WP-PLAN-R2 (planning/12-DEPLOYMENT-AND-SUBMISSION.md: disposable owner CIP-30 wallet)",
+  "scope": "E07-D Preprod deployment only: the reference-script publish and account Create transactions may be signed with a disposable owner key file under human operator control instead of a CIP-30 wallet.",
+  "conditions": [
+    "Preprod only; no mainnet configuration or fallback.",
+    "Key file outside the repository, with restrictive permissions from creation.",
+    "Refuse symlinks, non-regular files and files readable by unauthorized users.",
+    "Verify that the signing key hash equals WP_OWNER_KEY_HASH before signing.",
+    "Never expose key material in logs, agent prompts or configuration output.",
+    "Explicit interactive operator approval for each transaction.",
+    "Preserve transaction reconciliation; no blind resubmission."
+  ],
+  "unchanged": "The normal owner wallet and owner recovery architecture keep CIP-30 support. Public deployment authorization remains a separate technical-lead decision.",
+  "implementer": "E07 (Dimank92) is authorized to implement the safeguards and tests in E07-owned paths (release/frontend.mjs, verification/E07/E07-D.test.mjs, .env.example).",
+  "relatedFindings": "E07D-1 genesis pin and E07D-2 unsigned dry-run preview remain required before the authorization request (lead review on PR #41, 2026-12-11)."
+}
+```
+
+```json
+{
+  "id": "E07-T02-EVIDENCE-CORRECTION",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "RECORDED",
+  "correction": "The E07-T02 entry says E07 posted no separate Sync report. E07 did post its final Sync evidence on PR #41; the lead independently verified the ci-strict-report artifact (strict.log SHA-256 cf9a03873858b56353318e56dd5bad06f503d3969647ff50f862fcdf78376dda, PASSED). E07-T02 remains PASSED."
+}
+```
+
+```json
+{
+  "id": "DEC-PROVIDER-DEMETER",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "approvedBy": "technical lead, 2026-12-11",
+  "blocker": "Blockfrost stopped new accounts on 2026-12-01; Preprod closes 2026-12-30 (https://blog.blockfrost.io/blockfrost-is-shutting-down/). Replacement: Demeter, https://cardano-preprod.blockfrost-m1.dmtr.host/api/v0, project_id header (https://demeter.run/docs/blockfrost). Differences: /mempool/* returns 400; cached responses (addresses and latest epoch up to 20 s, transactions up to a few minutes); network follows the key, not the host; /genesis and consumed_by_tx not documented.",
+  "decisions": [
+    "D1 The technical lead holds a working legacy Blockfrost Preprod key. E07-D deployment and the event demo use it with the existing provider URL; it stays in the operator's private shell and never enters agent context.",
+    "D2 Demeter compatibility is a RELEASE (G8) requirement, because new evaluators can no longer obtain Blockfrost keys.",
+    "D3 E02 (off-chain/engine/src/blockfrost.ts and E02 tests): allow exactly the Demeter Preprod base besides the legacy base; refuse the key-in-hostname form; explicit no-mempool setting; report unknown instead of expiredUnspent or conflicting until the tip is past the attempt's validity end by more than the provider cache horizon; Demeter-like fixtures (mempool 400, stale cache, wrong-network key).",
+    "D4 E07 (release/frontend.mjs, .env.example, release/README.md, E07 tests): accept the same two bases, Preprod only; pin the genesis hash and an independently verified checkpoint block (extends E07D-1); document obtaining a Demeter key.",
+    "D5 Read-only probe before D3/D4 implementation: E02 writes it, the lead reviews it, the human runs it with a free Demeter key in a private shell. If /genesis or consumed_by_tx is missing, E02 proposes a bounded fallback for technical-lead approval.",
+    "D6 E03 confirms whether the hosted x402 facilitator depends on Blockfrost; no E03 code change."
+  ],
+  "unchanged": "Shared V1 interfaces, validator artifacts, financial semantics and E04 reconciliation rules are unchanged. Fail-closed reconciliation, network validation and credential isolation are preserved.",
+  "observationRules": [
+    "Unsupported mempool queries never establish transaction failure.",
+    "Cached or inconsistent observations stay unknown until canonical evidence suffices: expiredUnspent or conflicting only from observations that cannot predate the attempt's validity end plus the required depth by the provider cache horizon, confirmed by a second consistent observation.",
+    "No reservation is released solely because a cache timeout elapsed.",
+    "Existing idempotency, transaction identity and fail-closed reconciliation are preserved.",
+    "Focused regression tests: stale provider responses, unsupported mempool queries, delayed confirmation, ambiguous transaction outcomes."
+  ],
+  "acknowledged": "technical lead, 2026-12-11: legacy Blockfrost for E07-D and critical-path integrations; Demeter mandatory for G8 without delaying E07-D, E02-P or G2."
+}
+```
+
+```json
+{
+  "id": "DEC-E02-P-DECISIONS",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "approvedBy": "technical lead, 2026-12-11",
+  "source": "E02 progress record on feat/e02-wallet-engine (E02-P preparation, head 9335876)",
+  "decisions": [
+    "DEC-E02-SPONSOR: E07's separate sponsor-change identity requirement applies only to E07-D's deployment allocation. E02 Pay returns change to the delegate enterprise address, as plan 04 requires.",
+    "DEC-E02-FEE-UTXO: E02-P keeps explicit operator-selected fee and collateral UTxOs. Bounded delegate UTxO discovery is scheduled for E04-T02: ownership checks, ADA-only selection, reservation exclusion, separate collateral, at most 10 tADA float, no automatic refill.",
+    "DEC-E02-GRANT (provisional test mandate): principal 25 tADA (25000000 lovelace); reserve 5 tADA (5000000); lifetime ceiling 10 tADA (10000000); per-payment cap 3 tADA (3000000); initial purchase 2 tADA (2000000); expiry two hours after the authorized grant's creation. Final values require the actual merchant quote, the live minimum output value and A5 approval.",
+    "DEC-E02-SIGNER: the signer side must refuse to authorize a conflicting transaction body for the same account input, keep identical-attempt idempotency and fail closed across restarts. E02 and E04 agree file ownership and placement before implementation; the lead approves it.",
+    "DEC-E02-KEY-HANDOFF: E02's signer backend consumes the validated key material returned by E04's prepareSignerEnvironment startup checks and does not reopen the key file."
+  ],
+  "gate": "E02-P remains gated by E07-D acceptance and the operator approval checkpoints."
+}
+```
+
+```json
+{
+  "id": "DEC-PROVIDER-FINAL",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "approvedBy": "technical lead (DEC-PROVIDER-FINAL directive)",
+  "recordedAtUTC": "2026-12-11T19:00:39.480748+00:00",
+  "supersedes": [
+    "DEC-PROVIDER-DEMETER"
+  ],
+  "decision": "Use the legacy Blockfrost Preprod endpoint https://cardano-preprod.blockfrost.io/api/v0 with the existing valid private credentials throughout E07-D deployment, integration, G8, submission and judging.",
+  "supersession": "The earlier mandatory G8 Demeter compatibility requirement and Demeter migration, allowlist and probe implementation instructions are superseded. The DEC-PROVIDER-DEMETER entry is retained as history, not current release guidance.",
+  "source": {
+    "url": "https://blog.blockfrost.io/blockfrost-is-shutting-down/",
+    "checkedUTC": "2026-12-11T19:00:39.480959+00:00",
+    "verified": "The official announcement states that Preprod closes on 2026-12-30 and existing API keys work until the network closes. This source check does not authenticate the project credentials or verify its selected network."
+  },
+  "credentials": "Existing credentials remain private and externally provisioned to the authorized operator processes. No credential was read, copied, committed or tested by this documentation update.",
+  "deferred": "Demeter is deferred to the post-hackathon roadmap. No provider migration, dual-provider support, failover or dependency/lockfile change is authorized by this decision; Demeter compatibility is not a G8 prerequisite for this event.",
+  "e07DDisposition": "Provider selection is resolved subject to authenticated Preprod network verification. This is not E07-D acceptance or authorization to sign or submit a transaction.",
+  "safeguards": "R1/R2, authenticated network/genesis/checkpoint verification, unsigned transaction previews, operator approval checkpoints, signer isolation, financial bounds, reconciliation, file ownership and all existing task/gate requirements remain in force.",
+  "priority": "E07-D → E02-P → E02-T03/E03-P, then the existing plan 07 DAG. Existing predecessor sets are unchanged; this priority does not permit a task or live gate to bypass its prerequisites.",
+  "schedule": {
+    "H78": "2026-12-13T18:00:00Z",
+    "presentationDate": "2026-12-15"
+  },
+  "documents": [
+    "planning/12-DEPLOYMENT-AND-SUBMISSION.md",
+    "planning/16-FUTURE-ROADMAP.md"
+  ]
+}
+```
+
+```json
+{
+  "id": "LEDGER-PR43-PR44",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "acceptedBy": "technical lead (DEC-PROVIDER-FINAL coordination directive), recorded by LEAD-FOUNDATION",
+  "recordedAtUTC": "2026-12-11T19:40:00Z",
+  "prs": [
+    {
+      "pr": "#43",
+      "executor": "E05",
+      "task": "E05-T02 follow-up (wallet_pay result phase, gateway compatibility record)",
+      "head": "8724f74611e5d75124f1a8b2451dd8fa7e531aeb",
+      "base": "bf969d137a3990dba305d2ef0e807bdb77195f95",
+      "merged": "c9d469ba399ef6e8b5e5bc4e2415d043a04285e3",
+      "mergedAtUTC": "2026-12-11T16:21:52Z",
+      "mergedTreeEqualsHead": true,
+      "tree": "99df0a37407343ac494a9d5ceae5b512c9194357",
+      "checks": "classify, fast, strict, ci-required SUCCESS on the head"
+    },
+    {
+      "pr": "#44",
+      "executor": "E04",
+      "task": "E04-T01 G3 L1 correction and signer environment preflight",
+      "head": "8ac8e97e1249030ae5d21eb97d6c8d9d0f77cf65",
+      "base": "c9d469ba399ef6e8b5e5bc4e2415d043a04285e3",
+      "merged": "98a765f9616d8f01ae5f48b5d93adab27b23bb9e",
+      "mergedAtUTC": "2026-12-11T16:44:20Z",
+      "mergedTreeEqualsHead": true,
+      "tree": "bd92185375220d93eabacac1c55cca954971fc15",
+      "checks": "classify, fast, strict, ci-required SUCCESS on the head"
+    }
+  ],
+  "developCI": "Run 48828347048 (push, develop 98a765f) attempt 2: classify, fast, strict, ci-required SUCCESS, completed 2026-12-11T17:40:49Z.",
+  "unchanged": "G3 is not reopened; E04-T02 stays gated by G2 and G3; E05-T03 stays gated by G5. No live gate passes from these merges."
+}
+```
+
+```json
+{
+  "id": "DEC-PROVIDER-FINAL-DISPOSITION",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "RECORDED",
+  "recordedAtUTC": "2026-12-11T19:40:00Z",
+  "implements": "DEC-PROVIDER-FINAL",
+  "cancelled": [
+    "DEC-PROVIDER-DEMETER D2 (Demeter as a G8 requirement)",
+    "D3 E02 Demeter increment: the read-only probe script (step 1) and the blockfrost.ts second-base, no-mempool, cache-margin and Demeter-fixture work (step 2), including the 17:05Z observation rules that were scoped to that increment",
+    "D4 E07 two-base allowlist"
+  ],
+  "branchAudit": "origin fetched 19:30Z. No Demeter endpoint, provider base, probe or fixture exists on any unmerged branch (E02 c746d1d, E03 6e0c6c8, E04 8ac8e97, E05 8724f74, E06 53ac97f/334687e: none). E07 PR #46 head 04ee336 adds only 'DEMETER_API_KEY' to the SECRET_ENV_KEYS redaction list in release/frontend.mjs; it is not a provider path. E07 removes it in the R1/R2 increment so that no Demeter-specific configuration remains. No other work is stopped and no unrelated implementation or security fix is reverted.",
+  "retained": "DEC-PROVIDER-DEMETER D1 (legacy Blockfrost key for E07-D and the demo) is retained under DEC-PROVIDER-FINAL. Existing reconciliation rules (identical signed bytes only, fail-closed, release only on canonical evidence at the required depth) are unchanged.",
+  "e03": "The E03 read-only facilitator investigation on PR #42 (17:36Z) is acknowledged as history. Hosted script-funded compatibility remains UNKNOWN (B03 REQUIRES_PROBE). PR #42 stays draft; the readiness record does not need a separate merge.",
+  "provenance": "Historical DEC-PROVIDER-DEMETER and PR comments are not rewritten."
+}
+```
+
+```json
+{
+  "id": "DEC-E02-SIGNER-REVIEW",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "WAITING",
+  "recordedAtUTC": "2026-12-11T19:40:00Z",
+  "subject": "E02 'Signer equivocation guard: design for review with E04' (off-chain/engine/README.md at feat/e02-wallet-engine c746d1d, PR #21 comment 17:11:55Z)",
+  "e04Response": "NOT RECEIVED. No reply on PR #21 or #44 and no new commit on feat/e04-agent-gateway (8ac8e97) as of 19:30Z. Approval cannot be recorded before E04 answers.",
+  "proposedPlacement": "Guard inside E02 createDelegateSigner, off-chain/engine/src/signer.ts, with tests in verification/E02 (E02-owned: plan 07 'signer validation library'). No E04 file, V1 schema, validator, blueprint or financial semantics change. Any start-up quarantine log line is E04-owned E04-T02 work.",
+  "leadFindings": [
+    "S1 BLOCKING: The restart and release rules rely on the signer's wall clock agreeing with chain slot time within M. If the signer clock runs ahead by more than M, a different body could be signed while an earlier one is still valid. Required: a bounded clock check by a component that reads the chain (proposal: E04-T02 compares the provider tip time with the local clock before each sign request and refuses with an existing V1 code when skew exceeds M/2), plus an operator time-sync check in the E02-P runbook. E04 must accept this.",
+    "S2 BLOCKING: The quarantine must cover the largest window any earlier process could have used, not the current configuration: use the profile cap (121 s) plus the maximum M (120 s), a fixed 241 s, unless E02 shows that W and M cannot change between restarts.",
+    "S3 BLOCKING: Rule 1 must use the validity upper bound decoded from the body being signed. Refuse a body without an upper bound and refuse metadata that disagrees with the body (SIGN_DENIED). Add both tests.",
+    "S4 E04 CONFIRMATION: During quarantine the same body returns BUSY, not identical bytes. This keeps identical-attempt idempotency only if no gateway recovery path needs a re-signature; rebroadcast must use the durably stored signed bytes.",
+    "S5 E04 CONFIRMATION: BUSY may be terminal for the intent key only if a BUSY operation never recorded a signed attempt, its reservation is released on that basis alone, and the agent sees a retryable error naming a new intent key.",
+    "S6 ACCEPTED: per-account scope (stricter than per-input).",
+    "S7 RECORDED LIMITATION: 'one signer process per delegate key' is operational (runbook plus E04 socket check) and is not enforceable in code; it goes into the plan 06 limitations at release."
+  ],
+  "nextAction": "E04 answers Q1–Q3 and S1/S4/S5 on PR #21. E02 revises the design for S2/S3 (docs only). The lead then requests technical-lead approval of placement and file ownership. No implementation until approved; E02-P remains gated by E07-D."
+}
+```
+
+```json
+{
+  "id": "E06-PR47-REVIEW",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "READY_FOR_REVIEW",
+  "recordedAtUTC": "2026-12-11T19:40:00Z",
+  "pr": "#47",
+  "head": "334687efa46903aa79fef2aa7ac3466f40517412",
+  "target": "feat/e06-web-wallet (53ac97f), not develop",
+  "author": "GP-07 (Guido Pallas), the approved sole E06 writer under HANDOFF-E06-H3-H4; one commit, authored and committed by GP-07",
+  "ancestry": "feat/e06-web-wallet 53ac97f is an ancestor of the head. 53ac97f merged d524582 (PR #38), not develop 98a765f, so PR #26 is BEHIND.",
+  "paths": [
+    "off-chain/web/src/app.ts",
+    "off-chain/web/src/owner.ts",
+    "off-chain/web/src/policy.ts",
+    "off-chain/web/tests/fixture-entry.ts",
+    "planning/progress/E06.md",
+    "verification/E06/E06-T02.test.mjs"
+  ],
+  "leadVerification": "Throwaway clone: head merged with develop 98a765f (no conflict), tree 1c8b132f7a5512135beefb1b6047c368b2812761. npm ci, V1 and package build, node --test E06-T01 + E06-T02: 43/43, 0 skipped (log SHA-256 2f629498373a738b38ffbe9e3916668c5ac43fcadce3aa4057a6ad0592cb59e8). Ownership base develop: 11 paths accepted for E06.",
+  "reportedVsVerified": "The reported 51/51 includes verification/E06/E06-T02-gateway.test.mjs, which is local and not in this PR. The pushed scope reproduces as 43/43.",
+  "review": "Fixes both PR #26 findings: pending and stale accounts are refused, and the clock is read at submit. The wording no longer promises a payment can be made now. The test clock exists only in the fixture entry. No dependency, shared or strict-trigger path.",
+  "findings": [
+    "Low: checkPayment refuses 'pending' and 'stale' by name; the engine uses confidence !== 'confirmed'. Prefer the allow-list so any future value fails closed.",
+    "Low: the 53ac97f merge message names a local 'feat/e05-web-wallet' branch; use the canonical branch name locally.",
+    "Process: feat/e06-web-wallet-payment-preview is outside the canonical branch list. It must not target develop and is deleted after integration."
+  ],
+  "devnetObservations": "GP-07's strict report (PR #47, 19:10Z): Yaci writes to the real ~/.yaci-cli and listens on all interfaces. Tracked for the devnet owner; not an E06 finding.",
+  "integration": "The E06 writer alone integrates #47 into feat/e06-web-wallet with an ordinary merge (no force), then merges current origin/develop with an ordinary merge, runs the E06 suites and pushes. PR #26 is then reviewed only on that latest-base head after CI. The gateway test stays a separate increment."
+}
+```
+
+```json
+{
+  "id": "ASSIGNMENTS-2026-12-11T19:40Z",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "RECORDED",
+  "recordedAtUTC": "2026-12-11T19:40:00Z",
+  "active": {
+    "E07 (Dimank92, H3)": "E07-D R1/R2 on PR #46, plus the provider-record and DEMETER_API_KEY cleanup",
+    "E06 (GP-07, H4)": "Integrate #47, sync develop, PR #26 on the latest base"
+  },
+  "coordinationOnly": {
+    "E02 (H1)": "Signer design revision S2/S3 (docs only); E02-P waits for E07-D",
+    "E04 (H1)": "Reply on PR #21; no implementation; E04-T02 waits for G2"
+  },
+  "waiting": {
+    "E03 (H2)": "E03-P waits for E02-P; PR #42 stays draft"
+  },
+  "stopped": [
+    "E01",
+    "E05"
+  ],
+  "priority": "E07-D → E02-P → E02-T03/E03-P, then plan 07 DAG unchanged (verified against the 13 rows in planning/07-DEPENDENCIES-AND-OWNERSHIP.md)."
+}
+```
+
+```json
+{
+  "id": "SCHEDULE-RISK-2026-12-11T19:34Z",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "RECORDED",
+  "recordedAtUTC": "2026-12-11T19:40:00Z",
+  "clock": "2026-12-11T19:34Z = H31.6 elapsed. H42 = 2026-12-12T06:00Z, H66 freeze = 2026-12-13T06:00Z, H76 = 2026-12-13T16:00Z, H78 = 2026-12-13T18:00Z (unchanged).",
+  "slip": "E07-D was planned for H24–H26 and is open with R1/R2 blocking: about 6 h behind.",
+  "criticalPath": "Plan 07 windows after E07-D: E02-P 3 h → E02-T03 7 h → E03-T03 6 h → E04-T03 5 h → E05-T03/E06-T03 7 h → E07-T03 6 h → E07-R 6 h = about 40 h. If E07-D is accepted by about H35, G8 lands about H75, after the H66 freeze and inside the H76 buffer.",
+  "h42": "B03 deadline H42: E03-P needs E02-P, which needs E07-D. The x402 probe can finish by H42 only if E07-D is accepted and deployed within about 4 h.",
+  "unchanged": "Deadline, P0 scope and gate acceptance criteria are unchanged. Compression or fallback is a technical-lead decision."
+}
+```
+
+```json
+{
+  "id": "LEDGER-PR48",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-11T20:12:00Z",
+  "approvedBy": "technical lead, directive D1 (2026-12-11)",
+  "pr": "#48",
+  "head": "c2f31308e497da926c0de2c9fc44dee800f6de97",
+  "base": "98a765f9616d8f01ae5f48b5d93adab27b23bb9e",
+  "merged": "dd3dc914f23e3f836d4e15cd2d7ea553599ee9bb",
+  "mergedAtUTC": "2026-12-11T19:56:57Z",
+  "mergeMethod": "ordinary merge commit, --match-head-commit c2f31308",
+  "tree": "a990a93cad6f678d99f7088391ed7f5071dcd4ec",
+  "mergedTreeEqualsHead": true,
+  "checks": "PR head: classify, fast, strict, ci-required SUCCESS on the latest base. develop CI run 48863585333 (push dd3dc914): classify, fast, strict, ci-required SUCCESS.",
+  "attribution": "Commit c2f3130 carries a Co-Authored-By trailer contrary to the lead's attribution preference; history is not rewritten."
+}
+```
+
+```json
+{
+  "id": "DIRECTIVE-TL-2026-12-11-D1-D7",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-11T20:12:00Z",
+  "approvedBy": "technical lead",
+  "decisions": [
+    "D1 merge PR #48 (done, LEDGER-PR48).",
+    "D2 schedule compression approved for execution overhead only: parallelize what plan 07 allows, prepare handoffs and operator prerequisites early, avoid repeated unchanged verification, prioritize critical-path reviews, drop optional and cosmetic work; D11, exclusive devnet windows and every acceptance criterion unchanged. H66/H76/H78 unchanged; the estimated H75 is not an approved schedule.",
+    "D3 signer decision pending: needs E04's answers (Q1–Q3, S1/S4/S5) and E02's revision (S2/S3), then explicit technical-lead approval. No implementation.",
+    "D4 E07-D highest priority; bring the deployment authorization request once R1/R2, required CI and sanitized dry-run evidence are ready. No public transaction authorized.",
+    "D5 continue hosted x402; no fallback solely for schedule; B03 conditions, the 4 h self-hosted budget and H42 cutoff unchanged; never claim fixture or direct ADA as x402 settlement.",
+    "D6 E07 E07-D; E06 #47 integration and #26 acceptance; E02/E04 design only; E03 gated on E02-P; E01/E05 stopped.",
+    "D7 reporting."
+  ]
+}
+```
+
+```json
+{
+  "id": "E07-D-REVIEW-R1R2",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "IN_PROGRESS",
+  "recordedAtUTC": "2026-12-11T20:12:00Z",
+  "pr": "#46",
+  "head": "20eaf9226c264bf7784d44f9a2a6ae61b8922864",
+  "tree": "1cd2a85f7137aad28b3eae54b4644690ae6e6ef9",
+  "r1": "Accepted in review, pending strict CI on the head: non-overridable Preprod genesis pin on all paths; exact /genesis era values; fixed checkpoint height 5215715 slot 134598619 hash a31c9616f0eb18b62f738b160c0bff1036f2713a7ca5ab00108773d995bcf5d4 matched against the provider; overrides refused. Lead cross-check 2026-12-11T20:0xZ: official peer snapshot (NetworkMagic 1, same slot and hash) and Koios (height 5215715, same slot and hash).",
+  "r2": "Placeholder refusal, unsigned bodies from actual UTxOs without key reads (skipOwnerKeyRead), owner-key and ADA-only collateral checks, full preview and pre-prompt digest stop reviewed. Open: (a) technical-lead decision on a review digest that excludes the validity interval (lead recommends acceptance with b); (b) required addition: live check of the Create interval against the current slot and ttl, with a negative test.",
+  "ci": "classify, fast SUCCESS; strict running at 20:11Z.",
+  "nextAction": "Strict green; (b); writer confirmation (WRITER-CONCERN-E07); operator dry run with the sanitized JSON; then the deployment authorization request to the technical lead."
+}
+```
+
+```json
+{
+  "id": "WRITER-CONCERN-E07",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "BLOCKED",
+  "recordedAtUTC": "2026-12-11T20:12:00Z",
+  "observation": "20eaf92 on feat/e07-verification-release was committed in a new H1 worktree (wt/E07, created 2026-12-11T19:42Z) and pushed at 19:54:08Z under the lead account. Earlier E07 commits and the recorded writer are Dimank92 on H3 (writers.json, HANDOFF-E06-H3-H4). No handoff entry records the change.",
+  "required": "The technical lead confirms the single current E07 writer and that the other has stopped; the lead records the handoff (and a writers.json change if fork pushes continue). Until then E07-D is not recorded as accepted; content review continues."
+}
+```
+
+```json
+{
+  "id": "DEC-E02-SIGNER-REVIEW-R2",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "WAITING",
+  "recordedAtUTC": "2026-12-11T20:12:00Z",
+  "subject": "E02 revised proposal at feat/e02-wallet-engine 8445a15 (pushed 19:33Z, before the 19:36Z lead review).",
+  "acceptedInReview": "Backend placement off-chain/engine/src/signer.ts (E02), no E04 file change; D1 no durable record with a monotonic-clock quarantine; quarantine-end promise for E04-T02 log lines; the two BUSY meanings; clearStaleSocket corrected to a liveness probe; per-input keying with the chained-body trade-off recorded as a limitation.",
+  "open": [
+    "S2 fixed 241 s quarantine (E02)",
+    "S3 refuse a body without ttl, with tests (E02)",
+    "S1 operator time-sync check (E02) and the E04-T02 skew refusal (E04)",
+    "E04's own record of agreement, S4 and S5 (E04)"
+  ],
+  "e04": "No E04 comment or commit as of 20:11Z; the agreement appears only as a cross-session note in E02's README."
+}
+```
+
+```json
+{
+  "id": "HANDOFF-E07-H3-H1",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "RECORDED",
+  "recordedAtUTC": "2026-12-11T20:20:00Z",
+  "approvedBy": "technical lead, 2026-12-11 ('confirm sole E07 writer')",
+  "supersedes": "WRITER-CONCERN-E07 (resolved)",
+  "change": "The sole E07 writer for feat/e07-verification-release is now the H1 session in worktree wt/E07, pushing to the canonical repository under the lead account.",
+  "evidence": "Dimank92's last push to the canonical E07 branch was 04ee336 at 2026-12-11T17:10:07Z; the fork's E07 branch was last updated 07:30Z (98068993). Since 19:54Z only H1 has pushed (20eaf92, 7c9305e).",
+  "notified": "Dimank92 on PR #46 (stop pushing; earlier commits stay). writers.json is unchanged: the fork entry is not used for this branch, and canonical-branch ownership comes from policy BRANCHES."
+}
+```
+
+```json
+{
+  "id": "DEC-E07D-REVIEW-DIGEST",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-11T20:20:00Z",
+  "approvedBy": "technical lead, 2026-12-11 (in principle, conditional)",
+  "decision": "The E07-D review digest (Blake2b-256 of the unsigned body with only keys 3 and 8 removed; the reference publish binds to its exact body hash) replaces strict body-hash equality for the Create transaction.",
+  "conditions": [
+    "Before the approval prompt, the live path checks the Create body's interval against the current slot from the approved endpoint: invalid_before ≤ current slot if present, and invalid_hereafter present and ≤ current slot + ttlSlots + 1.",
+    "Negative tests: an out-of-window interval with an otherwise identical digest is refused before the prompt, and a Create body without ttl is refused.",
+    "The full preview, including the actual interval, is printed at the prompt."
+  ],
+  "status": "Conditions not yet implemented at 7c9305e; requested from E07 at 20:17Z. Not E07-D acceptance and no broadcast authorization."
+}
+```
+
+```json
+{
+  "id": "E07-D-STATUS-2026-12-11T20:20Z",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "IN_PROGRESS",
+  "recordedAtUTC": "2026-12-11T20:20:00Z",
+  "pr": "#46",
+  "head": "7c9305e488",
+  "base": "98a765f (BEHIND develop dd3dc914)",
+  "ci": "20eaf92: classify, fast, strict, ci-required SUCCESS (strict passed on a rerun after a scaffold Yaci faucet 'Topup failed' in off-chain/src/contract.integration.test.ts, outside this PR). 7c9305e is docs-only.",
+  "remaining": [
+    "interval safeguard and tests",
+    "ordinary merge of develop and green latest-base CI",
+    "sanitized operator --dry-run --probe --json with both review digests",
+    "deployment authorization request to the technical lead"
+  ]
+}
+```
+
+```json
+{
+  "id": "DEC-E02-SIGNER-PROPOSAL-FINAL",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "READY_FOR_REVIEW",
+  "recordedAtUTC": "2026-12-11T21:00:00Z",
+  "awaiting": "Explicit technical-lead approval (directive D3). No implementation before approval.",
+  "sources": [
+    "E02 design at feat/e02-wallet-engine 791a016 (off-chain/engine/README.md, 'Signer equivocation guard')",
+    "E04 answers by cross-session message to the lead (2026-12-11 ~20:55Z); E04's own GitHub/progress record is pending its operator's approval"
+  ],
+  "ownership": "Guard inside createDelegateSigner in off-chain/engine/src/signer.ts plus verification/E02 tests (E02). No E04 worker, store, socket or V1 change. E04-T02 (E04 paths) adds: the quarantine start/end log lines, the clock check below, and a gateway test that a backend BUSY gives a terminal failed operation and that a new intent key works after the guard clears.",
+  "rules": [
+    "Refuse a body without ttl, or with validToSlot different from the body's ttl (SIGN_DENIED).",
+    "Refuse unless slotTime(ttl) ≤ now + W, W = (ttlSlots+1) × slotLengthMs (31 s pinned; cap 121 s; slot length ≤ 1000 ms enforced).",
+    "One live body per (accountId, inputRef): same body re-signs to identical bytes; a different body gets BUSY until slotTime(ttl) + M (M 30 s default, max 120 s); at most 4 live records per account."
+  ],
+  "restart": "No durable record. A fixed 241 s quarantine on a monotonic clock after each signer start: every request gets BUSY, and the end is exposed as a promise. Covers any body signed by an earlier process under any configuration.",
+  "clock": "Assumption: the signer clock agrees with chain time within M/2. Controls: OS time sync plus the E02-P operator check (NTP within ±1 s, local clock no more than 2 s behind the tip, tip under 120 s old, at A3 and after any sleep or clock change). E04-T02 refuses with PROVIDER_UNAVAILABLE before signing when the local clock is more than 2 s behind preview.point's tip, or the tip is more than 120 s old (operations.ts between previewFor and authorizePay). A fast clock is bounded only by OS sync and the operator check: this is the recorded limitation.",
+  "idempotency": "Within the guard window the same body gives identical bytes. During quarantine it gives BUSY. The gateway never re-signs: authorizePay has one call site (operations.ts:85), rebroadcast uses only the stored signed_cbor and tx_id (reconcile.ts:117–125), and the bytes are dropped only at finality.",
+  "reconciliation": "A pipeline BUSY is thrown before the attempt commit (operations.ts:85 vs :88), so no signed attempt exists. terminate sets open=0 and settled=1, which releases the reservation; reconciliation reads only rows with a tx_id. The agent sees a failed operation with BUSY, retryable=false and the opId. The new-intent-key guidance stays in E05's wallet_pay text; no V1, E04 or E05 change.",
+  "limitations": [
+    "One signer process per delegate key is operational only (runbook); the later signer's quarantine covers the earlier one.",
+    "Per-input keying does not refuse a chained body that spends an earlier attempt's unconfirmed output. That is not equivocation: it stays bounded by the validator's budget and cap, and the honest gateway reads only depth ≥ 2.",
+    "241 s of BUSY after every signer start."
+  ]
+}
+```
+
+```json
+{
+  "id": "DEC-E02-SIGNER",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-11T21:10:00Z",
+  "approvedBy": "technical lead, 2026-12-11 (for the hackathon)",
+  "approves": "DEC-E02-SIGNER-PROPOSAL-FINAL",
+  "accepted": [
+    "per-input keying",
+    "fixed 241 s monotonic restart quarantine with no durable record",
+    "one-sided clock validation in E04-T02 (PROVIDER_UNAVAILABLE before signing when the local clock is more than 2 s behind the tip, or the tip is more than 120 s old)",
+    "existing gateway reconciliation and idempotency semantics"
+  ],
+  "conditions": [
+    "Verified operator time synchronization (E02-P runbook time-sync check at A3 and after any sleep or clock change). If time sync cannot be established, fail closed: no signer start and no signing.",
+    "The residual limitations in DEC-E02-SIGNER-PROPOSAL-FINAL are documented in the E02 runbook and carried into the plan 06 release limitations.",
+    "V1 interfaces and all financial invariants unchanged."
+  ],
+  "ownership": "E02: off-chain/engine/src/signer.ts and verification/E02 tests. E04: E04-T02 clock check, quarantine log lines and the BUSY gateway test, all in E04 paths.",
+  "schedule": "E02 implements the guard within E02-P. E02-P stays gated on E07-D acceptance and A1–A3. E04 work stays in E04-T02, gated by G2 and G3.",
+  "e04Record": "E04 is authorized to post its own coordination responses on PR #21."
+}
+```
+
+```json
+{
+  "id": "E07-D-DRYRUN-REVIEW",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "BLOCKED",
+  "recordedAtUTC": "2026-12-11T21:20:00Z",
+  "head": "40f95e31c8c683ec645a271990c263fea951ae47",
+  "evidence": "Operator dry run (H3 operator, private shell): ~/warppact-ops/dryrun.json, exit 0, status TRANSACTIONS_BUILT, complete; only blocker the expected SCOPE_DENIED; clock offset +0.002664 s; no secrets (5 gitleaks hits are the public key-hash fields).",
+  "leadVerified": [
+    "Both txIds recomputed as Blake2b-256 of the bodies; both review digests recomputed with reviewDigestOfBody and equal to reviewedDigests (reference a1b7dc91…2580 = its body hash; Create e103e358…e743).",
+    "Value conserved: reference 30 tADA in = 26.03671 holder + 3.538937 change + 0.424353 fee; Create 40 tADA in = 30 tADA account + 9.545004 change + 0.454996 fee.",
+    "Applied script 0a58a516…6ea8c3 and script address re-derived offline with pinned Aiken v1.1.24 from the G1 blueprint (sha ed71b822…) and (owner d565800a…, seed 41eaf9ff…#0); the reference output script and mint policy match.",
+    "Inline datum: version 1, seq 0, reserve 5000000, no ceiling, spent 0, disabled, no delegate, cap 0, no merchant, expiry 0. Principal 25 tADA = 30 tADA − reserve.",
+    "All inputs and collateral at the owner's enterprise address; collateral ADA-only 5 tADA, total collateral 682494, return 4317506; owner is the only required signer; no reference inputs.",
+    "Ledger gates CI0, E02-T02, G1, E07-T02 PASSED; genesis, era values and checkpoint accepted; tip 5517930."
+  ],
+  "finding": "E07D-4 BLOCKING: describeUnsignedTransaction reads body.validity_interval_start, but the Mesh prototype field is validity_start_interval. The Create body carries invalid_before 141339767 (key 8), yet the preview reports invalidBefore null, so the preview omits it and assertValidityWindow's invalid_before ≤ current check never runs. That is a condition of DEC-E07D-REVIEW-DIGEST. No funds risk (a future start only delays validity).",
+  "fix": "One-line field-name fix in release/frontend.mjs, plus a test on a real built Create body asserting that invalidBefore is non-null and that a future start is refused before the prompt. Then green CI on the new head, and an operator dry-run rerun on that head (digests are expected to be unchanged).",
+  "nextAction": "Technical lead releases E07 for E07D-4 only; then the deployment authorization request."
+}
+```
+
+```json
+{
+  "id": "DEC-E07D-4-RELEASE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-11T21:30:00Z",
+  "approvedBy": "technical lead, 2026-12-11",
+  "scope": "Release E07 (H1, wt/E07) only for the E07D-4 field-name fix in describeUnsignedTransaction (validity_start_interval) and a regression test on a real built Create body. No other change.",
+  "requirements": [
+    "Green CI (classify, fast, strict, ci-required) and lead review of the new head",
+    "Transaction construction, review fingerprints, authorization safeguards and financial invariants unchanged",
+    "After acceptance the operator reruns the unsigned dry run; no signing or deployment authorized",
+    "E02-P stays gated until E07-D acceptance"
+  ]
+}
+```
+
+```json
+{
+  "id": "E06-T02-PR26",
+  "revision": "WP-PLAN-R2",
+  "owner": "E06",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-11T21:15:00Z",
+  "acceptedBy": "technical lead (authorized merge on acceptance), lead review",
+  "pr": "#26",
+  "head": "3c0a508dbce0186ef4fc7d362cb9a60a9cb6cd1a",
+  "base": "dd3dc914f23e3f836d4e15cd2d7ea553599ee9bb",
+  "merged": "896328ffcb3e7710e9c7dc5777c78ae78e6c29f3",
+  "mergedAtUTC": "2026-12-11T21:12:07Z",
+  "tree": "694c1d8cb3d35e60642a48a4eb30efd77305ab3d",
+  "mergedTreeEqualsHead": true,
+  "writers": "Dimank92 (E06 before HANDOFF-E06-H3-H4) and GP-07 (current sole E06 writer); PR #47 merged into the E06 branch as d1e45df.",
+  "evidence": [
+    "CI run 48870117104 on the head: classify, fast, strict, ci-required SUCCESS",
+    "Lead: E06-T01 + E06-T02 44/44, 0 skipped, log SHA-256 c018f43e6007c04543d528cff661cf701646657d0a52986c0fbff27543182a07 (throwaway clone, npm ci, builds)",
+    "Ownership: 11 E06 paths; inventory 242; gitleaks clean on develop..head"
+  ],
+  "findingsClosed": "PR #26 F1/F2 (pending/stale refusal, clock read at submit) and wording, PR #47 Low 1 (allow-list confidence !== 'confirmed', regression unit_payment_unrecognized_confidence). Low 2 needs no rewrite.",
+  "notIncluded": "verification/E06/E06-T02-gateway.test.mjs stays a separate increment.",
+  "progressNote": "planning/progress/E06.md at the head still describes pre-merge state (53ac97f BEHIND, 'not committed'). Superseded by this entry; E06 corrects it in its next commit.",
+  "dependents": "E06-T03 gated on E06-T02 (PASSED), E05-T01, G2 and G5."
+}
+```
+
+```json
+{
+  "id": "E07D-4-REVIEW",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-11T21:35:00Z",
+  "pr": "#46",
+  "head": "1c1e67309dab7f941a312224771cbbddb1fa7a20",
+  "tree": "0047172c8c2bb8ebc33bab61ba1bdf047b7dfffc",
+  "base": "dd3dc914 (behind develop 896328ff by the E06-only PR #26 merge; no E07 path affected)",
+  "scope": "release/frontend.mjs: invalidBefore reads validity_start_interval (plus a comment); verification/E07/E07-D.test.mjs regression on a real built Create body (key 8 and key 3 read from raw CBOR, preview equality, a future start refused STALE_STATE); progress note. Transaction construction, reviewDigestOfBody and the authorization gates unchanged.",
+  "ci": "Run 48876150126 on the head: classify, fast, strict, ci-required SUCCESS.",
+  "leadVerified": [
+    "E07-D suite on the head: 5/5 pass",
+    "With only the field name reverted: 3/5, 2 fail ('E07D-4: real Create body reports its key-8 start')",
+    "reviewDigestOfBody at the head reproduces both operator dry-run digests (a1b7dc91…, e103e358…)"
+  ],
+  "nextAction": "The operator reruns the unsigned dry run at 1c1e673. Expected: identical reviewedDigests, and a Create invalidBefore that is non-null and ≤ the observed current slot. Then the deployment authorization request."
+}
+```
+
+```json
+{
+  "id": "E07-D-DRYRUN-2",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-11T21:45:00Z",
+  "head": "1c1e67309dab7f941a312224771cbbddb1fa7a20",
+  "evidence": "Operator unsigned dry run ~/warppact-ops/dryrun-2.json (written 21:28:09Z): exit 0, TRANSACTIONS_BUILT, complete, only blocker SCOPE_DENIED; clock offset -0.004711 s; project-ID check 0; 5 gitleaks hits are the public key-hash fields.",
+  "leadVerified": [
+    "reviewedDigests identical to the first dry run: reference a1b7dc91f159a82a0f181e454b9317ed2e4f51ed1a73e99b4ffd1642678e2580 (= its txId), Create e103e35855820b0ecb19c61a7c5ef64e95d7d38c81563f19e18abcdfe63ce743",
+    "Both txIds and digests recomputed from the bodies at 1c1e673; value conserved",
+    "Candidate, creation bounds and every non-interval field of both previews identical to the first dry run",
+    "Create interval now reported and equal to raw body keys 8/3: invalid_before 141341285 (21:28:05Z), invalid_hereafter 141341405 (21:30:05Z), width 120 slots; tip 141341269 ≤ start",
+    "Applied script 0a58a516…6ea8c3 re-derived with pinned Aiken from the G1 blueprint",
+    "Ledger gates CI0, E02-T02, G1, E07-T02 PASSED; provider probe ready; checkpoint matched"
+  ],
+  "nextAction": "Deployment authorization request to the technical lead (DEPLOY-AUTH-REQUEST-E07-D)."
+}
+```
+
+```json
+{
+  "id": "DEPLOY-AUTH-REQUEST-E07-D",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "READY_FOR_REVIEW",
+  "recordedAtUTC": "2026-12-11T21:45:00Z",
+  "request": "Authorize the H3 operator to run the E07-D live Preprod deployment once at 1c1e673 with WP_SMOKE_MODE=authorized and --confirm-submit, signing the reference publish and the account Create with the disposable owner key (DEC-E07D-3), bound to the reviewed digests a1b7dc91…2580 and e103e358…e743.",
+  "transactions": {
+    "publishReference": "spends split #3 (30 tADA); 26.03671 tADA plus the V3 script 0a58a516…6ea8c3 to the reference holder; change 3.538937 tADA; fee 0.424353 tADA",
+    "createAccount": "spends split #0 (35) and #1 (5); 30 tADA (principal 25, reserve 5) plus marker 0a58a516…6ea8c3.5750 to addr_test1wq993f…; change 9.545004 tADA; fee 0.454996 tADA; collateral split #2 (5 tADA), at most 0.682494 tADA forfeitable only on script failure"
+  },
+  "maxOutlay": "Fees 0.879349 tADA; 26.03671 tADA held at the reference holder (recoverable only with its key); 30 tADA locked in the account (owner-recoverable through the protocol); all on Preprod only.",
+  "afterwards": "Depth ≥ 2 verification writes release/preprod/manifest-v1.json in the operator checkout. The operator posts it on PR #46; E07 (released for this step only) verifies it independently, commits it, syncs develop and gets green CI; the lead reviews and merges; then E07-D is accepted and E02-P released (still subject to A1–A3)."
+}
+```
+
+```json
+{
+  "id": "DEC-E07-D-LIVE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-11T21:50:00Z",
+  "approvedBy": "technical lead, 2026-12-11",
+  "answers": "DEPLOY-AUTH-REQUEST-E07-D",
+  "authorization": "One operator deployment at 1c1e67309dab7f941a312224771cbbddb1fa7a20, restricted to the reviewed reference publication and account Create transactions, signed with the disposable owner key under DEC-E07D-3.",
+  "mustMatch": {
+    "WP_REVIEWED_REFERENCE_DIGEST": "a1b7dc91f159a82a0f181e454b9317ed2e4f51ed1a73e99b4ffd1642678e2580",
+    "WP_REVIEWED_CREATE_DIGEST": "e103e35855820b0ecb19c61a7c5ef64e95d7d38c81563f19e18abcdfe63ce743"
+  },
+  "approvedAllocation": "26.04 tADA reference output (26036710 lovelace), 30 tADA smart account (principal 25000000, reserve 5000000), estimated fees 0.88 tADA within the 2 tADA per-transaction bound.",
+  "safeguards": "Interval window, fingerprint stop, key-hash binding, per-transaction typed DEPLOY PREPROD, persisted state before submission, reconciliation without blind resubmission, depth ≥ 2 before the manifest. No other transaction, retry with different inputs, or second deployment is authorized.",
+  "afterDepth2": "Release E07 solely for independent manifest verification, commit, develop synchronization and green CI. The lead reviews; merge on acceptance; then E07-D PASSED and E02-P released subject to A1–A3.",
+  "status": "Authorized; not yet executed."
+}
+```
+
+```json
+{
+  "id": "E07-D-LIVE-PARTIAL",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "BLOCKED",
+  "recordedAtUTC": "2026-12-11T21:39:13Z",
+  "authorizedBy": "DEC-E07-D-LIVE",
+  "head": "1c1e67309dab7f941a312224771cbbddb1fa7a20",
+  "operatorReport": [
+    "Reference publication a1b7dc91f159a82a0f181e454b9317ed2e4f51ed1a73e99b4ffd1642678e2580 included in block 5518029, valid_contract true, canonical hash and slot matched, depth 3, reference output persisted; change 3.538937 tADA received",
+    "First run stopped on HTTP 404 /blocks/5518029 (confirmation read); the endpoint recovered",
+    "Resume stopped before the Create approval prompt with [PROVIDER_UNAVAILABLE] Chain provider data or operation is unavailable",
+    "State: prospectiveReferenceTxId and referenceTxOutRef correct, prospectiveCreationTxId null; seed #0, fee #1, collateral #2 unspent; no Create submitted"
+  ],
+  "leadAnalysis": "The message is the generic engine error (off-chain/engine/src/blockfrost.ts unavailable()), not the release getter (which names path and status). In the Create path the engine raises it for any non-2xx non-optional read (request(): !response.ok), a fetch error or timeout, or a malformed row. Most likely the same Blockfrost lag as run 1: begin()/finish() read /blocks/{height} of a block just returned by /blocks/latest (and canonicalTx reads /blocks/{height} of the tx block); a 404 there becomes this generic error. The resume logic itself is correct and is covered by the passing E07-D resume test; the fake chain does not model the lag. To be confirmed by the read-only diagnostic.",
+  "finding": {
+    "id": "E07D-5",
+    "severity": "low (operability; no funds risk, fails closed before the prompt)",
+    "summary": "Engine provider errors discard path and HTTP status, and the newest-block reads have no bounded retry. Not changed now (no unrelated changes); follow-up after E07-D."
+  },
+  "diagnostic": "evidence/e07d-resume-diagnostic.mjs (lead workspace, SHA-256 d6f0e43538a06e1f12c8ff1fd79e380be9cafef1e7d2a070cfb16d3275851a81): runs runPreprodDeployment on a copy of the state file, no key, sign callbacks throw, approval always declines, logs method/path/status per request.",
+  "recovery": "Run the diagnostic; if it reaches the Create prompt with digest e103e358…e743, rerun the unchanged authorized live command (same state file) — the reference is reconciled, not republished. Pre-prompt failures are read-only; at most 3 attempts. Never edit or delete the state file.",
+  "nextAction": "Operator: diagnostic, then the unchanged live command under DEC-E07-D-LIVE."
+}
+```
+
+```json
+{
+  "id": "LEDGER-TIMESTAMP-CORRECTION-2026-12-11",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-11T21:39:13Z",
+  "correction": "recordedAtUTC values in E07D-4-REVIEW (21:35Z), E07-D-DRYRUN-2 and DEPLOY-AUTH-REQUEST-E07-D (21:45Z) and DEC-E07-D-LIVE (21:50Z) were estimates written ahead of the actual time; the git commit times of f03c1ee, 1b536be and 5cd63e5 are authoritative. Content unchanged."
+}
+```
+
+```json
+{
+  "id": "DEC-E07D-5-RELEASE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-11T21:46:24Z",
+  "approvedBy": "technical lead",
+  "context": "Read-only resume diagnostic passed (all provider requests 200, evaluations succeeded, Create digest matched); the live resume then failed again before the approval prompt with the generic engine PROVIDER_UNAVAILABLE. State re-verified: prospectiveCreationTxId null, reference output intact.",
+  "scope": "E07 (sole writer, H1 wt/E07) on PR #46, release/frontend.mjs and verification/E07 only: identify the diagnostic-versus-live difference; one release-side fetch wrapper for the engine provider and getJson with sanitized method/path/status/error detail; bounded GET-only retries for newest-block 404, 429, 5xx and network errors; never retry POST (/tx/submit, evaluate); optional-404 semantics unchanged; regression tests for transient failures and partial-deployment resume.",
+  "constraints": "No engine (E02) change without lead coordination. Construction, digests, validity window, approval prompt, state order and reconciliation unchanged. Preserve reference a1b7dc91…#0, the state file, seed and both fingerprints. No key access or broadcast. Green CI and lead review required.",
+  "nextAction": "E07 implements and reports; lead reviews; operator reruns the read-only diagnostic and then the live resume under DEC-E07-D-LIVE."
+}
+```
+
+```json
+{
+  "id": "E07D-5-REVIEW",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-11T22:06:43Z",
+  "pr": "#46",
+  "head": "5d904f350c40c84e5009faf27e5489039d4193a8",
+  "tree": "524e1a2d152af46790ffd7517564c9f0647df370",
+  "featureCommit": "8fe8098",
+  "mergedDevelop": "896328ff (ordinary merge)",
+  "scope": "release/frontend.mjs only (plus E07-D tests and progress): createProviderDiagnostics wraps every provider fetch of runPreprodDeployment (engine provider, getJson, profile build, verification); sanitized method/path/status/duration/error cause, Blockfrost short message redacted, value-free block field-type summary; GET-only retries (404 on /blocks/{number|hash}, 429, 5xx, network) 4 attempts, 400/1200/2800 ms; POST never retried; optional-404 reads unchanged; provider-class errors append the last 3 request lines. Engine (E02) untouched.",
+  "rootCause": "Not deterministically identified by code reading (E07 and lead agree no live-only cause in preflight, key load, signer check or fetch binding); leading explanation a transient on the engine's back-to-back reads. Any recurrence now names the exact request.",
+  "ci": "Run 48883212640 on the head: classify, fast, strict, ci-required SUCCESS.",
+  "leadVerified": [
+    "E07-D 6/6 on the head (throwaway clone, npm ci, builds)",
+    "Mutation: disabling the /blocks 404 retry fails 2 of 6",
+    "reviewDigestOfBody reproduces both reviewed digests a1b7dc91… and e103e358…",
+    "No diff lines touch construction, digest, validity window, approval, state persistence or submit",
+    "gitleaks clean on develop..head"
+  ],
+  "nextAction": "Operator: read-only diagnostic optional, then the unchanged live resume at 5d904f3 under DEC-E07-D-LIVE (code change only; bodies and fingerprints unchanged)."
+}
+```
+
+```json
+{
+  "id": "E07-D-LIVE-DEPLOYED",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "WAITING",
+  "recordedAtUTC": "2026-12-11T22:11:41Z",
+  "authorizedBy": "DEC-E07-D-LIVE",
+  "head": "5d904f350c40c84e5009faf27e5489039d4193a8",
+  "result": {
+    "accountId": "preprod:0a58a5167aa073ddc95e619a546a18ea98754eeeb115de63cb6ea8c3.5750",
+    "referenceTxOutRef": "a1b7dc91f159a82a0f181e454b9317ed2e4f51ed1a73e99b4ffd1642678e2580#0",
+    "creationTxId": "cdc2593f8fc5ed8c9dc71cc0ad1db09b8c96ac32ad4c5f91d1fdabc163e40245",
+    "confirmation": {
+      "slot": "141343747",
+      "time": "2026-12-11T22:09:07Z",
+      "blockHash": "caf306ee95aec273278235cf319d3f705bbc3bb021b8ce2aaca92bd0ccf913af",
+      "depth": "2"
+    },
+    "scriptAddress": "addr_test1wq993fgk02s88hwftese54r2rr4fsa2wa6c3thnredh23sc68vqc3"
+  },
+  "leadChecks": [
+    "Run log ~/warppact-ops/deploy-run-3.log: reference reconciled (not republished); Create prompt showed reviewed digest e103e358…e743, inputs split #0/#1, collateral #2, outputs 30 tADA + marker with datum d8798a01001a004c4b40d87a800000d87a8000d87a8000 and 9.545004 tADA change, fee 0.454996, interval 141343714–141343834, sole signer owner; one Create; gitleaks clean",
+    "Manifest (operator output in wt/E07, untracked): validateExpectedManifest passes for owner d565…b09a and seed 41eaf9ff…#0; blueprint SHA matches the repo pin; applied script hash equals the G1 reconstruction"
+  ],
+  "nextAction": "E07 verifies the manifest independently against Preprod, commits it to PR #46, green CI; lead review and merge; then E07-D PASSED and release of E02-P (A1–A3 still required) and E07-Q."
+}
+```
+
+```json
+{
+  "id": "GITLEAKS-EXCEPTION-E07-D-MANIFEST",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-11T22:14:59Z",
+  "approvedBy": "technical lead (foundation/f0 merge authorization)",
+  "entry": "46a40b609e95bd991c601352554103c979511d87:release/preprod/manifest-v1.json:generic-api-key:13",
+  "reason": "False positive: line 13 is the public ownerKeyHash d565800ae0dac7b5ff425a68a06603c9250395806f03fd60b5e7b09a of the verified Preprod deployment manifest (sha256 3284048e…eb17c, byte-identical to the operator output).",
+  "scope": "Exact fingerprint (commit, path, rule, line): cannot suppress credentials, signing keys, other files, other rules, other lines or any later commit touching the file.",
+  "leadVerified": "gitleaks git on develop..46a40b6: 1 finding without the entry, 0 with it."
 }
 ```
 

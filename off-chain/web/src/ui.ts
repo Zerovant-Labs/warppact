@@ -41,16 +41,39 @@ export function formatUtc(ms:Quantity):string {
 
 export function code(text:string):HTMLElement {return h('code',{class:'hash'},text);}
 
-export function field(label:string,value:Child,id?:string):DocumentFragment {
- const fragment=document.createDocumentFragment();
- fragment.append(h('dt',null,label),h('dd',id?{id}:null,value));
- return fragment;
+// One dt/dd pair, grouped in a div as HTML allows inside dl.
+export function field(label:string,value:Child,id?:string):HTMLDivElement {
+ return h('div',{class:'row'},h('dt',null,label),h('dd',id?{id}:null,value));
 }
 
-export function list(...entries:DocumentFragment[]):HTMLDListElement {
+export function list(...entries:(Node|null)[]):HTMLDListElement {
  const dl=h('dl',{class:'fields'});
- for(const entry of entries)dl.append(entry);
+ for(const entry of entries)if(entry)dl.append(entry);
  return dl;
+}
+
+// Same as list, laid out as tiles for headline figures.
+export function stats(...entries:(Node|null)[]):HTMLDListElement {
+ const dl=list(...entries);dl.classList.add('stats');
+ return dl;
+}
+
+export type IconName='accounts'|'plus'|'agent'|'menu'|'close'|'wallet';
+const ICONS:Record<IconName,string>={
+ accounts:'M4 7h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Zm0 0V6a2 2 0 0 1 2-2h10M15 13h2',
+ plus:'M12 5v14M5 12h14',
+ agent:'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0V8ZM12 17v4',
+ menu:'M4 7h16M4 12h16M4 17h16',
+ close:'M6 6l12 12M18 6 6 18',
+ wallet:'M3 8h15a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8Zm0 0 12-4v4M16 13h1',
+};
+// Decorative inline SVG; the accessible name always comes from visible text next to it.
+export function icon(name:IconName):SVGSVGElement {
+ const ns='http://www.w3.org/2000/svg';
+ const svg=document.createElementNS(ns,'svg');
+ for(const [k,v] of Object.entries({viewBox:'0 0 24 24',width:'20',height:'20',fill:'none',stroke:'currentColor','stroke-width':'1.75','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false',class:'icon'}))svg.setAttribute(k,v);
+ const path=document.createElementNS(ns,'path');path.setAttribute('d',ICONS[name]);svg.append(path);
+ return svg;
 }
 
 export type Tone='info'|'warn'|'error'|'ok';

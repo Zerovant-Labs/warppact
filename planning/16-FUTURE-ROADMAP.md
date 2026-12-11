@@ -2,6 +2,7 @@
 
 |Candidate|Possible owner after P0|Activation and removal boundary|
 |---|---|---|
+|Demeter/provider migration after the hackathon|E02 provider work and E07 configuration, under a separate lead-approved assignment|DEC-PROVIDER-FINAL keeps the existing legacy Blockfrost Preprod endpoint and private credentials through deployment, integration, G8, submission and judging. After submission and judging, reassess migration before the announced December 30, 2026 Preprod shutdown. No migration, dual-provider, failover or dependency work is authorized for the current event, and Demeter is not a G8 prerequisite. Future work needs its own network verification, safeguards and approval; see [deployment guidance](12-DEPLOYMENT-AND-SUBMISSION.md) and the [decision history](integration-ledger.md).|
 |Fleet dashboard and second-account walkthrough|E06|After independently verified P0 and a new scope decision outside the feature freeze. Separate UI route and demo. Drop route if any mandatory flow needs capacity.|
 |Native asset or stablecoin|E01 + E03 via a new plan|Require exact policy/name, liquidity, min ADA handling and documented facilitator support. Keep separate mandate format and merchant profile. Defer on any unverified input.|
 |One-level funded subdelegation|E01|Requires separately reviewed conservation proof, expiry and authority attenuation tests. New validator version, never change V1 grants in place.|
