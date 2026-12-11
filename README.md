@@ -84,9 +84,11 @@ To target a different network, edit that one line to `preview`, `preprod`, or `m
 CI runs via `.github/workflows/verify.yml` under the D11 tiered verification policy in `planning/10-TEST-AND-ACCEPTANCE.md`:
 
 ```bash
-just verify-fast     # Build, Aiken checks, V1 conformance, ownership, imports, artifacts, unit and task tests
-just verify-strict   # Consecutive just build and CARDANO_INIT_REQUIRE_DEVNET=1 just test (requires Linux x64 or macOS arm64 for Yaci DevKit)
-just frontend        # Fail-closed single-command operator stack launcher (requires live prereqs and downstream live packages)
+just verify-fast                          # Build, Aiken checks, V1 conformance, ownership, imports, artifacts, unit and task tests
+just verify-strict                        # Consecutive just build and CARDANO_INIT_REQUIRE_DEVNET=1 just test (requires Linux x64 or macOS arm64 for Yaci DevKit)
+just frontend                             # Fail-closed single-command operator stack launcher (requires live prereqs and downstream live packages)
+node release/frontend.mjs --deploy-preflight # Verify E07-D Preprod readiness, G1 blueprint digest, isolated accounts, and active blockers
+node --test verification/E07/E07-T02.test.mjs # Run E07-T02 independent system harness, deterministic rollback fixture, and preflight checks
 ```
 
 After syncing `origin/develop` when `package-lock.json` or `package.json` changes, run `npm ci` at the repository root before running component recipes (`off-chain/Justfile` also refreshes stale root installs via `npm ci` against `../package-lock.json`). GitHub branch protection on `develop` and `main` must require the single aggregate CI check `ci-required`.
