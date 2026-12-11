@@ -368,3 +368,39 @@ test('contrast_light_dark: text and controls meet 4.5:1',async()=>{
   await close();
  }
 });
+test('side_nav: real pages only, current page marked, keyboard menu on small screens',async()=>{
+ const {page,close}=await open('/');
+ await page.waitForSelector('.cards .card');
+ const links=await page.$$eval('#wp-nav a',a=>a.map(e=>[e.getAttribute('href'),e.textContent.trim()]));
+ assert.deepEqual(links,[['/','Accounts'],['/accounts/new','Create account'],['/connect-agent','Connect an agent']]);
+ assert.equal(await page.$$eval('.sidebar button',b=>b.map(e=>e.id).join()),'wp-menu','no other controls in the sidebar');
+ for(const [href,label] of links){
+  await page.click(`#wp-nav a[href="${href}"]`);
+  await page.waitForFunction(()=>document.activeElement?.tagName==='H1');
+  assert.equal(await page.$eval('#wp-nav a[aria-current="page"]',e=>e.textContent.trim()),label);
+  assert.doesNotMatch(await page.innerText('main'),/Page not found/);
+ }
+ await page.goto(`${BASE}/accounts/${ENC}/policy`);await page.waitForSelector('#wp-policy-status');
+ assert.equal(await page.$eval('#wp-nav a[aria-current="page"]',e=>e.textContent.trim()),'Accounts','account pages belong to Accounts');
+ assert.equal(await page.isVisible('#wp-menu'),false,'menu button hidden on desktop');
+ await close();
+
+ const phone=await open('/',{viewport:PHONE,colorScheme:'dark'});
+ await phone.page.waitForSelector('.cards .card');
+ assert.equal(await phone.page.isVisible('#wp-nav'),false,'navigation collapsed on small screens');
+ await phone.page.focus('#wp-menu');
+ await phone.page.keyboard.press('Enter');
+ assert.equal(await phone.page.getAttribute('#wp-menu','aria-expanded'),'true');
+ assert.equal((await active(phone.page)).text,'Accounts','focus moves into the menu');
+ await phone.page.keyboard.press('Escape');
+ assert.equal(await phone.page.getAttribute('#wp-menu','aria-expanded'),'false');
+ assert.equal((await active(phone.page)).id,'wp-menu','focus returns to the menu button');
+ await phone.page.keyboard.press('Space');
+ await phone.page.keyboard.press('Tab');
+ await phone.page.keyboard.press('Enter');
+ await phone.page.waitForFunction(()=>document.activeElement?.tagName==='H1');
+ assert.equal(new URL(phone.page.url()).pathname,'/accounts/new');
+ assert.equal(await phone.page.isVisible('#wp-nav'),false,'menu closes after navigation');
+ await noOverflow(phone.page);await named(phone.page);
+ await phone.close();
+});
