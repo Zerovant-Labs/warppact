@@ -1443,6 +1443,25 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
 }
 ```
 
+```json
+{
+  "id": "DEC-E02-P-DECISIONS",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "approvedBy": "technical lead, 2026-12-11",
+  "source": "E02 progress record on feat/e02-wallet-engine (E02-P preparation, head 9335876)",
+  "decisions": [
+    "DEC-E02-SPONSOR: E07's separate sponsor-change identity requirement applies only to E07-D's deployment allocation. E02 Pay returns change to the delegate enterprise address, as plan 04 requires.",
+    "DEC-E02-FEE-UTXO: E02-P keeps explicit operator-selected fee and collateral UTxOs. Bounded delegate UTxO discovery is scheduled for E04-T02: ownership checks, ADA-only selection, reservation exclusion, separate collateral, at most 10 tADA float, no automatic refill.",
+    "DEC-E02-GRANT (provisional test mandate): principal 25 tADA (25000000 lovelace); reserve 5 tADA (5000000); lifetime ceiling 10 tADA (10000000); per-payment cap 3 tADA (3000000); initial purchase 2 tADA (2000000); expiry two hours after the authorized grant's creation. Final values require the actual merchant quote, the live minimum output value and A5 approval.",
+    "DEC-E02-SIGNER: the signer side must refuse to authorize a conflicting transaction body for the same account input, keep identical-attempt idempotency and fail closed across restarts. E02 and E04 agree file ownership and placement before implementation; the lead approves it.",
+    "DEC-E02-KEY-HANDOFF: E02's signer backend consumes the validated key material returned by E04's prepareSignerEnvironment startup checks and does not reopen the key file."
+  ],
+  "gate": "E02-P remains gated by E07-D acceptance and the operator approval checkpoints."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
