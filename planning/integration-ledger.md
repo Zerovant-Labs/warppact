@@ -1431,7 +1431,15 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
     "D5 Read-only probe before D3/D4 implementation: E02 writes it, the lead reviews it, the human runs it with a free Demeter key in a private shell. If /genesis or consumed_by_tx is missing, E02 proposes a bounded fallback for technical-lead approval.",
     "D6 E03 confirms whether the hosted x402 facilitator depends on Blockfrost; no E03 code change."
   ],
-  "unchanged": "Shared V1 interfaces, validator artifacts, financial semantics and E04 reconciliation rules are unchanged. Fail-closed reconciliation, network validation and credential isolation are preserved."
+  "unchanged": "Shared V1 interfaces, validator artifacts, financial semantics and E04 reconciliation rules are unchanged. Fail-closed reconciliation, network validation and credential isolation are preserved.",
+  "observationRules": [
+    "Unsupported mempool queries never establish transaction failure.",
+    "Cached or inconsistent observations stay unknown until canonical evidence suffices: expiredUnspent or conflicting only from observations that cannot predate the attempt's validity end plus the required depth by the provider cache horizon, confirmed by a second consistent observation.",
+    "No reservation is released solely because a cache timeout elapsed.",
+    "Existing idempotency, transaction identity and fail-closed reconciliation are preserved.",
+    "Focused regression tests: stale provider responses, unsupported mempool queries, delayed confirmation, ambiguous transaction outcomes."
+  ],
+  "acknowledged": "technical lead, 2026-12-11: legacy Blockfrost for E07-D and critical-path integrations; Demeter mandatory for G8 without delaying E07-D, E02-P or G2."
 }
 ```
 
