@@ -4,8 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash, generateKeyPairSync } from 'node:crypto';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -256,6 +256,47 @@ function createPreprodFakeChain({ genesisHash, systemStartSec = 1654041600, epoc
   };
 }
 
+function configureFakePreprodChain(chain, common, cst) {
+  const p = common.DEFAULT_PROTOCOL_PARAMETERS;
+  chain.setParams({
+    coins_per_utxo_size: String(p.coinsPerUtxoSize),
+    collateral_percent: p.collateralPercent,
+    decentralisation_param: 0,
+    key_deposit: String(p.keyDeposit),
+    pool_deposit: String(p.poolDeposit),
+    min_pool_cost: p.minPoolCost,
+    min_fee_a: p.minFeeA,
+    min_fee_b: p.minFeeB,
+    max_block_size: p.maxBlockSize,
+    max_block_header_size: p.maxBlockHeaderSize,
+    max_tx_size: p.maxTxSize,
+    max_collateral_inputs: p.maxCollateralInputs,
+    max_val_size: String(p.maxValSize),
+    price_mem: p.priceMem,
+    price_step: p.priceStep,
+    max_tx_ex_mem: p.maxTxExMem,
+    max_tx_ex_steps: p.maxTxExSteps,
+    max_block_ex_mem: p.maxBlockExMem,
+    max_block_ex_steps: p.maxBlockExSteps,
+    min_fee_ref_script_cost_per_byte: p.minFeeRefScriptCostPerByte,
+    cost_models_raw: {
+      PlutusV1: common.DEFAULT_V1_COST_MODEL_LIST,
+      PlutusV2: common.DEFAULT_V2_COST_MODEL_LIST,
+      PlutusV3: common.DEFAULT_V3_COST_MODEL_LIST,
+    },
+  });
+  chain.setEvaluate((bodyHex) => ({
+    result: {
+      EvaluationResult: Object.fromEntries(
+        (cst.transactionPrototypeFromHex(String(bodyHex)).witness_set.redeemers ?? []).map((r) => [
+          `${r.tag.type.toLowerCase()}:${Number(r.index)}`,
+          { memory: 120000, steps: 120000000 },
+        ]),
+      ),
+    },
+  }));
+}
+
 async function createOwnerWebCryptoKey() {
   const { blake2b } = await import('blakejs');
   const { Cbor, CborArray, CborBytes, CborMap, CborUInt } = await import('@harmoniclabs/cbor');
@@ -362,44 +403,7 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
     const genesisHash = 'cd'.repeat(32);
 
     const chain = createPreprodFakeChain({ genesisHash });
-    const p = common.DEFAULT_PROTOCOL_PARAMETERS;
-    chain.setParams({
-      coins_per_utxo_size: String(p.coinsPerUtxoSize),
-      collateral_percent: p.collateralPercent,
-      decentralisation_param: 0,
-      key_deposit: String(p.keyDeposit),
-      pool_deposit: String(p.poolDeposit),
-      min_pool_cost: p.minPoolCost,
-      min_fee_a: p.minFeeA,
-      min_fee_b: p.minFeeB,
-      max_block_size: p.maxBlockSize,
-      max_block_header_size: p.maxBlockHeaderSize,
-      max_tx_size: p.maxTxSize,
-      max_collateral_inputs: p.maxCollateralInputs,
-      max_val_size: String(p.maxValSize),
-      price_mem: p.priceMem,
-      price_step: p.priceStep,
-      max_tx_ex_mem: p.maxTxExMem,
-      max_tx_ex_steps: p.maxTxExSteps,
-      max_block_ex_mem: p.maxBlockExMem,
-      max_block_ex_steps: p.maxBlockExSteps,
-      min_fee_ref_script_cost_per_byte: p.minFeeRefScriptCostPerByte,
-      cost_models_raw: {
-        PlutusV1: common.DEFAULT_V1_COST_MODEL_LIST,
-        PlutusV2: common.DEFAULT_V2_COST_MODEL_LIST,
-        PlutusV3: common.DEFAULT_V3_COST_MODEL_LIST,
-      },
-    });
-    chain.setEvaluate((bodyHex) => ({
-      result: {
-        EvaluationResult: Object.fromEntries(
-          (cst.transactionPrototypeFromHex(String(bodyHex)).witness_set.redeemers ?? []).map((r) => [
-            `${r.tag.type.toLowerCase()}:${Number(r.index)}`,
-            { memory: 120000, steps: 120000000 },
-          ]),
-        ),
-      },
-    }));
+    configureFakePreprodChain(chain, common, cst);
 
     const fundTxHash = 'aa'.repeat(32);
     chain.addTx({
@@ -714,8 +718,36 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
     assert.equal(dryRes.status, 0, dryRes.stderr);
     const dryJson = JSON.parse(dryRes.stdout);
     assert.equal(dryJson.preflight.ready, false);
+    assert.equal(dryJson.officialPreprodConfig.networkMagic, 1);
+    assert.equal(dryJson.officialPreprodConfig.networkId, 0);
+    assert.equal(dryJson.officialPreprodConfig.systemStart, '2022-06-01T00:00:00Z');
+    assert.equal(
+      dryJson.officialPreprodConfig.shelleyGenesisHash,
+      '162d29c4e1cf6b8a84f2d692e67a3ac6bc7851bc3e6e4afe64d15778bed8bd86',
+    );
+    assert.equal(
+      dryJson.officialPreprodConfig.byronGenesisHash,
+      'd4b8de7a11d929a323373cbab6c1a9bdc931beffff11db111cf9d57356ee1937',
+    );
+    assert.equal(
+      dryJson.officialPreprodConfig.facilitatorUrl,
+      'https://x402.preprod.cardanofoundation.org',
+    );
+    assert.equal(dryJson.officialPreprodConfig.minConfirmations, '2');
     assert.equal(dryJson.candidate.appliedScriptHash, vec0.scriptHash);
     assert.equal(dryJson.candidate.frozenSeedRef, vec0.seedRef);
+    assert.equal(
+      dryJson.expectedScriptIdentities.unappliedScriptHash,
+      '3bbd037136e1af0fbd0030e893fdfc4836196711f30d0f472f835ba1',
+    );
+    assert.equal(dryJson.expectedScriptIdentities.appliedScriptHash, vec0.scriptHash);
+    assert.equal(BigInt(dryJson.referenceEstimate.minReferenceOutputLovelace) > 25_000_000n, true);
+    assert.equal(BigInt(dryJson.referenceEstimate.estimatedFeeLovelace) > 0n, true);
+    assert.equal(dryJson.referenceEstimate.collateralAtRiskLovelace, '0');
+    assert.equal(BigInt(dryJson.creationEstimate.minWorstDatumAccountLovelace) > 1_000_000n, true);
+    assert.equal(dryJson.creationEstimate.delegateOperatingPoolMaxLovelace, '10000000');
+    assert.match(dryJson.signingPath.envLoader, /WP_OPERATOR_ENV/);
+    assert.match(dryJson.signingPath.keyLoader, /WP_OWNER_KEY_FILE/);
     assert.equal(existsSync(resolve(ROOT, 'release/preprod/manifest-v1.json')), false);
 
     // Pinned Aiken v1.1.24 prerequisite is enforced fail-closed and documented in README + release/README
@@ -732,5 +764,164 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
     assert.match(noAikenRes.stderr, /PROVIDER_UNAVAILABLE/);
     assert.match(readFileSync(resolve(ROOT, 'README.md'), 'utf8'), /aiken v1\.1\.24|Aiken `v1\.1\.24`/i);
     assert.match(readFileSync(resolve(ROOT, 'release/README.md'), 'utf8'), /aiken v1\.1\.24|Aiken `v1\.1\.24`/i);
+  });
+
+  await t.test('external WP_OPERATOR_ENV and 0600 WP_OWNER_KEY_FILE sign PublishReference + Create via Mesh keySigner', async () => {
+    const { blake2b } = await import('blakejs');
+    const common = await import('@meshsdk/common');
+    const cst = await import('@meshsdk/core-cst');
+    const tx = await import('@meshsdk/transaction');
+    const extDir = mkdtempSync(join(tmpdir(), 'wp-e07-d-extop-'));
+    t.after(() => rmSync(extDir, { recursive: true, force: true }));
+
+    // Generate disposable Ed25519 owner keypair outside repo in Shelley JSON format (cborHex 5820+seed)
+    const ownerPair = generateKeyPairSync('ed25519');
+    const ownerPub = ownerPair.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32);
+    const ownerPriv = ownerPair.privateKey.export({ format: 'der', type: 'pkcs8' }).subarray(-32);
+    const ownerKeyHash = Buffer.from(blake2b(ownerPub, undefined, 28)).toString('hex');
+    const ownerKeyFile = join(extDir, 'owner.skey');
+    writeFileSync(
+      ownerKeyFile,
+      `${JSON.stringify({ type: 'PaymentSigningKeyShelley_ed25519', description: 'Disposable Preprod owner test key', cborHex: `5820${ownerPriv.toString('hex')}` }, null, 2)}\n`,
+      { mode: 0o600 },
+    );
+
+    if (process.platform !== 'win32') {
+      chmodSync(ownerKeyFile, 0o644);
+      assert.throws(() => deploy.loadExternalSigningKey(ownerKeyFile, ROOT), { code: 'INVALID_INPUT' });
+      chmodSync(ownerKeyFile, 0o600);
+    }
+    assert.throws(() => deploy.loadExternalSigningKey(resolve(ROOT, 'README.md'), ROOT), { code: 'INVALID_INPUT' });
+    assert.throws(() => deploy.loadExternalSigningKey('README.md', ROOT), { code: 'INVALID_INPUT' });
+
+    const delegateHash = '22'.repeat(28);
+    const merchantHash = '33'.repeat(28);
+    const sponsorHash = '44'.repeat(28);
+    const refHolderHash = '55'.repeat(28);
+    const ownerAddr = v1.enterpriseAddress(ownerKeyHash);
+    const merchantAddr = v1.enterpriseAddress(merchantHash);
+    const sponsorAddr = v1.enterpriseAddress(sponsorHash);
+    const refHolderAddr = v1.enterpriseAddress(refHolderHash);
+
+    const genesisHash = deploy.PREPROD_DEFAULTS.shelleyGenesisHash;
+    const chain = createPreprodFakeChain({ genesisHash });
+    configureFakePreprodChain(chain, common, cst);
+    const refFeeTx = 'aa'.repeat(32);
+    const seedTx = 'bb'.repeat(32);
+    const feeTx = 'cc'.repeat(32);
+    const colTx = 'dd'.repeat(32);
+    chain.addBlock(1_700_000);
+    chain.addTx({ hash: refFeeTx, inputs: [], outputs: [{ address: ownerAddr, amount: [{ unit: 'lovelace', quantity: '35000000' }] }] });
+    chain.addTx({ hash: seedTx, inputs: [], outputs: [{ address: ownerAddr, amount: [{ unit: 'lovelace', quantity: '30000000' }] }] });
+    chain.addTx({ hash: feeTx, inputs: [], outputs: [{ address: ownerAddr, amount: [{ unit: 'lovelace', quantity: '5000000' }] }] });
+    chain.addTx({ hash: colTx, inputs: [], outputs: [{ address: ownerAddr, amount: [{ unit: 'lovelace', quantity: '5000000' }] }] });
+    chain.addBlock(1_700_020);
+    chain.addBlock(1_700_040);
+
+    const extEnvFile = join(extDir, 'operator.env');
+    const extStateFile = join(extDir, 'deploy-state.json');
+    const projId = 'preprod_dummy_ext_operator_test_id';
+    writeFileSync(
+      extEnvFile,
+      [
+        'WP_NETWORK=preprod',
+        `BLOCKFROST_PROJECT_ID=${projId}`,
+        `WP_PREPROD_GENESIS_HASH=${genesisHash}`,
+        `WP_OWNER_KEY_HASH=${ownerKeyHash}`,
+        `WP_OWNER_KEY_FILE=${ownerKeyFile}`,
+        `WP_DELEGATE_KEY_HASH=${delegateHash}`,
+        `WP_MERCHANT_ADDRESS=${merchantAddr}`,
+        `WP_SPONSOR_CHANGE_ADDRESS=${sponsorAddr}`,
+        `WP_REFERENCE_ADDRESS=${refHolderAddr}`,
+        `WP_SEED_REF=${seedTx}#0`,
+        `WP_FEE_UTXO_REF=${feeTx}#0`,
+        `WP_REFERENCE_FEE_UTXO_REF=${refFeeTx}#0`,
+        `WP_COLLATERAL_UTXO_REF=${colTx}#0`,
+        'WP_PRINCIPAL=25000000',
+        'WP_RESERVE=5000000',
+        'WP_SPONSOR_FLOAT=10000000',
+        'WP_DEPLOYMENT_CONFIRMATIONS=2',
+        `WP_DEPLOY_STATE_FILE=${extStateFile}`,
+      ].join('\n') + '\n',
+      { mode: 0o600 },
+    );
+
+    // Inside-repo WP_OPERATOR_ENV must fail closed
+    const badEnvRes = spawnSync(
+      process.execPath,
+      ['release/frontend.mjs', '--deploy-preprod', '--dry-run', '--json'],
+      { cwd: ROOT, env: { ...process.env, WP_OPERATOR_ENV: resolve(ROOT, '.env.example') }, encoding: 'utf8' },
+    );
+    assert.notEqual(badEnvRes.status, 0);
+    assert.match(badEnvRes.stderr, /INVALID_INPUT/);
+
+    // External WP_OPERATOR_ENV feeds --deploy-preprod --dry-run cleanly with 25 tADA + 5 tADA
+    const extDryRes = spawnSync(
+      process.execPath,
+      ['release/frontend.mjs', '--deploy-preprod', '--dry-run', '--json'],
+      { cwd: ROOT, env: { ...process.env, WP_OPERATOR_ENV: extEnvFile }, encoding: 'utf8' },
+    );
+    assert.equal(extDryRes.status, 0, extDryRes.stderr);
+    assert.ok(!extDryRes.stdout.includes(projId), 'dry-run JSON must not expose BLOCKFROST_PROJECT_ID');
+    const extDry = JSON.parse(extDryRes.stdout);
+    assert.equal(extDry.candidate.identitySource, 'configured_accounts');
+    assert.equal(extDry.candidate.parameters.ownerKeyHash, ownerKeyHash);
+    assert.equal(extDry.creationEstimate.principalLovelace, '25000000');
+    assert.equal(extDry.creationEstimate.reserveLovelace, '5000000');
+    assert.equal(extDry.creationEstimate.accountOutputLovelace, '30000000');
+
+    // Missing --confirm-submit fails closed with SCOPE_DENIED even when WP_SMOKE_MODE=authorized
+    const noConfirmRes = spawnSync(
+      process.execPath,
+      ['release/frontend.mjs', '--deploy-preprod'],
+      { cwd: ROOT, env: { ...process.env, WP_OPERATOR_ENV: extEnvFile, WP_SMOKE_MODE: 'authorized' }, encoding: 'utf8' },
+    );
+    assert.notEqual(noConfirmRes.status, 0);
+    assert.match(noConfirmRes.stderr, /SCOPE_DENIED/);
+
+    // Verify keySigner + signWitnesses + addWitnesses + created.assemble signing path matches ownerKeyHash
+    const ownerSigner = tx.keySigner(deploy.loadExternalSigningKey(ownerKeyFile, ROOT));
+    const deployRes = await deploy.runPreprodDeployment({
+      repoRoot: ROOT,
+      env: { WP_OPERATOR_ENV: extEnvFile, WP_SMOKE_MODE: 'authorized' },
+      accounts: {
+        ownerKeyHash,
+        delegateKeyHash: delegateHash,
+        merchantAddress: merchantAddr,
+        sponsorChangeAddress: sponsorAddr,
+        seedRef: `${seedTx}#0`,
+        feeUtxoRef: `${feeTx}#0`,
+        referenceFeeUtxoRef: `${refFeeTx}#0`,
+        collateralUtxoRef: `${colTx}#0`,
+        principal: '25000000',
+        reserve: '5000000',
+        sponsorFloatLovelace: '10000000',
+      },
+      referenceHolderAddress: refHolderAddr,
+      referenceChangeAddress: ownerAddr,
+      ownerChangeAddress: ownerAddr,
+      fetchImpl: chain.fetch,
+      clock: () => BigInt(1655769600000) + BigInt(chain.tip().slot - 86400) * 1000n,
+      minConfirmations: '2',
+      pollIntervalMs: 0,
+      onWaitConfirmation: async () => chain.addBlock(chain.tip().slot + 20),
+      approveSubmit: async () => true,
+      signReferenceTx: async (refBuilt) => {
+        const w = await tx.signWitnesses(ownerSigner, refBuilt.unsignedTxCborHex);
+        return tx.addWitnesses(refBuilt.unsignedTxCborHex, w);
+      },
+      signCreationTx: async (created) => {
+        const w = await tx.signWitnesses(ownerSigner, created.draft.unsignedTxCborHex);
+        return created.assemble(w);
+      },
+      sourceSha: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim(),
+      tooling: { node: process.version, npm: '10.9.4', aiken: 'v1.1.24' },
+      writeManifest: false,
+    });
+    assert.equal(chain.submittedHexes.length, 2);
+    assert.equal(deployRes.manifest.network, 'preprod');
+    assert.equal(deployRes.manifest.genesisHash, genesisHash);
+    assert.deepEqual(deployRes.manifest.parameters, { ownerKeyHash, seedRef: `${seedTx}#0` });
+    assert.equal(existsSync(resolve(ROOT, 'release/preprod/manifest-v1.json')), false);
   });
 });

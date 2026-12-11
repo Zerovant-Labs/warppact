@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -32,6 +32,17 @@ const MAX_DEPLOY_FEE_LOVELACE = 2_000_000n;
 export const PREPROD_DEFAULTS = Object.freeze({
   network: 'preprod',
   networkMagic: 1,
+  networkId: 0,
+  systemStart: '2022-06-01T00:00:00Z',
+  systemStartSec: 1654041600,
+  epochLength: 432000,
+  slotLength: 1,
+  zeroTimeMs: '1655769600000',
+  zeroSlot: '86400',
+  shelleyGenesisHash: '162d29c4e1cf6b8a84f2d692e67a3ac6bc7851bc3e6e4afe64d15778bed8bd86',
+  byronGenesisHash: 'd4b8de7a11d929a323373cbab6c1a9bdc931beffff11db111cf9d57356ee1937',
+  genesisSourceUrl: 'https://book.play.dev.cardano.org/environments/preprod/config.json',
+  defaultMinConfirmations: '2',
   providerUrl: 'https://cardano-preprod.blockfrost.io/api/v0',
   facilitatorUrl: 'https://x402.preprod.cardanofoundation.org',
   markerAssetName: '5750',
@@ -1398,6 +1409,7 @@ export async function runPreprodDeployment(options) {
   const { engine, cst } = await loadDeployModules();
   const repoRoot = options.repoRoot ?? process.cwd();
   const env = { ...(options.env ?? {}) };
+  assertInsideExternalEnv(env, repoRoot);
   const network = assertBoundedString(env.WP_NETWORK ?? '', 'WP_NETWORK', 16);
   if (network !== PREPROD_DEFAULTS.network && !options.allowDevnetTest) {
     throw new ContractError('NETWORK_MISMATCH', 'E07-D deployment requires WP_NETWORK=preprod');
@@ -1682,10 +1694,16 @@ export async function startOwnerRecovery(options = {}) {
   });
 }
 
-function loadExternalSigningKey(keyFilePath, repoRoot) {
+export function loadExternalSigningKey(keyFilePath, repoRoot) {
   const full = assertExternalStatePath(keyFilePath, repoRoot);
   if (!existsSync(full)) {
     throw new ContractError('PROVIDER_UNAVAILABLE', 'Missing external signing key file');
+  }
+  if (process.platform !== 'win32') {
+    const mode = statSync(full).mode;
+    if ((mode & 0o077) !== 0) {
+      throw new ContractError('INVALID_INPUT', 'External signing key file must enforce mode 0600 (operator-only access)');
+    }
   }
   const raw = readFileSync(full, 'utf8').trim();
   if (raw.startsWith('{')) {
@@ -1706,6 +1724,190 @@ function loadExternalSigningKey(keyFilePath, repoRoot) {
   return raw;
 }
 
+/**
+ * Compute sanitized E07-D deployment dry-run including candidate descriptor, official Preprod
+ * genesis metadata, actual PublishReference/Create min-output & fee estimates, collateral bounds,
+ * and expected G1 script identities. Never signs, submits, or emits release/preprod/manifest-v1.json.
+ */
+export async function computeDeploymentDryRun(options = {}) {
+  const repoRoot = options.repoRoot ?? process.cwd();
+  const env = { ...(options.env ?? {}) };
+  assertInsideExternalEnv(env, repoRoot);
+
+  const v1 = await import('@warppact/v1');
+  const { tx, common } = await loadDeployModules();
+
+  const hasAccountInputs = Boolean((env.WP_OWNER_KEY_HASH ?? '').trim() && (env.WP_SEED_REF ?? '').trim());
+  const configuredAccounts = hasAccountInputs ? await deployAccountsFromEnv(env) : options.accounts;
+  const genesisHash =
+    (options.expectedGenesisHash ?? env.WP_PREPROD_GENESIS_HASH ?? '').trim() ||
+    PREPROD_DEFAULTS.shelleyGenesisHash;
+
+  const preflight = await resolveDeploymentPreflight({
+    repoRoot,
+    env,
+    accounts: configuredAccounts,
+    expectedGenesisHash: genesisHash,
+    ledgerStates: options.ledgerStates,
+    probeProvider: Boolean(options.probeProvider ?? (hasAccountInputs && (env.BLOCKFROST_PROJECT_ID ?? '').trim())),
+    fetchImpl: options.fetchImpl,
+  });
+
+  const ownerKeyHash = configuredAccounts?.ownerKeyHash || '11'.repeat(28);
+  const seedRef = configuredAccounts?.seedRef || `${'44'.repeat(32)}#0`;
+  const delegateKeyHash = configuredAccounts?.delegateKeyHash || '22'.repeat(28);
+  const merchantAddress = configuredAccounts?.merchantAddress || v1.enterpriseAddress('33'.repeat(28));
+  const referenceHolderAddress =
+    (options.referenceHolderAddress ?? env.WP_REFERENCE_ADDRESS ?? '').trim() ||
+    v1.enterpriseAddress('55'.repeat(28));
+
+  const prepared = await prepareCandidateDescriptor({
+    repoRoot,
+    network: 'preprod',
+    ownerKeyHash,
+    seedRef,
+    genesisHash,
+    ledgerStates: options.ledgerStates,
+    skipLedgerCheck: options.skipLedgerCheck,
+    deployStatePath: configuredAccounts && (env.WP_DEPLOY_STATE_FILE ?? '').trim() ? env.WP_DEPLOY_STATE_FILE.trim() : undefined,
+  });
+
+  let params = common.DEFAULT_PROTOCOL_PARAMETERS;
+  let protocolSource = 'default_preprod_parameters';
+  if (
+    options.probeProtocol &&
+    (env.BLOCKFROST_PROJECT_ID ?? '').trim() &&
+    ((env.WP_PROVIDER_URL ?? '').trim() || PREPROD_DEFAULTS.providerUrl) === PREPROD_DEFAULTS.providerUrl
+  ) {
+    const getter = createProviderGetter(
+      normalizeProviderEndpoint({
+        network: 'preprod',
+        providerUrl: PREPROD_DEFAULTS.providerUrl,
+        projectId: env.BLOCKFROST_PROJECT_ID.trim(),
+        fetchImpl: options.fetchImpl,
+      }),
+    );
+    const liveParams = await getter('/epochs/latest/parameters');
+    if (liveParams && liveParams.coins_per_utxo_size) {
+      params = {
+        ...common.DEFAULT_PROTOCOL_PARAMETERS,
+        coinsPerUtxoSize: Number(liveParams.coins_per_utxo_size),
+        minFeeA: Number(liveParams.min_fee_a),
+        minFeeB: Number(liveParams.min_fee_b),
+        collateralPercent: Number(liveParams.collateral_percent),
+      };
+      protocolSource = 'live_blockfrost';
+    }
+  }
+
+  const refFeeTx = `${'88'.repeat(32)}#0`;
+  const refInput = {
+    txHash: refFeeTx.split('#')[0],
+    outputIndex: 0,
+    address: v1.enterpriseAddress(ownerKeyHash),
+    value: { lovelace: 35_000_000n },
+  };
+  const refBuilt = await buildReferencePublishTx({
+    instance: prepared.instance,
+    signerKeyHash: ownerKeyHash,
+    referenceHolderAddress,
+    referenceChangeAddress: v1.enterpriseAddress(ownerKeyHash),
+    referenceFeeUtxo: refInput,
+    environment: { network: common.networkConfig('preprod'), params },
+  });
+
+  const principal = (configuredAccounts?.principal ?? '').trim() || '25000000';
+  const reserve = (configuredAccounts?.reserve ?? '').trim() || '5000000';
+  const accountOutputLovelace = (parseQuantity(principal) + parseQuantity(reserve)).toString();
+  const marker = `${prepared.candidate.appliedScriptHash}5750`;
+  const worstDatum = {
+    version: '1',
+    seq: '9223372036854775807',
+    reserve: '9223372036854775807',
+    ceiling: '9223372036854775807',
+    spent: '9223372036854775807',
+    enabled: true,
+    delegate: delegateKeyHash,
+    cap: '9223372036854775807',
+    merchant: merchantAddress,
+    expiryMs: '9223372036854775807',
+  };
+  const worstInlineCbor = v1.dataToCbor(v1.datumData(worstDatum));
+  const minWorstAccountLovelace = tx.minCoin(
+    tx.output({
+      address: prepared.candidate.scriptAddress,
+      value: { lovelace: 9_223_372_036_854_775_807n, [marker]: 1n },
+      datum: { type: 'inline', data: { type: 'CBOR', content: worstInlineCbor } },
+    }),
+    { coinsPerUtxoSize: params.coinsPerUtxoSize },
+  );
+
+  const sanitizedCandidate = { ...prepared.candidate };
+  if (!configuredAccounts) {
+    sanitizedCandidate.identitySource = 'dry_run_example';
+  } else {
+    sanitizedCandidate.identitySource = 'configured_accounts';
+  }
+
+  return {
+    preflight,
+    officialPreprodConfig: {
+      networkMagic: PREPROD_DEFAULTS.networkMagic,
+      networkId: PREPROD_DEFAULTS.networkId,
+      systemStart: PREPROD_DEFAULTS.systemStart,
+      systemStartSec: PREPROD_DEFAULTS.systemStartSec,
+      epochLength: PREPROD_DEFAULTS.epochLength,
+      slotLength: PREPROD_DEFAULTS.slotLength,
+      shelleyGenesisHash: PREPROD_DEFAULTS.shelleyGenesisHash,
+      byronGenesisHash: PREPROD_DEFAULTS.byronGenesisHash,
+      genesisSourceUrl: PREPROD_DEFAULTS.genesisSourceUrl,
+      providerUrl: PREPROD_DEFAULTS.providerUrl,
+      facilitatorUrl: PREPROD_DEFAULTS.facilitatorUrl,
+      minConfirmations: PREPROD_DEFAULTS.defaultMinConfirmations,
+    },
+    candidate: sanitizedCandidate,
+    expectedScriptIdentities: {
+      blueprintSha256: prepared.candidate.blueprintSha256,
+      unappliedScriptHash: prepared.candidate.unappliedScriptHash,
+      appliedScriptHash: prepared.candidate.appliedScriptHash,
+      plutusVersion: 'PlutusV3',
+      parameterSchema: ['ownerKeyHash', 'seedRef'],
+      scriptAddress: prepared.candidate.scriptAddress,
+      markerPolicyId: prepared.candidate.markerPolicyId,
+      markerAssetName: PREPROD_DEFAULTS.markerAssetName,
+      accountId: prepared.candidate.accountId,
+    },
+    referenceEstimate: {
+      protocolSource,
+      coinsPerUtxoSize: String(params.coinsPerUtxoSize),
+      referenceInputBudgetLovelace: '35000000',
+      minReferenceOutputLovelace: refBuilt.referenceMinLovelace,
+      estimatedFeeLovelace: refBuilt.fee,
+      collateralAtRiskLovelace: '0',
+      estimatedChangeLovelace: refBuilt.outputs[1]?.lovelace ?? '0',
+    },
+    creationEstimate: {
+      protocolSource,
+      principalLovelace: principal,
+      reserveLovelace: reserve,
+      accountOutputLovelace,
+      minWorstDatumAccountLovelace: minWorstAccountLovelace.toString(),
+      ownerFeeInputBudgetLovelace: '5000000',
+      ownerCollateralBudgetLovelace: '5000000',
+      feeUpperBoundLovelace: MAX_DEPLOY_FEE_LOVELACE.toString(),
+      collateralUpperBoundLovelace: '5000000',
+      delegateOperatingPoolMaxLovelace: SPONSOR_FLOAT_MAX_LOVELACE.toString(),
+    },
+    signingPath: {
+      cliCommand: 'just deploy-preprod (node release/frontend.mjs --deploy-preprod --confirm-submit)',
+      envLoader: 'WP_OPERATOR_ENV (external mode-0600 file outside repo)',
+      keyLoader: 'WP_OWNER_KEY_FILE (external mode-0600 key outside repo; keySigner + signWitnesses)',
+      authorizationGates: ['WP_SMOKE_MODE=authorized', '--confirm-submit', 'interactive DEPLOY PREPROD prompt'],
+      repoManifestExists: existsSync(resolve(repoRoot, PREPROD_DEFAULTS.manifestRelPath)),
+    },
+  };
+}
+
 async function deployAccountsFromEnv(env) {
   return {
     ownerKeyHash: (env.WP_OWNER_KEY_HASH ?? '').trim(),
@@ -1722,10 +1924,32 @@ async function deployAccountsFromEnv(env) {
   };
 }
 
-async function runDeployPreprodCli(argv = process.argv, env = process.env, repoRoot = process.cwd()) {
+async function runDeployPreprodCli(argv = process.argv, rawEnv = process.env, repoRoot = process.cwd()) {
   const dryRun = argv.includes('--dry-run');
   const confirmSubmit = argv.includes('--confirm-submit');
   const asJson = argv.includes('--json');
+  const env = { ...(rawEnv ?? {}) };
+  assertInsideExternalEnv(env, repoRoot);
+
+  if (dryRun) {
+    const dryReport = await computeDeploymentDryRun({
+      repoRoot,
+      env,
+      probeProvider: argv.includes('--probe'),
+      probeProtocol: argv.includes('--probe'),
+    });
+    if (asJson) {
+      console.log(JSON.stringify(dryReport, null, 2));
+    } else {
+      console.log(
+        `Preprod dry-run: ready=${dryReport.preflight.ready} blockers=${dryReport.preflight.blockers.length} ` +
+          `unapplied=${dryReport.expectedScriptIdentities.unappliedScriptHash} ` +
+          `minRef=${dryReport.referenceEstimate.minReferenceOutputLovelace} ` +
+          `refFee=${dryReport.referenceEstimate.estimatedFeeLovelace}`,
+      );
+    }
+    return;
+  }
 
   const hasAccountInputs = Boolean((env.WP_OWNER_KEY_HASH ?? '').trim() && (env.WP_SEED_REF ?? '').trim());
   const accounts = hasAccountInputs ? await deployAccountsFromEnv(env) : undefined;
@@ -1734,27 +1958,8 @@ async function runDeployPreprodCli(argv = process.argv, env = process.env, repoR
     env,
     accounts,
     expectedGenesisHash: (env.WP_PREPROD_GENESIS_HASH ?? '').trim() || undefined,
-    probeProvider: Boolean(hasAccountInputs && (env.BLOCKFROST_PROJECT_ID ?? '').trim()),
+    probeProvider: confirmSubmit && Boolean(hasAccountInputs && (env.BLOCKFROST_PROJECT_ID ?? '').trim()),
   });
-
-  if (dryRun) {
-    let candidate = null;
-    if (accounts && (env.WP_PREPROD_GENESIS_HASH ?? '').trim()) {
-      const prepared = await prepareCandidateDescriptor({
-        repoRoot,
-        network: (env.WP_NETWORK ?? '').trim() || 'preprod',
-        ownerKeyHash: accounts.ownerKeyHash,
-        seedRef: accounts.seedRef,
-        genesisHash: env.WP_PREPROD_GENESIS_HASH.trim(),
-        deployStatePath: (env.WP_DEPLOY_STATE_FILE ?? '').trim() || undefined,
-      });
-      candidate = prepared.candidate;
-    }
-    if (asJson) console.log(JSON.stringify({ preflight: report, candidate }, null, 2));
-    else console.log(`Preprod dry-run preflight ready=${report.ready} blockers=${report.blockers.length}`);
-    if (!report.ready && !candidate) process.exit(1);
-    return;
-  }
 
   if (!report.ready) {
     if (asJson) console.log(JSON.stringify(report, null, 2));
@@ -1780,40 +1985,49 @@ async function runDeployPreprodCli(argv = process.argv, env = process.env, repoR
   const { enterpriseAddress } = await import('@warppact/v1');
   const ownerEnterprise = enterpriseAddress(accounts.ownerKeyHash);
   const { createInterface } = await import('node:readline/promises');
-
-  const result = await runPreprodDeployment({
-    repoRoot,
-    env,
-    accounts,
-    referenceHolderAddress: referenceAddress,
-    referenceChangeAddress: ownerEnterprise,
-    ownerChangeAddress: ownerEnterprise,
-    writeManifest: true,
-    minConfirmations: (env.WP_DEPLOYMENT_CONFIRMATIONS ?? '').trim() || '2',
-    approveSubmit: async (stage, detail) => {
-      console.error(`=== APPROVAL REQUIRED: ${stage} ===`);
-      console.error(JSON.stringify({ txId: detail.txId ?? detail.creationTxId, summary: detail.summary ?? detail.outputs, fee: detail.fee ?? detail.draft?.fee }, null, 2));
-      const rl = createInterface({ input: process.stdin, output: process.stderr });
-      try {
+  const rl = createInterface({ input: process.stdin, output: process.stderr });
+  try {
+    const result = await runPreprodDeployment({
+      repoRoot,
+      env,
+      accounts,
+      referenceHolderAddress: referenceAddress,
+      referenceChangeAddress: ownerEnterprise,
+      ownerChangeAddress: ownerEnterprise,
+      writeManifest: true,
+      minConfirmations: (env.WP_DEPLOYMENT_CONFIRMATIONS ?? '').trim() || '2',
+      approveSubmit: async (stage, detail) => {
+        console.error(`=== APPROVAL REQUIRED: ${stage} ===`);
+        console.error(
+          JSON.stringify(
+            {
+              txId: detail.txId ?? detail.creationTxId,
+              summary: detail.summary ?? detail.outputs,
+              fee: detail.fee ?? detail.draft?.fee,
+            },
+            null,
+            2,
+          ),
+        );
         const answer = await rl.question('Type DEPLOY PREPROD to sign and broadcast: ');
         return answer.trim() === 'DEPLOY PREPROD';
-      } finally {
-        rl.close();
-      }
-    },
-    signReferenceTx: async (refBuilt) => {
-      const witness = await tx.signWitnesses(ownerSigner, refBuilt.unsignedTxCborHex);
-      return tx.addWitnesses(refBuilt.unsignedTxCborHex, witness);
-    },
-    signCreationTx: async (created) => {
-      const witness = await tx.signWitnesses(ownerSigner, created.draft.unsignedTxCborHex);
-      return created.assemble(witness);
-    },
-  });
-  if (asJson) {
-    console.log(JSON.stringify(result.manifest, null, 2));
-  } else {
-    console.log(`Preprod deployment verified: account=${result.descriptor.accountId} manifest=${PREPROD_DEFAULTS.manifestRelPath}`);
+      },
+      signReferenceTx: async (refBuilt) => {
+        const witness = await tx.signWitnesses(ownerSigner, refBuilt.unsignedTxCborHex);
+        return tx.addWitnesses(refBuilt.unsignedTxCborHex, witness);
+      },
+      signCreationTx: async (created) => {
+        const witness = await tx.signWitnesses(ownerSigner, created.draft.unsignedTxCborHex);
+        return created.assemble(witness);
+      },
+    });
+    if (asJson) {
+      console.log(JSON.stringify(result.manifest, null, 2));
+    } else {
+      console.log(`Preprod deployment verified: account=${result.descriptor.accountId} manifest=${PREPROD_DEFAULTS.manifestRelPath}`);
+    }
+  } finally {
+    rl.close();
   }
 }
 
