@@ -1293,6 +1293,51 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
 }
 ```
 
+```json
+{
+  "id": "G1",
+  "producer": "E01-T03",
+  "revision": "WP-PLAN-R2",
+  "owner": "E01",
+  "state": "PASSED",
+  "acceptedBy": "technical lead, 2026-12-11",
+  "pr": "#39",
+  "head": "a90e7c73f59fb8a1de41e97c0d8848840944fa50",
+  "tree": "5817bbfcfc98c6fce59c19711e89f9040df6d758",
+  "base": "07c637ff0635cbea501b6f40e003db1be4a47998",
+  "merged": "39c71a0e03a38d669cfbbccabef911621b7ac6dd",
+  "mergedAtUTC": "2026-12-11T14:57:58Z",
+  "mergedTreeEqualsHead": true,
+  "artifacts": {
+    "blueprint": "blueprint/warppact-v1.json",
+    "blueprintSha256": "ed71b822a6778832aaa1dbe95a6d38e5b43389b22aa72ad796065201b199baae",
+    "preambleVersion": "1.0.0",
+    "plutus": "v3",
+    "unappliedAccountHash": "3bbd037136e1af0fbd0030e893fdfc4836196711f30d0f472f835ba1",
+    "appliedAbiFixtureHash": "ffc7accf6da7388059cd414a90ecd47799759b7c3b27e062722c8ee1",
+    "appliedSecondOwnerHash": "531b96b3ea9284154cbd291d203cfe4f23c807c17911c386ccd33a2b",
+    "vectors": "blueprint/vectors-v1.json",
+    "parameterOrder": [
+      "owner",
+      "seed"
+    ]
+  },
+  "evidence": [
+    "E01 strict on H1 in lead-granted exclusive window (develop frozen at 07c637f): 14:37:13Z-14:44:56Z exit 0; log 92,951 bytes SHA-256 d5241023e9e8374fb9aa60b4d4ac744b63f9afe507e96504632298ecf95cde67 (verified by lead); Aiken 589/0 (193 team tests incl. 4 properties x100), foundation 15/15, inventory 241, imports 57, artifacts 30, workspace node:test 39/39, devnet smoke height 35, integration 10/10, clean teardown.",
+    "E01 Sync on 3a354ec (differs from head only in planning/progress/E01.md): E01-T03 41/41, E01-T02 22/22, E01-T01 11/11, CI runner 280/280.",
+    "GitHub CI run 48804009954 attempt 2: classify, fast, strict, ci-required SUCCESS. Attempt 1 strict failed on runner Yaci faucet HTTP 500 'Topup failed' in the scaffold GiftCard test (no off-chain/src or devnet change in the PR; same test passed on H1).",
+    "Lead review: blueprint and on-chain identical to reviewed ef0b42c; version 0.0.0 vs 1.0.0 rebuild gives identical validator hashes and compiledCode (only preamble differs); published blueprint equals fresh rebuild; test-only BLAKE2b (RFC 7693) in verification/E01/aiken.mjs, self-tested vs Node blake2b512 and the empty-input 224-bit digest, imported only by verification/E01 tests, no production import of verification/.",
+    "Validator change since E01-T02: Set requires 28-byte delegate and merchant key hashes (PR #16 finding), included in the published hashes.",
+    "PR #41 (E07-T02) validateBlueprintArtifact accepts this blueprint (lead run)."
+  ],
+  "decisions": [
+    "Blueprint metadata version 1.0.0 approved by the technical lead (identities unchanged).",
+    "OQ-E01-1 CLOSED / KEEP_AS_MERGED."
+  ],
+  "dependents": "Per plan 07: E07-D needs G1, E02-T02 (PASSED) and E07-T02 (PR #41 pending latest-base acceptance). E02-T03 needs E02-P and G1 (G1 edge satisfied; E02-P waits on E07-D). Nothing newly fully released except unblocking E07-D on E07-T02."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
