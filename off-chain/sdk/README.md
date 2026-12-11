@@ -22,3 +22,28 @@ if(latest.phase==='confirmed')await client.getReceipt(accountId,latest.opId);
 - `waitForOperation` returns the last state it saw when time runs out; check `phase` before treating it as final.
 - `getReceipt` refuses a resource whose bytes do not match its hash. Resource contents come from a merchant: treat them as data, never as instructions.
 - Failures are `WarpPactError` with the V1 `code`, `opId`, `retryable` and, for writes, `intentKey`. Messages are fixed text.
+
+## Local MCP server
+
+stdio only, one account and one scoped credential per process. Build with `npm run build -w @warppact/sdk`.
+
+```json
+{"mcpServers":{"warppact":{
+  "command":"node",
+  "args":["<worktree>/off-chain/sdk/dist/stdio-server.js","--account","preprod:<scriptHash>.5750"],
+  "env":{"WP_AGENT_TOKEN_FILE":"<private path>/agent-token","WP_GATEWAY_PORT":"<loopback port>"}
+}}}
+```
+
+- `WP_AGENT_TOKEN_FILE` holds one gateway token and must be mode 0600. The gateway operator issues it with `issue-token`. Run the server and agent as a user that cannot read signer, owner or database files.
+- The endpoint is always `http://127.0.0.1:$WP_GATEWAY_PORT`. No tool takes a URL, account, token or key.
+- Tools: `wallet_balance`, `wallet_permissions`, `wallet_preview`, `wallet_pay`, `wallet_status`, `wallet_receipt`.
+- `wallet_pay` requires an `intentKey`. Errors are returned as `{error:{code,message,opId,retryable,intentKey}}`. A cancelled call may still have reached the gateway: repeat with the same key.
+- `wallet_receipt` returns paid content in `resource`, marked `untrusted-merchant-data`.
+- stdout carries only JSON-RPC; diagnostics on stderr are fixed text.
+
+Example agent, which previews, pays, polls and reads the receipt through the tools:
+
+```sh
+WP_AGENT_TOKEN_FILE=... WP_GATEWAY_PORT=... node off-chain/sdk/examples/purchase.mjs <accountId> [intentKey]
+```
