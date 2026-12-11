@@ -1826,6 +1826,32 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "DEC-E02-SIGNER",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-11T21:10:00Z",
+  "approvedBy": "technical lead, 2026-12-11 (for the hackathon)",
+  "approves": "DEC-E02-SIGNER-PROPOSAL-FINAL",
+  "accepted": [
+    "per-input keying",
+    "fixed 241 s monotonic restart quarantine with no durable record",
+    "one-sided clock validation in E04-T02 (PROVIDER_UNAVAILABLE before signing when the local clock is more than 2 s behind the tip, or the tip is more than 120 s old)",
+    "existing gateway reconciliation and idempotency semantics"
+  ],
+  "conditions": [
+    "Verified operator time synchronization (E02-P runbook time-sync check at A3 and after any sleep or clock change). If time sync cannot be established, fail closed: no signer start and no signing.",
+    "The residual limitations in DEC-E02-SIGNER-PROPOSAL-FINAL are documented in the E02 runbook and carried into the plan 06 release limitations.",
+    "V1 interfaces and all financial invariants unchanged."
+  ],
+  "ownership": "E02: off-chain/engine/src/signer.ts and verification/E02 tests. E04: E04-T02 clock check, quarantine log lines and the BUSY gateway test, all in E04 paths.",
+  "schedule": "E02 implements the guard within E02-P. E02-P stays gated on E07-D acceptance and A1–A3. E04 work stays in E04-T02, gated by G2 and G3.",
+  "e04Record": "E04 is authorized to post its own coordination responses on PR #21."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
