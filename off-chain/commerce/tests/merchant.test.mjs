@@ -12,6 +12,7 @@ import {buildPaymentPayload,createCommerceClient} from '../dist/client.js';
 import {createMerchantServer,createFacilitatorClient} from '../dist/http.js';
 import {encodeHeader} from '../dist/profile.js';
 import {resourceHash} from '../dist/delivery.js';
+import {inspectProof} from '../dist/facilitator.js';
 import {quote,fixtureClock,receipt,stateRef,createWalletFixture,accountId} from '@warppact/v1/testing';
 
 const resource={mediaType:'application/json',bodyBase64:Buffer.from('{"report":"immutable fixture"}').toString('base64')};
@@ -196,6 +197,36 @@ test('HTTP merchant denies unpaired, browser-origin, altered proof and oversized
   }
   const large=await fetch(env.resourceUrl,{headers:{Authorization:'Bearer '+accessToken,'PAYMENT-SIGNATURE':'A'.repeat(65537),'X-WarpPact-Purchase-Id':p.terms.purchaseId}});
   assert.equal(large.status,400);assert.equal(env.counts().settled,0);
+});
+
+test('merchant bounds proof bytes, collections and strings before inspection or verification',async t=>{
+  const env=service(t),p=await payment(env);let inspected=0;
+  env.facilitator.inspect=async()=>{inspected++;return {txId:receipt.txId,validToSlot:'120'};};
+  const tooManyBytes=Buffer.alloc(32769).toString('base64');
+  assert.equal(tooManyBytes.length,43692);
+  const values=[
+    {...p.payload,payload:{...p.payload.payload,transaction:tooManyBytes}},
+    {...p.payload,payload:{...p.payload.payload,transaction:Buffer.alloc(32770).toString('base64')}},
+    {...p.payload,payload:{...p.payload.payload,nonce:stateRef+'0'.repeat(4096)}},
+    {...p.payload,accepted:{...p.payload.accepted,amount:'9'.repeat(20)}},
+    {...p.payload,accepted:{...p.payload.accepted,payTo:'x'.repeat(4097)}},
+    {...p.payload,accepted:Array(17).fill(p.payload.accepted)},
+    {...p.payload,accepted:{...p.payload.accepted,extra:{...p.payload.accepted.extra,confirmationPolicy:{l1Confirmations:Array(17).fill(1)}}}},
+    {...p.payload,resource:{url:'http://127.0.0.1:8534/reports/cardano-parameters',description:'x'.repeat(257)}},
+  ];
+  for(const value of values)await assert.rejects(env.merchant.payProof(p.terms.purchaseId,value),{code:'INVALID_INPUT'});
+  assert.equal(inspected,0);assert.deepEqual(env.counts(),{verified:0,settled:0});
+  assert.equal(env.store.get(p.terms.purchaseId).txId,null);
+  const http=await httpService(t),terms=await http.client.quote('report-v1',quote.purchaseId);
+  const header=encodeHeader({...proof,payload:{...proof.payload,transaction:tooManyBytes}});
+  assert.ok(header.length<65536);
+  const response=await fetch(http.resourceUrl,{headers:{Authorization:'Bearer '+accessToken,'PAYMENT-SIGNATURE':header,'X-WarpPact-Purchase-Id':terms.purchaseId}});
+  assert.equal(response.status,400);assert.deepEqual(http.counts(),{verified:0,settled:0});
+});
+
+test('standalone inspector and SDK client reject oversized canonical transaction encodings',async()=>{
+  for(const bytes of [32769,32770])await assert.rejects(inspectProof({...proof,payload:{...proof.payload,transaction:Buffer.alloc(bytes).toString('base64')}}),{code:'INVALID_INPUT'});
+  await assert.rejects(buildPaymentPayload(quote,{...attempt,signedCborHex:'00'.repeat(32769)},()=>fixtureClock),{code:'INVALID_INPUT'});
 });
 
 test('HTTP returns no resource before confirmation and refuses malformed snapshot without a quote',async t=>{
