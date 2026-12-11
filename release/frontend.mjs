@@ -1501,7 +1501,7 @@ export async function buildAccountCreationDraft(options) {
 }
 
 const PLACEHOLDER_HEX_RE = /^([0-9a-f]{2})\1+$/;
-const REVIEW_EXCLUDED_BODY_KEYS = Object.freeze([3, 8]); // ttl (invalid_hereafter) and validity_interval_start
+const REVIEW_EXCLUDED_BODY_KEYS = Object.freeze([3, 8]); // ttl (invalid_hereafter) and validity_start_interval
 
 function blake2b256Hex(bytes) {
   return Buffer.from(blake2b(bytes, undefined, 32)).toString('hex');
@@ -1756,7 +1756,7 @@ export async function describeUnsignedTransaction(options) {
     outputs,
     fee: String(body.fee),
     validityInterval: {
-      invalidBefore: body.validity_interval_start === undefined || body.validity_interval_start === null ? null : String(body.validity_interval_start),
+      invalidBefore: body.validity_start_interval === undefined || body.validity_start_interval === null ? null : String(body.validity_start_interval),
       invalidHereafter: body.ttl === undefined || body.ttl === null ? null : String(body.ttl),
     },
     requiredSigners: (body.required_signers ?? []).map(String),

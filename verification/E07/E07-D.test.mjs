@@ -556,13 +556,41 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
         fetchImpl: chain.fetch,
       })).profile.era;
       const ttlSlots = BigInt(era.ttlSlots);
-      const currentSlot = BigInt(chain.tip().slot);
+      assert.notEqual(createPreview.validityInterval.invalidBefore, null, 'E07D-4: real Create body reports its key-8 start');
       const upper = BigInt(createPreview.validityInterval.invalidHereafter);
-      const winArgs = { currentSlot: upper - ttlSlots, ttlSlots, stage: 'create_account' };
-      // The body as built sits inside the window (upper == current + ttl).
+      // The engine builds from = max(tip, clock slot); a real body's invalid_before is that slot, and the
+      // current slot at check time is at least that.
+      const current = BigInt(createPreview.validityInterval.invalidBefore);
+      const limit = current + ttlSlots + 1n;
+      const winArgs = { currentSlot: current, ttlSlots, stage: 'create_account' };
       assert.doesNotThrow(() => deploy.assertValidityWindow(createPreview, winArgs));
-      assert.doesNotThrow(() => deploy.assertValidityWindow(createPreview, { ...winArgs, currentSlot: upper - ttlSlots - 1n }));
-      assert.ok(currentSlot > 0n);
+      assert.ok(upper > current && upper <= limit);
+
+      // E07D-4 regression: the preview must report the real body's key-8 (invalid_before) value. Read it
+      // straight from the raw body CBOR, independent of the Mesh prototype field names.
+      {
+        const { Cbor, CborMap, CborUInt } = await import('@harmoniclabs/cbor');
+        const bodyMap = Cbor.parse(Buffer.from(createPreview.bodyCborHex, 'hex'));
+        assert.ok(bodyMap instanceof CborMap);
+        const keyed = new Map(bodyMap.map.map(({ k, v }) => [Number(k.num), v]));
+        assert.ok(keyed.get(8) instanceof CborUInt, 'real Create body carries key 8 (invalid_before)');
+        assert.ok(keyed.get(3) instanceof CborUInt, 'real Create body carries key 3 (invalid_hereafter)');
+        const rawBefore = String(keyed.get(8).num);
+        const rawAfter = String(keyed.get(3).num);
+        assert.equal(createPreview.validityInterval.invalidBefore, rawBefore, 'preview invalidBefore equals body key 8');
+        assert.notEqual(createPreview.validityInterval.invalidBefore, null);
+        assert.equal(createPreview.validityInterval.invalidHereafter, rawAfter, 'preview invalidHereafter equals body key 3');
+        // The dry run's own validity check ran with a non-null invalid_before: refuse a real built Create
+        // preview whose invalid_before is later than the current slot, before any prompt.
+        const before = BigInt(rawBefore);
+        assert.equal(before, current);
+        assert.throws(
+          () => deploy.assertValidityWindow(createPreview, { ...winArgs, currentSlot: before - 1n }),
+          { code: 'STALE_STATE' },
+        );
+        assert.doesNotThrow(() => deploy.assertValidityWindow(createPreview, { ...winArgs, currentSlot: before }));
+        assert.doesNotThrow(() => deploy.assertValidityWindow(createPreview, { ...winArgs, currentSlot: before + 1n }));
+      }
 
       // (a) Same body with only invalid_hereafter changed: identical review digest, refused by the window.
       const ttlHex = `031a${Number(upper).toString(16).padStart(8, '0')}`;
@@ -573,16 +601,16 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
       assert.notEqual(farBody, createPreview.bodyCborHex);
       const farPreview = { ...createPreview, validityInterval: { ...createPreview.validityInterval, invalidHereafter: String(farUpper) } };
       assert.throws(() => deploy.assertValidityWindow(farPreview, winArgs), { code: 'STALE_STATE' });
-      // One slot beyond ttl + 1 is refused; exactly ttl + 1 is accepted.
+      // One slot beyond current + ttl + 1 is refused; exactly current + ttl + 1 is accepted.
       const edge = (n) => ({ ...createPreview, validityInterval: { invalidBefore: null, invalidHereafter: String(n) } });
-      assert.doesNotThrow(() => deploy.assertValidityWindow(edge(upper + 1n), winArgs));
-      assert.throws(() => deploy.assertValidityWindow(edge(upper + 2n), winArgs), { code: 'STALE_STATE' });
+      assert.doesNotThrow(() => deploy.assertValidityWindow(edge(limit), winArgs));
+      assert.throws(() => deploy.assertValidityWindow(edge(limit + 1n), winArgs), { code: 'STALE_STATE' });
       // Already expired upper bound is refused.
-      assert.throws(() => deploy.assertValidityWindow(edge(upper - ttlSlots), winArgs), { code: 'STALE_STATE' });
+      assert.throws(() => deploy.assertValidityWindow(edge(current), winArgs), { code: 'STALE_STATE' });
       // invalid_before later than the current slot is refused; one at or before it is accepted.
       const withBefore = (n) => ({ ...createPreview, validityInterval: { invalidBefore: String(n), invalidHereafter: String(upper) } });
-      assert.doesNotThrow(() => deploy.assertValidityWindow(withBefore(upper - ttlSlots), winArgs));
-      assert.throws(() => deploy.assertValidityWindow(withBefore(upper - ttlSlots + 1n), winArgs), { code: 'STALE_STATE' });
+      assert.doesNotThrow(() => deploy.assertValidityWindow(withBefore(current), winArgs));
+      assert.throws(() => deploy.assertValidityWindow(withBefore(current + 1n), winArgs), { code: 'STALE_STATE' });
 
       // (b) A Create body with no ttl is refused (and the digest cannot tell the difference).
       const noTtlBody = createPreview.bodyCborHex.replace(ttlHex, '');
