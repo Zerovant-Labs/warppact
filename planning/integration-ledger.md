@@ -976,6 +976,37 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
 }
 ```
 
+```json
+{
+  "id": "E02-T02",
+  "revision": "WP-PLAN-R2",
+  "owner": "E02",
+  "host": "H1",
+  "writer": "Claude Code (B09 handoff)",
+  "state": "PASSED",
+  "pr": "#21",
+  "head": "3a6a39d2c229c6f93630a7be3f25de80e7aa76ba",
+  "tree": "3cd7005b1de21723e9c355d91d719f60cdd221ca",
+  "base": "e85c6efe32757edecfadd71da6391be800312efa",
+  "merged": "f1a302d42bc6444809149b7d99342360b7c8f709",
+  "mergedAtUTC": "2026-12-11T07:03:11Z",
+  "mergedTreeEqualsHead": true,
+  "evidence": [
+    "Strict on exact head in lead-released exclusive H1 window (06:54:03Z-07:01:18Z, exit 0): log 77,016 bytes SHA-256 71aa4ce7003446399119082d1dc57b85ea8c1017ea5d324ae5bcf4a239067dbd, build log 34d53cec… (hashes verified by lead); Aiken 581/0, foundation 15/15, inventory 218, imports 50, artifacts 30 (manifest b9a7c00f…), smoke height 35, integration 10/10; teardown verified.",
+    "Sync + task tests reused (not re-run): log SHA-256 cf96955472f27b6bbe38817f83f70059fded5fe499ea69da3e282e00a87e1ddc: artifacts, inventory, ownership, imports, diff check, build exit 0; E02-T02 + owner-browser 45/45, 0 skipped, including the Chromium WebCrypto Ed25519 runtime case and the Mesh provider / npm undici load-path test. Disclosure: the log does not record its commit; it completed 28s after 3a6a39d was committed (consistent with pre-commit checks on the staged change). Exact-tree identity is not provable from the log; accepted by the technical lead with the exact-head strict run and a clean worktree at 3a6a39d.",
+    "Ownership: 19 E02 paths, base/head check passed (lead, read-only from E02 worktree). Engine src imports only @meshsdk/common, @meshsdk/transaction, @meshsdk/core-cst (DEP-E02-3 satisfied)."
+  ],
+  "scope": "Local fixtures and fake Blockfrost chain only. No WarpPact transaction submitted on any chain. G1, G2, E02-P and live/Preprod behaviour not claimed.",
+  "carried": [
+    "Engine-restart limitation: observe(txId,stateRef) carries no validity, so after an engine restart an expired attempt appears as unseen or conflicting, not expiredUnspent; E04 keeps the reservation (fail-safe) until a conflicting spend or manual reconciliation. Changing this needs a V1 interface decision.",
+    "Unused @meshsdk/core declaration in off-chain/engine/package.json: removal scheduled for the next lead lock change.",
+    "Yaci /mempool and /blocks/{hash}/previous support probe: E02-T03."
+  ],
+  "dependents": "Per plan 07 DAG: E02-P (E02-T02 satisfied; WAITING on E07-D); E07-D (WAITING on G1 and E07-T02). Nothing newly fully released.",
+  "followUp": "E02 commits its planning/progress/E02.md record as a docs-only increment."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
