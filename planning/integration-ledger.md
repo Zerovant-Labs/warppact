@@ -1218,6 +1218,22 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
 }
 ```
 
+```json
+{
+  "id": "HANDOFF-E06-H3-H4",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "RECORDED",
+  "approvedBy": "technical lead, 2026-12-11",
+  "change": "E06 writer moved from H3 to H4 (GP-07). Original H3 E06 writer confirmed stopped by the technical lead; exactly one E06 writer. E07 remains exclusively under Dimank92 on H3.",
+  "registry": "tools/ownership/registry.json: add verification/E06/E06-T02-gateway.test.mjs -> E06 (lead-owned registry change, approved by the technical lead).",
+  "reportedEvidence": "H4 reports 48/48 across the E06 and optional G3 gateway compatibility suites (operator report; not lead-verified).",
+  "writerIdentity": "tools/ownership/writers.json still lists E06 under fork Dimank92/warppact branch feat/e06-web-wallet. If H4 pushes from a different GitHub identity or fork, a separate lead-reviewed writers.json change is required before its PRs pass CI writer checks.",
+  "batch": "Held on foundation/f0 for the first lead batch after CI0 acceptance; not merged while develop is frozen for CI0 bootstrap.",
+  "openItems": "PR #26 (E06-T02 payment preview, head 213cc813): two outstanding findings requested from E06 for lead review."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
