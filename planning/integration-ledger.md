@@ -1293,6 +1293,94 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
 }
 ```
 
+```json
+{
+  "id": "G1",
+  "producer": "E01-T03",
+  "revision": "WP-PLAN-R2",
+  "owner": "E01",
+  "state": "PASSED",
+  "acceptedBy": "technical lead, 2026-12-11",
+  "pr": "#39",
+  "head": "a90e7c73f59fb8a1de41e97c0d8848840944fa50",
+  "tree": "5817bbfcfc98c6fce59c19711e89f9040df6d758",
+  "base": "07c637ff0635cbea501b6f40e003db1be4a47998",
+  "merged": "39c71a0e03a38d669cfbbccabef911621b7ac6dd",
+  "mergedAtUTC": "2026-12-11T14:57:58Z",
+  "mergedTreeEqualsHead": true,
+  "artifacts": {
+    "blueprint": "blueprint/warppact-v1.json",
+    "blueprintSha256": "ed71b822a6778832aaa1dbe95a6d38e5b43389b22aa72ad796065201b199baae",
+    "preambleVersion": "1.0.0",
+    "plutus": "v3",
+    "unappliedAccountHash": "3bbd037136e1af0fbd0030e893fdfc4836196711f30d0f472f835ba1",
+    "appliedAbiFixtureHash": "ffc7accf6da7388059cd414a90ecd47799759b7c3b27e062722c8ee1",
+    "appliedSecondOwnerHash": "531b96b3ea9284154cbd291d203cfe4f23c807c17911c386ccd33a2b",
+    "vectors": "blueprint/vectors-v1.json",
+    "parameterOrder": [
+      "owner",
+      "seed"
+    ]
+  },
+  "evidence": [
+    "E01 strict on H1 in lead-granted exclusive window (develop frozen at 07c637f): 14:37:13Z-14:44:56Z exit 0; log 92,951 bytes SHA-256 d5241023e9e8374fb9aa60b4d4ac744b63f9afe507e96504632298ecf95cde67 (verified by lead); Aiken 589/0 (193 team tests incl. 4 properties x100), foundation 15/15, inventory 241, imports 57, artifacts 30, workspace node:test 39/39, devnet smoke height 35, integration 10/10, clean teardown.",
+    "E01 Sync on 3a354ec (differs from head only in planning/progress/E01.md): E01-T03 41/41, E01-T02 22/22, E01-T01 11/11, CI runner 280/280.",
+    "GitHub CI run 48804009954 attempt 2: classify, fast, strict, ci-required SUCCESS. Attempt 1 strict failed on runner Yaci faucet HTTP 500 'Topup failed' in the scaffold GiftCard test (no off-chain/src or devnet change in the PR; same test passed on H1).",
+    "Lead review: blueprint and on-chain identical to reviewed ef0b42c; version 0.0.0 vs 1.0.0 rebuild gives identical validator hashes and compiledCode (only preamble differs); published blueprint equals fresh rebuild; test-only BLAKE2b (RFC 7693) in verification/E01/aiken.mjs, self-tested vs Node blake2b512 and the empty-input 224-bit digest, imported only by verification/E01 tests, no production import of verification/.",
+    "Validator change since E01-T02: Set requires 28-byte delegate and merchant key hashes (PR #16 finding), included in the published hashes.",
+    "PR #41 (E07-T02) validateBlueprintArtifact accepts this blueprint (lead run)."
+  ],
+  "decisions": [
+    "Blueprint metadata version 1.0.0 approved by the technical lead (identities unchanged).",
+    "OQ-E01-1 CLOSED / KEEP_AS_MERGED."
+  ],
+  "dependents": "Per plan 07: E07-D needs G1, E02-T02 (PASSED) and E07-T02 (PR #41 pending latest-base acceptance). E02-T03 needs E02-P and G1 (G1 edge satisfied; E02-P waits on E07-D). Nothing newly fully released except unblocking E07-D on E07-T02."
+}
+```
+
+```json
+{
+  "id": "DEC-G1-CONSUMERS",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "approvedBy": "technical lead, 2026-12-11",
+  "source": "E02 G1 compatibility report on PR #21 (planning/progress/E02.md at f7e2780)",
+  "decisions": [
+    "D1 Inline script for V1: E02 builders keep attaching the applied account script inline and do not consume reference inputs (plan 12 permits inlining). E07-D still publishes the reference output as deployment evidence per 12. No E02 code change.",
+    "D2 Recovery prerequisite: pinned Aiken 1.1.24 is a documented prerequisite for owner recovery and for E07-D reconstruction, because the engine derives applied scripts with `aiken blueprint apply`. E07 documents it in README and recovery instructions. Hash-checked published applied bytes are not added in V1.",
+    "D3 E02-P delegate payer: the human operator creates and funds a disposable Preprod delegate key (distinct from owner and merchant keys), at most 10 tADA including one ADA-only collateral UTxO, stored in a protected signer-only file referenced by WP_DELEGATE_KEY_FILE; never committed or given to an agent. Confirmed together with the E07-D account approvals."
+  ],
+  "notice": "Mesh 2.0.1 applyParamsToScript does not reproduce G1 identities (26c490a7... vs ffc7accf...); E07-D must reconstruct with Aiken or published applied bytes. Only the scaffold GiftCard off-chain/src/contract.ts uses applyParamsToScript; no WarpPact path does (lead scan of develop and open branches).",
+  "e02Compatibility": "Blueprint digest match; engine aiken apply reproduces ffc7accf.../531b96b3...; vectors byte-equal; 7 builders accepted by aiken 1.1.24 tx simulate (fees 0.453-0.494 ADA, collateral at risk 0.680-0.741 ADA), 3 negative controls refused; E02 suites 34/34. Local fixtures only; ledger phase-1 acceptance not claimed."
+}
+```
+
+```json
+{
+  "id": "E07-T02",
+  "revision": "WP-PLAN-R2",
+  "owner": "E07",
+  "writer": "Dimank92",
+  "state": "PASSED",
+  "acceptedBy": "technical lead, 2026-12-11",
+  "pr": "#41",
+  "head": "2bcbad783a917347e0becedb5df3b6f0e1a06f24",
+  "tree": "0c23ef14fa07b97dfc39869cd7e431bbebb37864",
+  "base": "39c71a0e03a38d669cfbbccabef911621b7ac6dd",
+  "merged": "33a344c1c56ebcb36a8dd61deb3ce4c78cb31ebe",
+  "mergedAtUTC": "2026-12-11T15:44:24Z",
+  "mergedTreeEqualsHead": true,
+  "evidence": [
+    "GitHub CI run 48813565474 on the synced head: classify, fast (284/284 across 15 verification files incl. E07-T02; foundation 15/15; workspace node:test 39/39; imports 57; gitleaks clean), strict (Aiken 589/0, devnet, All tests passed), ci-required SUCCESS. Accepted as the D11 Sync and Strict evidence for this head (E07 did not post a separate Sync report).",
+    "Lead ownership with develop's trusted tools: 6 E07 paths, inventory 242.",
+    "Lead content review of aa1159c3: closed manifest schema, forbidden secret fields, preprod-only, genesis and blueprint binding, parameters [ownerKeyHash, seedRef], address and policy bound to appliedScriptHash, separate seed/reference/creation txs, positive depth; provider probe pinned to Preprod URL, rejects credentials in URL, requires server-side BLOCKFROST_PROJECT_ID, devnet loopback only; loopback-only test fixtures with synthetic tokens. Lead ran validateBlueprintArtifact against the G1 blueprint: accepted.",
+    "Sync delta 2bcbad7: E07-T02 test now verifies the published G1 blueprint and vectors read-only (digest, unapplied hash, parameter order, applied instance digests and address/accountId derivations)."
+  ],
+  "dependents": "E07-D (needs G1 PASSED, E02-T02 PASSED, E07-T02 PASSED): all edges satisfied once this ledger batch is on develop (E07 preflight reads G1 state from the ledger). First Preprod transaction still requires the technical lead's account, funding, network and mandate approvals (plan 12)."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
