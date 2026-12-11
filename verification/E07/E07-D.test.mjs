@@ -34,6 +34,40 @@ buildWorkspacesIfNeeded();
 const v1 = await import('@warppact/v1');
 const deploy = await import('../../release/frontend.mjs');
 
+// The Preprod deployment manifest is committed (E07-D). It must exist, equal the committed file, validate
+// against the repo pins and the deployed identity, and never be modified by any test run.
+const MANIFEST_PATH = resolve(ROOT, 'release/preprod/manifest-v1.json');
+const DEPLOYED_OWNER_PAYMENT_HASH = 'd565800ae0dac7b5ff425a68a06603c9250395806f03fd60b5e7b09a';
+const DEPLOYED_SEED_REF = '41eaf9ff13c48ea87cdd8739a256e6b1b92a68f503f665dab325ae84f04320b8#0';
+function readCommittedManifestBytes() {
+  assert.equal(existsSync(MANIFEST_PATH), true, 'release/preprod/manifest-v1.json must exist after the authorized E07-D deployment');
+  const bytes = readFileSync(MANIFEST_PATH);
+  let committed = null;
+  try {
+    committed = execFileSync('git', ['show', 'HEAD:release/preprod/manifest-v1.json'], { cwd: ROOT, maxBuffer: 1 << 20, stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch {
+    committed = null; // not yet tracked (pre-commit local run only)
+  }
+  if (committed !== null) assert.ok(bytes.equals(committed), 'manifest on disk must equal the committed file');
+  return bytes;
+}
+function assertCommittedManifestValid(deployModule = deploy) {
+  const bytes = readCommittedManifestBytes();
+  const blueprint = deployModule.validateBlueprintArtifact({ repoRoot: ROOT });
+  const summary = deployModule.validateExpectedManifest(JSON.parse(bytes.toString('utf8')), {
+    expectedBlueprintSha256: blueprint.blueprintSha256,
+    expectedGenesisHash: deployModule.PREPROD_DEFAULTS.shelleyGenesisHash,
+    expectedOwnerKeyHash: DEPLOYED_OWNER_PAYMENT_HASH,
+    expectedSeedRef: DEPLOYED_SEED_REF,
+  });
+  return { bytes, summary };
+}
+const COMMITTED_MANIFEST = { bytes: null };
+function assertManifestUnchanged() {
+  COMMITTED_MANIFEST.bytes ??= readCommittedManifestBytes();
+  assert.ok(readFileSync(MANIFEST_PATH).equals(COMMITTED_MANIFEST.bytes), 'a test run must not modify the committed manifest');
+}
+
 const randomHex = (bytes) => randomBytes(bytes).toString('hex');
 
 function createPreprodFakeChain({
@@ -1012,8 +1046,8 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
     }
   });
 
-  await t.test('CLI --deploy-preprod and --recover-owner fail closed without secrets or repo manifest', () => {
-    assert.equal(existsSync(resolve(ROOT, 'release/preprod/manifest-v1.json')), false);
+  await t.test('CLI --deploy-preprod and --recover-owner fail closed without secrets and leave the committed manifest untouched', () => {
+    assertCommittedManifestValid();
     const sentinel = 'preprod_secret_key_sentinel_987';
     for (const flag of ['--deploy-preprod', '--recover-owner']) {
       const res = spawnSync(process.execPath, ['release/frontend.mjs', flag], {
@@ -1099,7 +1133,7 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
     assert.equal(dryJson.signingPath.keyMaterialRead, false);
     assert.match(dryJson.signingPath.envLoader, /WP_OPERATOR_ENV/);
     assert.match(dryJson.signingPath.keyLoader, /WP_OWNER_KEY_FILE/);
-    assert.equal(existsSync(resolve(ROOT, 'release/preprod/manifest-v1.json')), false);
+    assertManifestUnchanged();
 
     // Pinned Aiken v1.1.24 prerequisite is enforced fail-closed and documented in README + release/README
     const noAikenRes = spawnSync(
@@ -1416,7 +1450,7 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
     assert.equal(deployRes.manifest.network, 'preprod');
     assert.equal(deployRes.manifest.genesisHash, genesisHash);
     assert.deepEqual(deployRes.manifest.parameters, { ownerKeyHash, seedRef: `${seedTx}#0` });
-    assert.equal(existsSync(resolve(ROOT, 'release/preprod/manifest-v1.json')), false);
+    assertManifestUnchanged();
   });
 
   await t.test('E07D-5 provider diagnostics: sanitized request lines and bounded read-only retries', async () => {
