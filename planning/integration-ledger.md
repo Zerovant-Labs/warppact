@@ -1057,6 +1057,31 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
 }
 ```
 
+```json
+{
+  "id": "DEP-E03",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "requestedBy": "E03 for E03-T02",
+  "approvedBy": "technical lead, 2026-12-11",
+  "state": "READY_FOR_REVIEW",
+  "change": "off-chain/commerce/package.json: dependencies @x402/core 2.26.0 and @x402/cardano 2.26.0 (both already locked); devDependency @types/node 22.20.8; scripts.test = 'node --test' (existing declarations and scripts preserved). Batched: removal of the unused @meshsdk/core 2.0.1 declaration from off-chain/engine/package.json (DEP-E02-3 follow-up; engine src no longer imports it since PR #21). No version upgraded.",
+  "lockVerification": "442 entries before and after; no version, resolved or integrity change. Changed: packages[off-chain/commerce], packages[off-chain/engine], and 14 entries whose only change is removal of dev:true. All 14 are exactly the @x402/core + @x402/cardano runtime closure (14 packages); none outside. Cause: x402 was previously only a root devDependency and is now a runtime dependency of @warppact/commerce. @meshsdk/core stays installed and production-classified through the scaffold off-chain workspace; verification/E02 tests that import it resolve from root as before. Manifest lock hash refreshed (manifest a6c6e417…).",
+  "auditPaths": "Full audit unchanged (2 critical / 7 high / 9 moderate). Production-only 0/3/6 -> 0/6/6. Newly on the production path, one root cause: zod 3.25.76 nested at node_modules/@x402/core/node_modules/zod (GHSA-mrhx-c7xc-m3w5, memory exhaustion validating oversized constrained collections, fixed in 4.6.6), surfacing as @x402/core and @x402/cardano high. The root zod 4.6.7 used by MCP is unaffected. Fix requires @x402/* >= 2.34.0, which is a separate reviewed dependency decision (not made here).",
+  "conditions": "F0 condition retained and now load-bearing: E03 must bound remote payment terms and payloads (byte length, collection counts, string lengths) before any x402/zod parse, as off-chain/commerce/src/profile.ts does for E03-T01 (MAX_SUPPORT_BYTES 65536, header length cap, kinds <= 16, 256-char strings). E03-T02 acceptance requires: every x402 parse/verify entry point reachable from merchant or facilitator input is preceded by these bounds, with negative tests for oversized inputs. Recheck before G4, G5 and release; any reachable high/critical blocks the affected integration.",
+  "testPropagation": "See PR evidence: npm test --workspace @warppact/commerce runs node --test and exits non-zero on a failing test (lead negative check in a scratch checkout).",
+  "ci0Coordination": "Lands before E07's final CI0 sync (PR #29 must resync anyway for R6 and the E04 test fix), so CI0 strict runs once on the resulting develop.",
+  "consumers": [
+    "E03-T02",
+    "E03-T03",
+    "G4",
+    "G5",
+    "G8",
+    "E02-T02 (engine manifest)"
+  ]
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
