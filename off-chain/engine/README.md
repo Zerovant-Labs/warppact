@@ -63,7 +63,7 @@ Because outputs are restricted (checks 5 and 8) and the ledger balances value, t
 - Add exactly one vkey witness, leaving the body bytes, script and redeemers byte-identical.
 - Return `{txId, signedCborHex, inputRef: draft.inputRef, validToSlot: draft.validToSlot}`.
 
-The worker re-checks `inputRef` and `validToSlot`, and the engine's `authorizePay` re-verifies the signed bytes. **Recommended, pending a lead decision:** an in-memory refusal to sign a second, different body for the same `inputRef` while the first attempt is open. This is defence in depth behind the gateway's unique open-attempt index.
+The worker re-checks `inputRef` and `validToSlot`, and the engine's `authorizePay` re-verifies the signed bytes. The signer also refuses to equivocate, as described in "Signer equivocation guard" below.
 
 **Executable reference:**
 - `payDraftFacts` in `verification/E02/fixtures.mjs` decodes these facts from a draft alone.
@@ -147,7 +147,7 @@ Rules for the delegate pool:
 - The fee and collateral UTxOs sum to exactly 10,000,000 lovelace. This is the inclusive cap the engine enforces (`mesh.ts` refuses more), and the same 5 + 5 shape the synthetic E02-P preparation cases test. Each must be at least 3 tADA.
 - The delegate address holds **nothing else**, and DR-3 checks this. Never send faucet funds straight to it: fund it from the owner wallet with exactly these two outputs.
 - There is no automatic refill.
-- After a confirmed Pay, the fee UTxO is spent and its change becomes a new delegate UTxO. If phase 2 fails, the collateral is spent and its return becomes a new UTxO. Either way the pool references change. A human records the new references and reruns DR-3 before the next attempt (open item 2).
+- After a confirmed Pay, the fee UTxO is spent and its change becomes a new delegate UTxO. If phase 2 fails, the collateral is spent and its return becomes a new UTxO. Either way the pool references change. Fee and collateral selection stays explicit (decision 2026-12-11), so a human records the new references in the signer and gateway configuration and reruns DR-3 before the next attempt.
 
 ### Blockfrost
 
@@ -197,7 +197,8 @@ Keep `$WP_RUNTIME_DIR/e02p-allocation.json` outside the checkout and point `WP_E
 {"ownerAddress":"addr_test1…","delegateVkeyCborHex":"5820…","merchantAddress":"addr_test1v…",
  "seedRef":"<txid>#<i>","feeRef":"<txid>#<i>","collateralRef":"<txid>#<i>",
  "principal":"25000000","reserve":"5000000","feeLovelace":"5000000","collateralLovelace":"5000000",
- "genesisHash":"<from E07-D manifest>","checkpoint":{"height":"<n>","hash":"<64 hex>"},"payAmount":"<lovelace from the E03 quote>"}
+ "genesisHash":"<from E07-D manifest>","checkpoint":{"height":"<n>","hash":"<64 hex>"},"payAmount":"2000000",
+ "limit":"10000000","cap":"3000000","expiryMs":"<Set signing time in ms + 7200000>"}
 ```
 
 ### Unsigned dry runs
@@ -355,16 +356,71 @@ JS
 |A2|Any Preprod transfer|The exact transfers: faucet to the owner wallet, then owner to delegate as two 5 tADA outputs. Plan 12 lets faucet funds be provisioned in advance; this happens only with the lead's approval|Lead|
 |A3|Any engine read of Preprod for E02-P|E07-D formally accepted and recorded in the ledger; the manifest's `genesisHash` copied; the checkpoint's independent source named; full DR-1 and DR-3 output|Lead|
 |A4|Signing Create in the wallet|DR-2 output; the Create preview from DR-4 (network, seed, 30 tADA to the DR-2 script address with the marker, fee, collateral). Then wait for at least 2 confirmations and save the descriptor|Lead and operator|
-|A5|Signing Set in the wallet|Exact grant: limit, cap, delegate key hash, merchant, expiry. Requirements: `0 < cap ≤ limit`, payAmount ≤ cap, and a future expiry|Lead|
+|A5|Signing Set in the wallet|Exact grant: limit, cap, delegate key hash, merchant, expiry. Requirements: `0 < cap ≤ limit`, payAmount ≤ cap, and a future expiry. Provisional values below; final values need A5 approval and the E03 quote|Lead|
 |A6|E02-P implementation uses the real key|DR-5 output reviewed. E02-P then adds its signer backend with synthetic-key tests first|Lead|
 |A7|The first signed Pay is submitted|Separate authorization with `WP_SMOKE_MODE=authorized`. Outside this runbook|Lead|
 
 At any time, the owner can Revoke, Withdraw or Close through DR-4 without the gateway, the delegate or E02.
 
-### Open items for the lead
+### Provisional test grant (2026-12-11, subject to A5 and the E03 quote)
 
-1. **Sponsor change identity.** E07's `checkDedicatedAccounts` requires a sponsor change address distinct from the delegate. E02's Pay sends change to the delegate's own enterprise address, as plan 04 and `mesh.ts` require. This runbook therefore gives E02-P's H1 account no separate sponsor identity, and applies E07's check only to E07-D's own allocation. Please confirm.
-2. **Pool reference rotation.** `delegateFunds` is static configuration. After each confirmed Pay, someone has to supply the new fee reference: a human, or bounded discovery of the delegate address in E02-P or E04-T02. Which one?
-3. **Signer backend input.** The signer backend takes the key bytes from E04's preflight (updated above) instead of a path.
-4. **Grant values.** The limit, cap, expiry and `payAmount` values need A5 approval and the E03 quote.
-5. **Equivocation guard.** The signer-side equivocation guard is still awaiting a decision.
+|Field|Value (lovelace)|Notes|
+|---|---|---|
+|Lifetime ceiling (`limit`)|10,000,000|The first Set fixes the lifetime ceiling. A later Set can only keep or lower it, never raise it above 10 tADA, and `spent` carries over across revoke and regrant (plan 04)|
+|Per-payment cap (`cap`)|3,000,000|`0 < cap ≤ limit`|
+|Purchase (`payAmount`)|2,000,000|≤ cap and ≤ principal. The merchant output must still meet min-ADA, which DR-5 shows|
+|Expiry (`expiryMs`)|the Set signing time + 7,200,000|Two hours. Each Pay's validity must end before it. After expiry only a new owner Set (another owner fee) re-enables payment|
+
+With these values, one 2 tADA purchase leaves 8 tADA of lifetime authority. Remaining authority is min(principal, ceiling − spent) = min(23, 8) = 8 tADA.
+
+### Decisions and remaining items (2026-12-11)
+
+- **Decided:**
+  - Pay change stays at the delegate enterprise address (plan 04).
+  - Fee and collateral UTxOs stay explicitly selected, and a human rotates their references after each Pay.
+  - The signer backend takes key bytes from E04's preflight.
+- **Forwarded to the lead:** whether E07's distinct sponsor-change check applies only to E07-D's own allocation.
+- **With E04:** the signer equivocation guard below.
+
+## Signer equivocation guard: design for review with E04
+
+Prepared, **not implemented**. It goes in E02's `createDelegateSigner` (`off-chain/engine/src/signer.ts`) and needs no change to V1, to E04's worker, socket protocol or store, or to the gateway's reconciliation.
+
+**Threat.** The delegate key signs two different Pay bodies that spend the same account state. Only one can be included, because both spend `inputRef`. But if the one that lands is not the attempt the gateway committed, reconciliation reads the chain as `conflicting`, releases the reservation, and a retried purchase can pay the merchant twice (WP-12). Ways this can happen:
+- a gateway bug;
+- two gateway processes against one signer;
+- a compromised gateway OS user;
+- a signer restart while an earlier signed body is still valid.
+
+**Already covered by E04, and not repeated here:**
+- the per-account lock, and at most one open or fenced operation per account;
+- the signed attempt committed (`synchronous=FULL`) before any broadcaster or merchant sees it;
+- start-up failure of operations that were never committed;
+- release on `conflicting` or `expiredUnspent` only at depth 2 or more;
+- the worker's in-flight `busy` set per account, which covers concurrent requests only.
+
+The guard adds a single property that the gateway's inference relies on: **at any moment, at most one valid signed Pay body exists per account.** It keeps no durable state, reads no chain and makes no lifecycle decision.
+
+**Rules,** applied after the ten checks pass and before signing. Times use the configured era and the signer's own clock.
+1. **Bounded validity.** Refuse `SIGN_DENIED` unless `slotTime(draft.validToSlot) ≤ now + W`, where W = (`ttlSlots` + 1) × `slotLengthMs`. On the pinned profile that is 31 s; profile validation caps it at 121 s. The engine already builds `until ≤ clockSlot + 1 + ttlSlots` (`validityWindow`), so every honest draft passes.
+2. **One live body per account.** The guard keeps an in-memory map from account to `{bodyHash, inputRef, releaseAtMs}`, where `releaseAtMs = slotTime(validToSlot) + M`. M is a clock-skew margin: 30,000 ms by default, and configurable above 0 up to 120,000 ms.
+   - No entry, or the entry's time has passed: record the new body and sign.
+   - Same `bodyHash`: sign again. Ed25519 is deterministic, so this returns byte-identical `signedCborHex`; it is idempotent and creates no new body.
+   - Different `bodyHash`: refuse with `BUSY`. That is an existing V1 code, already `RETRYABLE` at the gateway. The refusal clears by itself at `releaseAtMs`, after which the earlier body can never be included because its ttl has passed.
+3. **Restart quarantine.** For `W + M` after the backend starts, refuse every request with `BUSY`. Any body signed by a previous process has expired by then, so no state has to persist. The cost is at most 151 s of unavailability, or 61 s on the pinned profile with the default margin.
+4. **Size.** At most one entry per configured account. An entry is dropped when its time passes.
+5. **One signer per key.** Exactly one signer process may hold a delegate key. E04's `clearStaleSocket` already refuses a second listener on the same socket; the operator runbook forbids starting the same key file at another socket path.
+
+**Questions for E04:**
+1. The worker passes a backend `ContractError` code through unchanged, so `BUSY` reaches the gateway. During its pipeline the gateway then ends that operation as `failed` with `BUSY`, which is terminal for the intent key (`operations.ts`). Is it acceptable that an agent retries with a new intent key after at most W + M?
+2. Should E04-T02's live start-up log a fixed, value-free line while the quarantine runs, so the operator can see why requests are `BUSY`?
+3. Is per-account scope (not per-`inputRef`) right for E04? It costs at most W + M of latency between consecutive payments on one account, which is shorter than reaching the gateway's 2-confirmation release on Preprod.
+
+**E02-P tests,** with a synthetic key and an injected clock:
+- a different body for the same account within the window → `BUSY`;
+- the same body → identical bytes;
+- a new body after `releaseAtMs` → signed;
+- a request during the quarantine → `BUSY`, and signed after it;
+- a ttl beyond W → `SIGN_DENIED`;
+- a second account is unaffected;
+- no refusal ever carries a body, key or path.
