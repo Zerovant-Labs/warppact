@@ -1782,6 +1782,52 @@ function assertPreviewInputs(preview, { inputs, collateral = [], label }) {
   }
 }
 
+/**
+ * Bound the one part the review digest does not cover (validity interval keys 3 and 8).
+ * `currentSlot` is max(fresh canonical tip slot, wall-clock slot), the same base the engine uses, so the
+ * check is exact without false refusals when the clock runs a few slots ahead of the tip.
+ * The reference publish carries no interval and must stay that way (its digest is its exact body hash);
+ * the Create body must have a finite upper bound within ttlSlots + 1 of the current slot and, if it has a
+ * lower bound, one that is already reached.
+ */
+export function assertValidityWindow(preview, { currentSlot, ttlSlots, stage }) {
+  const current = parseQuantity(String(currentSlot));
+  const ttl = parseQuantity(String(ttlSlots));
+  const { invalidBefore, invalidHereafter } = preview.validityInterval;
+  if (stage === 'publish_reference') {
+    if (invalidBefore !== null || invalidHereafter !== null) {
+      throw new ContractError('INVALID_INPUT', 'Reference publish must not carry a validity interval');
+    }
+    return;
+  }
+  if (invalidHereafter === null) {
+    throw new ContractError('INVALID_INPUT', `${stage} body has no validity upper bound (invalid_hereafter)`);
+  }
+  if (invalidBefore !== null && parseQuantity(invalidBefore) > current) {
+    throw new ContractError(
+      'STALE_STATE',
+      `${stage} invalid_before ${invalidBefore} is later than the current slot ${current}`,
+    );
+  }
+  const upper = parseQuantity(invalidHereafter);
+  if (upper <= current || upper > current + ttl + 1n) {
+    throw new ContractError(
+      'STALE_STATE',
+      `${stage} invalid_hereafter ${invalidHereafter} is outside the window (${current}, ${current + ttl + 1n}]`,
+    );
+  }
+}
+
+async function currentSlotFor(o) {
+  const tip = await o.getTipSlot();
+  const era = o.profile.era;
+  const clockMs = BigInt((o.clock ?? (() => BigInt(Date.now())))());
+  const zero = parseQuantity(era.zeroTimeMs);
+  const clockSlot =
+    clockMs < zero ? 0n : parseQuantity(era.zeroSlot) + (clockMs - zero) / parseQuantity(era.slotLengthMs);
+  return tip > clockSlot ? tip : clockSlot;
+}
+
 /** Build the unsigned reference-publish transaction from the actual reference fee UTxO, plus its full preview. */
 async function buildReviewedReference(o) {
   const { tx } = await loadDeployModules();
@@ -1813,6 +1859,7 @@ async function buildReviewedReference(o) {
     throw new ContractError('INVALID_INPUT', 'Reference publish preview disagrees with the built transaction');
   }
   assertPreviewInputs(preview, { inputs: [refFeeRef], label: 'Reference publish' });
+  assertValidityWindow(preview, { stage: 'publish_reference', currentSlot: 0, ttlSlots: 0 });
   return { ...refBuilt, preview };
 }
 
@@ -1855,6 +1902,11 @@ async function buildReviewedCreate(o) {
     inputs: refs.slice(0, 2),
     collateral: [refs[2]],
     label: 'Account creation',
+  });
+  assertValidityWindow(preview, {
+    stage: 'create_account',
+    currentSlot: await currentSlotFor(o),
+    ttlSlots: o.profile.era.ttlSlots,
   });
   return { ...created, preview };
 }
@@ -2179,6 +2231,8 @@ export async function runPreprodDeployment(options) {
   } else {
     const created = await buildReviewedCreate({
       provider,
+      profile,
+      getTipSlot: async () => BigInt((await getJson('/blocks/latest')).slot),
       scripts,
       network,
       genesisHash,
@@ -2559,8 +2613,13 @@ export async function computeDeploymentDryRun(options = {}) {
     referenceHolderAddress,
     referenceChangeAddress: options.referenceChangeAddress ?? ownerEnterprise,
   });
+  const dryGetJson = createProviderGetter(
+    normalizeProviderEndpoint({ network, providerUrl, projectId, fetchImpl: options.fetchImpl }),
+  );
   const creation = await buildReviewedCreate({
     provider,
+    profile,
+    getTipSlot: async () => BigInt((await dryGetJson('/blocks/latest')).slot),
     scripts: prepared.scripts,
     network,
     genesisHash,

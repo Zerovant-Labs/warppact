@@ -545,6 +545,60 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
     assert.equal(reviewedDigests.createAccount, createPreview.reviewDigest);
     assert.equal(JSON.stringify(dry).includes(preprodEnv.BLOCKFROST_PROJECT_ID), false);
 
+    // Lead condition on the review digest: the validity interval is outside the digest, so the live path
+    // bounds it separately against the current chain slot, before any approval prompt.
+    {
+      const cst2 = await import('@meshsdk/core-cst');
+      const era = (await deploy.buildPreprodProfile({
+        network: 'preprod',
+        providerUrl: deploy.PREPROD_DEFAULTS.providerUrl,
+        projectId: preprodEnv.BLOCKFROST_PROJECT_ID,
+        fetchImpl: chain.fetch,
+      })).profile.era;
+      const ttlSlots = BigInt(era.ttlSlots);
+      const currentSlot = BigInt(chain.tip().slot);
+      const upper = BigInt(createPreview.validityInterval.invalidHereafter);
+      const winArgs = { currentSlot: upper - ttlSlots, ttlSlots, stage: 'create_account' };
+      // The body as built sits inside the window (upper == current + ttl).
+      assert.doesNotThrow(() => deploy.assertValidityWindow(createPreview, winArgs));
+      assert.doesNotThrow(() => deploy.assertValidityWindow(createPreview, { ...winArgs, currentSlot: upper - ttlSlots - 1n }));
+      assert.ok(currentSlot > 0n);
+
+      // (a) Same body with only invalid_hereafter changed: identical review digest, refused by the window.
+      const ttlHex = `031a${Number(upper).toString(16).padStart(8, '0')}`;
+      assert.equal(createPreview.bodyCborHex.split(ttlHex).length, 2, 'ttl entry found exactly once');
+      const farUpper = upper + 100_000n;
+      const farBody = createPreview.bodyCborHex.replace(ttlHex, `031a${Number(farUpper).toString(16).padStart(8, '0')}`);
+      assert.equal(deploy.reviewDigestOfBody(farBody), createPreview.reviewDigest, 'digest ignores the interval');
+      assert.notEqual(farBody, createPreview.bodyCborHex);
+      const farPreview = { ...createPreview, validityInterval: { ...createPreview.validityInterval, invalidHereafter: String(farUpper) } };
+      assert.throws(() => deploy.assertValidityWindow(farPreview, winArgs), { code: 'STALE_STATE' });
+      // One slot beyond ttl + 1 is refused; exactly ttl + 1 is accepted.
+      const edge = (n) => ({ ...createPreview, validityInterval: { invalidBefore: null, invalidHereafter: String(n) } });
+      assert.doesNotThrow(() => deploy.assertValidityWindow(edge(upper + 1n), winArgs));
+      assert.throws(() => deploy.assertValidityWindow(edge(upper + 2n), winArgs), { code: 'STALE_STATE' });
+      // Already expired upper bound is refused.
+      assert.throws(() => deploy.assertValidityWindow(edge(upper - ttlSlots), winArgs), { code: 'STALE_STATE' });
+      // invalid_before later than the current slot is refused; one at or before it is accepted.
+      const withBefore = (n) => ({ ...createPreview, validityInterval: { invalidBefore: String(n), invalidHereafter: String(upper) } });
+      assert.doesNotThrow(() => deploy.assertValidityWindow(withBefore(upper - ttlSlots), winArgs));
+      assert.throws(() => deploy.assertValidityWindow(withBefore(upper - ttlSlots + 1n), winArgs), { code: 'STALE_STATE' });
+
+      // (b) A Create body with no ttl is refused (and the digest cannot tell the difference).
+      const noTtlBody = createPreview.bodyCborHex.replace(ttlHex, '');
+      assert.notEqual(noTtlBody, createPreview.bodyCborHex);
+      assert.equal(deploy.reviewDigestOfBody(noTtlBody.replace(/^a(.)/, (_m, n) => `a${(parseInt(n, 16) - 1).toString(16)}`)), createPreview.reviewDigest);
+      const noTtlPreview = { ...createPreview, validityInterval: { invalidBefore: null, invalidHereafter: null } };
+      assert.throws(() => deploy.assertValidityWindow(noTtlPreview, winArgs), { code: 'INVALID_INPUT' });
+      // Reference publish must carry no interval at all (its digest is its exact body hash).
+      assert.doesNotThrow(() => deploy.assertValidityWindow(refPreview, { stage: 'publish_reference', currentSlot: 0, ttlSlots: 0 }));
+      assert.throws(
+        () => deploy.assertValidityWindow({ ...refPreview, validityInterval: { invalidBefore: null, invalidHereafter: '1' } }, { stage: 'publish_reference', currentSlot: 0, ttlSlots: 0 }),
+        { code: 'INVALID_INPUT' },
+      );
+      void cst2;
+    }
+
     // Re-running the dry run on a later tip yields the same review digests (validity interval excluded).
     chain.addBlock(chain.tip().slot + 20);
     const dryAgain = await deploy.computeDeploymentDryRun(dryOptions);
