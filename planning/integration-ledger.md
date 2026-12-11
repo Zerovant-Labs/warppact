@@ -1381,6 +1381,40 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
 }
 ```
 
+```json
+{
+  "id": "DEC-E07D-3-DEPLOYMENT-SIGNER",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "approvedBy": "technical lead, 2026-12-11",
+  "kind": "Approved deployment-only deviation from WP-PLAN-R2 (planning/12-DEPLOYMENT-AND-SUBMISSION.md: disposable owner CIP-30 wallet)",
+  "scope": "E07-D Preprod deployment only: the reference-script publish and account Create transactions may be signed with a disposable owner key file under human operator control instead of a CIP-30 wallet.",
+  "conditions": [
+    "Preprod only; no mainnet configuration or fallback.",
+    "Key file outside the repository, with restrictive permissions from creation.",
+    "Refuse symlinks, non-regular files and files readable by unauthorized users.",
+    "Verify that the signing key hash equals WP_OWNER_KEY_HASH before signing.",
+    "Never expose key material in logs, agent prompts or configuration output.",
+    "Explicit interactive operator approval for each transaction.",
+    "Preserve transaction reconciliation; no blind resubmission."
+  ],
+  "unchanged": "The normal owner wallet and owner recovery architecture keep CIP-30 support. Public deployment authorization remains a separate technical-lead decision.",
+  "implementer": "E07 (Dimank92) is authorized to implement the safeguards and tests in E07-owned paths (release/frontend.mjs, verification/E07/E07-D.test.mjs, .env.example).",
+  "relatedFindings": "E07D-1 genesis pin and E07D-2 unsigned dry-run preview remain required before the authorization request (lead review on PR #41, 2026-12-11)."
+}
+```
+
+```json
+{
+  "id": "E07-T02-EVIDENCE-CORRECTION",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "RECORDED",
+  "correction": "The E07-T02 entry says E07 posted no separate Sync report. E07 did post its final Sync evidence on PR #41; the lead independently verified the ci-strict-report artifact (strict.log SHA-256 cf9a03873858b56353318e56dd5bad06f503d3969647ff50f862fcdf78376dda, PASSED). E07-T02 remains PASSED."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
