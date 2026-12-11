@@ -1234,6 +1234,64 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
 }
 ```
 
+```json
+{
+  "id": "CI0",
+  "revision": "WP-PLAN-R2",
+  "producer": "E07-T01",
+  "owner": "E07",
+  "state": "PASSED",
+  "acceptedBy": "technical lead, 2026-12-11",
+  "acceptedAtUTC": "2026-12-11T12:04:24Z",
+  "merged": {
+    "pr29": "ed23984c6b75e6ebd493ab15f5197242af8d7524",
+    "positiveCanaryPr36": "9cea3a10860d8eb6aa429f2d18417b6476ad987e"
+  },
+  "evidence": [
+    "Lead H1 strict on PR #29 head 94ee8bb7 (tree 294e7f28): exit 0, log SHA-256 b2f8efdb393a36b91def7297296cd97b68d21c6ffe3aff21538bbb1637cb649b (see CI0-PR29-MERGED).",
+    "Trusted push run 48773396090 on develop ed23984: classify, fast, strict, ci-required all success, using develop's trusted scripts.",
+    "Ruleset 29276595 on refs/heads/develop, active, no bypass actors: deletion, non_fast_forward, pull_request (0 approvals, merge method only), required_status_checks ci-required (integration 15368 GitHub Actions, strict up-to-date). Configured by the lead on the technical lead's instruction; effective rules verified via the branch rules API.",
+    "Positive canary PR #36 (lead batch, head 4f06f6b9): run 48776422039 classify, fast, strict, ci-required SUCCESS; mergeState CLEAN; merged 9cea3a1 with merged tree = head tree cd67296b.",
+    "Negative canary PR #37 (branch canary/ci0-negative editing an E01 path): run 48776436510 trusted base ownership check rejected 'Branch canary/ci0-negative has no registered owner in trusted base policy'; ci-required FAILURE; mergeState BLOCKED; closed unmerged, branch deleted."
+  ],
+  "limitations": "A PR that edits .github/workflows/verify.yml could still alter its own ci-required job; mitigate with code-owner review of .github/** or a required workflow (technical lead's repository settings).",
+  "released": [
+    "E01-T03 (needs E01-T02 PASSED and CI0)",
+    "E07-T02 (needs CI0)"
+  ]
+}
+```
+
+```json
+{
+  "id": "OQ-E01-1",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "CLOSED",
+  "decision": "KEEP_AS_MERGED",
+  "approvedBy": "technical lead, 2026-12-11",
+  "reason": "The financial specification and the E03 merchant implementation agree on the merchant output requirements. No datum restriction is introduced."
+}
+```
+
+```json
+{
+  "id": "GITLEAKS-EXCEPTION-E01-T02",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "approvedBy": "technical lead, 2026-12-11",
+  "file": ".gitleaksignore (root, lead-owned)",
+  "entry": "21f017e1d0e46ac2a4c674a9af451353738bdc65:verification/E01/E01-T02.test.mjs:generic-api-key:32",
+  "review": "Lead confirmed non-secret: gitleaks 8.24.3 generic-api-key matched test-case identifiers \"delegate_key_28_ok', 'rejects_delegate_key_27\" (entropy 3.56) in commit 21f017e on feat/e01-smart-accounts; renamed in fca9ea9. History is not rewritten.",
+  "verification": [
+    "origin/develop..feat/e01-smart-accounts without exception: 1 leak; with exception: no leaks; full history (--all) with exception: no leaks.",
+    "Control repo with the same .gitleaksignore: synthetic generic-api-key in verification/E01/E01-T02.test.mjs and a private key are both detected; staged pre-commit mode detects a synthetic ghp_ token."
+  ],
+  "scope": "Single exact fingerprint. No rule suppression, path or directory exclusion, allowlist, scanner bypass or config file. Executors cannot change it (lead-owned in the trusted registry)."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
