@@ -1115,6 +1115,27 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
 }
 ```
 
+```json
+{
+  "id": "LEAD-RUNNER-SCOPE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "requestedBy": "E03 (PR #34 strict failure, comment 7617032515)",
+  "approvedBy": "technical lead, 2026-12-11",
+  "state": "READY_FOR_REVIEW",
+  "problem": "E03-T02 strict on 4f7685a failed: the scaffold script 'vitest run --passWithNoTests' scans nested off-chain/commerce/tests/*.test.mjs (node:test files); Vitest 2.1.9 cannot resolve the Node 22 node:sqlite builtin imported by merchant.test.mjs. Strict log 25e145e9… (E03, operator-local).",
+  "change": "off-chain/package.json scripts.test: 'npm run bundle-blueprint && vitest run --passWithNoTests' -> 'npm run bundle-blueprint && vitest run --dir src --passWithNoTests'. No other change; package-lock.json and shared/v1/manifest-v1.json unchanged (verified).",
+  "scope": "Vitest now collects exactly off-chain/src: contract.test.ts, settings.test.ts, contract.integration.test.ts (devnet-dependent; still run by devnet/scripts/devnet-test.sh via off-chain/Justfile test). The only files dropped from Vitest discovery are off-chain/commerce/tests/{client,profile,quote}.test.mjs, which are node:test files that Vitest counted as 0 tests and could not fail (VERIFY-CONCERN-COMMERCE-RUNNER).",
+  "commerceTests": "Commerce tests run under node:test via 'npm test --workspace @warppact/commerce' (DEP-E03; failures exit non-zero). Until E07's PR #29 merges (its off-chain/Justfile runs off-chain/*/tests/**/*.test.mjs under node --test), 'just test' on develop does not run commerce tests, so E03 acceptance and lead PR checks MUST run 'npm test --workspace @warppact/commerce' explicitly and record its result.",
+  "ci0Compatibility": "PR #29 does not modify off-chain/package.json; its off-chain/Justfile test recipe calls 'npx vitest run --passWithNoTests src' directly and then node --test for package tests, so it is unaffected and needs no extra change. No conflict expected when E07 syncs.",
+  "consumers": [
+    "E03-T02",
+    "CI0",
+    "E07-T01"
+  ]
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
