@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { createHash, generateKeyPairSync } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -34,7 +34,18 @@ buildWorkspacesIfNeeded();
 const v1 = await import('@warppact/v1');
 const deploy = await import('../../release/frontend.mjs');
 
-function createPreprodFakeChain({ genesisHash, systemStartSec = 1654041600, epochLength = 432000 } = {}) {
+const randomHex = (bytes) => randomBytes(bytes).toString('hex');
+
+function createPreprodFakeChain({
+  genesisHash,
+  systemStartSec = 1654041600,
+  epochLength = 432000,
+  slotLength = 1,
+  networkMagic = 1,
+  checkpointHash = deploy.PREPROD_DEFAULTS.checkpoint.hash,
+  checkpointSlot = Number(deploy.PREPROD_DEFAULTS.checkpoint.slot),
+  baseHeight = Number(deploy.PREPROD_DEFAULTS.checkpoint.height),
+} = {}) {
   const blocks = [];
   const txs = new Map();
   const mempool = new Set();
@@ -43,16 +54,17 @@ function createPreprodFakeChain({ genesisHash, systemStartSec = 1654041600, epoc
   let evaluateFn = null;
 
   const hx = (n) => BigInt(n).toString(16).padStart(64, '0');
+  // Heights start at the pinned Preprod checkpoint so the fixed checkpoint block is served by height.
   const addBlock = (slot) => {
-    const height = blocks.length;
+    const height = baseHeight + blocks.length;
     const epoch = Math.floor(slot / epochLength);
-    const blk = { hash: hx((height + 1) * 9973), height, slot, epoch };
+    const hash = blocks.length === 0 ? checkpointHash : hx((height + 1) * 9973);
+    const blk = { hash, height, slot, epoch };
     blocks.push(blk);
     return blk;
   };
-  // Genesis checkpoint + base Preprod Shelley start
   for (let h = 0; h < 25; h += 1) {
-    addBlock(86400 + h * 20);
+    addBlock(checkpointSlot + h * 20);
   }
   const tip = () => blocks.at(-1);
 
@@ -102,10 +114,10 @@ function createPreprodFakeChain({ genesisHash, systemStartSec = 1654041600, epoc
 
     if (path === '/genesis') {
       return jsonResp({
-        network_magic: 1,
+        network_magic: networkMagic,
         system_start: systemStartSec,
         epoch_length: epochLength,
-        slot_length: 1,
+        slot_length: slotLength,
       });
     }
     if (path === '/blocks/latest') {
@@ -117,7 +129,7 @@ function createPreprodFakeChain({ genesisHash, systemStartSec = 1654041600, epoc
       return jsonResp(blocks.slice(Math.max(0, idx - count), idx));
     }
     if ((m = /^\/blocks\/([0-9]+)$/.exec(path))) {
-      const b = blocks[Number(m[1])];
+      const b = blocks[Number(m[1]) - baseHeight];
       return b ? jsonResp(b) : jsonResp({}, 404);
     }
     if ((m = /^\/txs\/([0-9a-f]{64})$/.exec(path))) {
@@ -324,7 +336,31 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
 
     const bpShaBefore = readFileSync(resolve(ROOT, 'blueprint/warppact-v1.sha256'), 'utf8');
     const vectors = JSON.parse(readFileSync(resolve(ROOT, 'blueprint/vectors-v1.json'), 'utf8'));
-    const genesisHash = 'ab'.repeat(32);
+    const genesisHash = deploy.PREPROD_DEFAULTS.shelleyGenesisHash;
+
+    // R1: the official Preprod genesis pin cannot be overridden; unset resolves to the pin.
+    assert.equal(deploy.resolvePinnedGenesisHash('preprod', undefined), genesisHash);
+    assert.equal(deploy.resolvePinnedGenesisHash('preprod', ''), genesisHash);
+    assert.equal(deploy.resolvePinnedGenesisHash('preprod', genesisHash), genesisHash);
+    assert.throws(() => deploy.resolvePinnedGenesisHash('preprod', 'ab'.repeat(32)), { code: 'NETWORK_MISMATCH' });
+    await assert.rejects(
+      deploy.prepareCandidateDescriptor({
+        repoRoot: ROOT,
+        network: 'preprod',
+        ownerKeyHash: vectors.instances[0].ownerKeyHash,
+        seedRef: vectors.instances[0].seedRef,
+        genesisHash: 'ab'.repeat(32),
+      }),
+      { code: 'NETWORK_MISMATCH' },
+    );
+    assert.equal(
+      deploy.PREPROD_DEFAULTS.genesisSourceUrl,
+      'https://book.world.dev.cardano.org/environments/preprod/config.json',
+    );
+    assert.deepEqual(
+      { height: deploy.PREPROD_DEFAULTS.checkpoint.height, slot: deploy.PREPROD_DEFAULTS.checkpoint.slot, hash: deploy.PREPROD_DEFAULTS.checkpoint.hash },
+      { height: '5215715', slot: '134598619', hash: 'a31c9616f0eb18b62f738b160c0bff1036f2713a7ca5ab00108773d995bcf5d4' },
+    );
 
     const tmpStateDir = mkdtempSync(join(tmpdir(), 'wp-e07-d-cand-'));
     t.after(() => rmSync(tmpStateDir, { recursive: true, force: true }));
@@ -395,17 +431,17 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
     const tx = await import('@meshsdk/transaction');
     const ownerKey = await createOwnerWebCryptoKey();
     const ownerKeyHash = ownerKey.keyHash;
-    const delegateKeyHash = '22'.repeat(28);
-    const merchantAddress = v1.enterpriseAddress('33'.repeat(28));
-    const sponsorChangeAddress = v1.enterpriseAddress('44'.repeat(28));
-    const referenceHolderAddress = v1.enterpriseAddress('55'.repeat(28));
+    const delegateKeyHash = randomHex(28);
+    const merchantAddress = v1.enterpriseAddress(randomHex(28));
+    const sponsorChangeAddress = v1.enterpriseAddress(randomHex(28));
+    const referenceHolderAddress = v1.enterpriseAddress(randomHex(28));
     const ownerAddress = v1.enterpriseAddress(ownerKeyHash);
-    const genesisHash = 'cd'.repeat(32);
+    const genesisHash = deploy.PREPROD_DEFAULTS.shelleyGenesisHash;
 
     const chain = createPreprodFakeChain({ genesisHash });
     configureFakePreprodChain(chain, common, cst);
 
-    const fundTxHash = 'aa'.repeat(32);
+    const fundTxHash = randomHex(32);
     chain.addTx({
       hash: fundTxHash,
       outputs: [
@@ -445,6 +481,208 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
     const clockNow = () => BigInt(1655769600000) + BigInt(chain.tip().slot - 86400) * 1000n;
     const approvals = [];
 
+    // R2: the authorization dry run builds both unsigned bodies from the actual UTxOs without any key.
+    const dryOptions = {
+      repoRoot: ROOT,
+      env: { ...preprodEnv, WP_SMOKE_MODE: '' },
+      accounts,
+      referenceHolderAddress,
+      referenceChangeAddress: ownerAddress,
+      ownerChangeAddress: ownerAddress,
+      probeProvider: true,
+      fetchImpl: chain.fetch,
+      clock: clockNow,
+    };
+    const dry = await deploy.computeDeploymentDryRun(dryOptions);
+    assert.equal(dry.status, 'TRANSACTIONS_BUILT', JSON.stringify(dry.incompleteReasons));
+    assert.equal(dry.complete, true);
+    assert.equal(dry.signingPath.keyMaterialRead, false);
+    assert.equal(dry.chainObservedAt.checkpoint.hash, deploy.PREPROD_DEFAULTS.checkpoint.hash);
+    const refPreview = dry.transactions.publishReference;
+    const createPreview = dry.transactions.createAccount;
+    for (const preview of [refPreview, createPreview]) {
+      assert.equal(preview.network, 'preprod');
+      assert.equal(preview.networkId, 0);
+      assert.equal(preview.networkMagic, 1);
+      assert.equal(preview.genesisHash, genesisHash);
+      assert.equal(preview.txId, preview.bodyHash);
+      assert.match(preview.reviewDigest, /^[0-9a-f]{64}$/);
+      assert.ok(preview.requiredSigners.includes(ownerKeyHash));
+      assert.ok(BigInt(preview.fee) > 0n);
+      for (const i of [...preview.inputs, ...preview.collateral]) {
+        assert.equal(i.address, ownerAddress);
+        assert.match(i.value.lovelace, /^[0-9]+$/);
+      }
+      for (const o of preview.outputs) {
+        assert.match(o.address, /^addr_test1/);
+        assert.ok('datum' in o && 'scriptRef' in o && o.value.lovelace);
+      }
+      assert.ok('totalCollateral' in preview && 'collateralReturn' in preview && 'validityInterval' in preview);
+    }
+    assert.deepEqual(refPreview.inputs.map((i) => i.ref), [accounts.referenceFeeUtxoRef]);
+    assert.equal(refPreview.inputs[0].value.lovelace, '45000000');
+    assert.equal(refPreview.outputs[0].address, referenceHolderAddress);
+    assert.equal(refPreview.outputs[0].scriptRef.hash, dry.candidate.appliedScriptHash);
+    assert.deepEqual(refPreview.collateral, []);
+    assert.deepEqual(refPreview.validityInterval, { invalidBefore: null, invalidHereafter: null });
+    assert.equal(refPreview.reviewDigest, refPreview.bodyHash, 'No validity interval: digest binds the exact body');
+    assert.ok(createPreview.inputs.some((i) => i.ref === accounts.seedRef));
+    assert.ok(createPreview.inputs.every((i) => [accounts.seedRef, accounts.feeUtxoRef].includes(i.ref)));
+    assert.deepEqual(createPreview.collateral.map((c) => c.ref), [accounts.collateralUtxoRef]);
+    assert.notEqual(createPreview.validityInterval.invalidHereafter, null);
+    const accountOut = createPreview.outputs.find((o) => o.address === dry.candidate.scriptAddress);
+    assert.ok(accountOut?.datum?.inline, 'Account output carries the inline datum');
+    assert.deepEqual(createPreview.mint, { [`${dry.candidate.appliedScriptHash}5750`]: '1' });
+    assert.ok(BigInt(createPreview.totalCollateral) > 0n);
+    assert.equal(createPreview.collateralReturn.address, ownerAddress);
+    assert.equal(accountOut.value[`${dry.candidate.appliedScriptHash}5750`], '1');
+    assert.equal(createPreview.creationTxId, createPreview.txId);
+    const reviewedDigests = {
+      publishReference: dry.reviewedDigests.WP_REVIEWED_REFERENCE_DIGEST,
+      createAccount: dry.reviewedDigests.WP_REVIEWED_CREATE_DIGEST,
+    };
+    assert.equal(reviewedDigests.publishReference, refPreview.reviewDigest);
+    assert.equal(reviewedDigests.createAccount, createPreview.reviewDigest);
+    assert.equal(JSON.stringify(dry).includes(preprodEnv.BLOCKFROST_PROJECT_ID), false);
+
+    // Re-running the dry run on a later tip yields the same review digests (validity interval excluded).
+    chain.addBlock(chain.tip().slot + 20);
+    const dryAgain = await deploy.computeDeploymentDryRun(dryOptions);
+    assert.deepEqual(dryAgain.reviewedDigests, dry.reviewedDigests);
+
+    // R1 negatives on the dry-run path: genesis override, era parameters, checkpoint pin.
+    await assert.rejects(
+      deploy.computeDeploymentDryRun({ ...dryOptions, env: { ...dryOptions.env, WP_PREPROD_GENESIS_HASH: 'cd'.repeat(32) } }),
+      { code: 'NETWORK_MISMATCH' },
+    );
+    for (const tamper of [{ epochLength: 86400 }, { slotLength: 2 }, { systemStartSec: 1654041601 }]) {
+      const badChain = createPreprodFakeChain({ genesisHash, ...tamper });
+      await assert.rejects(
+        deploy.probeProviderReadiness({
+          network: 'preprod',
+          providerUrl: deploy.PREPROD_DEFAULTS.providerUrl,
+          projectId: preprodEnv.BLOCKFROST_PROJECT_ID,
+          fetchImpl: badChain.fetch,
+        }),
+        { code: 'NETWORK_MISMATCH' },
+        JSON.stringify(tamper),
+      );
+      await assert.rejects(deploy.computeDeploymentDryRun({ ...dryOptions, fetchImpl: badChain.fetch }), {
+        code: 'NETWORK_MISMATCH',
+      });
+    }
+    const profileArgs = {
+      network: 'preprod',
+      providerUrl: deploy.PREPROD_DEFAULTS.providerUrl,
+      projectId: preprodEnv.BLOCKFROST_PROJECT_ID,
+    };
+    await assert.rejects(
+      deploy.buildPreprodProfile({ ...profileArgs, genesisHash: 'cd'.repeat(32), fetchImpl: chain.fetch }),
+      { code: 'NETWORK_MISMATCH' },
+    );
+    await assert.rejects(
+      deploy.buildPreprodProfile({ ...profileArgs, fetchImpl: createPreprodFakeChain({ checkpointHash: randomHex(32) }).fetch }),
+      { code: 'NETWORK_MISMATCH' },
+    );
+    await assert.rejects(
+      deploy.buildPreprodProfile({ ...profileArgs, fetchImpl: createPreprodFakeChain({ checkpointSlot: 134598620 }).fetch }),
+      { code: 'NETWORK_MISMATCH' },
+    );
+    await assert.rejects(
+      deploy.buildPreprodProfile({ ...profileArgs, fetchImpl: createPreprodFakeChain({ baseHeight: 100 }).fetch }),
+      { code: 'NETWORK_MISMATCH' },
+    );
+    await assert.rejects(
+      deploy.buildPreprodProfile({ ...profileArgs, checkpointHeight: '5215700', fetchImpl: chain.fetch }),
+      { code: 'NETWORK_MISMATCH' },
+    );
+    const pinnedProfile = await deploy.buildPreprodProfile({ ...profileArgs, fetchImpl: chain.fetch });
+    assert.deepEqual(pinnedProfile.profile.checkpoint, { height: '5215715', hash: deploy.PREPROD_DEFAULTS.checkpoint.hash });
+    assert.equal(pinnedProfile.profile.genesisHash, genesisHash);
+
+    // R2 negatives: placeholders, incomplete inputs, foreign seed/collateral, non-ADA collateral.
+    for (const placeholder of [
+      { delegateKeyHash: '22'.repeat(28) },
+      { seedRef: `${'44'.repeat(32)}#0` },
+      { merchantAddress: v1.enterpriseAddress('33'.repeat(28)) },
+    ]) {
+      await assert.rejects(deploy.computeDeploymentDryRun({ ...dryOptions, accounts: { ...accounts, ...placeholder } }), {
+        code: 'INVALID_INPUT',
+      });
+    }
+    const { referenceFeeUtxoRef: _omitRefFee, ...withoutRefFee } = accounts;
+    const incomplete = await deploy.computeDeploymentDryRun({ ...dryOptions, accounts: withoutRefFee });
+    assert.equal(incomplete.status, 'INCOMPLETE');
+    assert.equal(incomplete.complete, false);
+    assert.equal(incomplete.candidate, null);
+    assert.equal(incomplete.transactions, null);
+    assert.match(incomplete.incompleteReasons.join(' '), /WP_REFERENCE_FEE_UTXO_REF/);
+    const noProbe = await deploy.computeDeploymentDryRun({ ...dryOptions, probeProvider: false });
+    assert.equal(noProbe.status, 'INCOMPLETE');
+    assert.equal(noProbe.transactions, null);
+    assert.match(noProbe.incompleteReasons.join(' '), /--probe/);
+
+    const strayTxHash = randomHex(32);
+    const foreignAddress = v1.enterpriseAddress(randomHex(28));
+    chain.addTx({
+      hash: strayTxHash,
+      outputs: [
+        { address: foreignAddress, amount: [{ unit: 'lovelace', quantity: '110000000' }] },
+        { address: foreignAddress, amount: [{ unit: 'lovelace', quantity: '5000000' }] },
+        {
+          address: ownerAddress,
+          amount: [
+            { unit: 'lovelace', quantity: '5000000' },
+            { unit: `${randomHex(28)}74657374`, quantity: '1' },
+          ],
+        },
+      ],
+    });
+    chain.addBlock(chain.tip().slot + 20);
+    for (const foreign of [
+      { seedRef: `${strayTxHash}#0` },
+      { collateralUtxoRef: `${strayTxHash}#1` },
+      { collateralUtxoRef: `${strayTxHash}#2` },
+      { referenceFeeUtxoRef: `${strayTxHash}#1` },
+    ]) {
+      await assert.rejects(
+        deploy.computeDeploymentDryRun({ ...dryOptions, accounts: { ...accounts, ...foreign } }),
+        { code: 'INVALID_INPUT' },
+        JSON.stringify(foreign),
+      );
+    }
+
+    // R2 live binding: missing or mismatched reviewed digest stops before any approval prompt.
+    let promptedOnMismatch = false;
+    for (const [digests, code] of [
+      [{}, 'SCOPE_DENIED'],
+      [{ ...reviewedDigests, publishReference: randomHex(32) }, 'STALE_STATE'],
+    ]) {
+      await assert.rejects(
+        deploy.runPreprodDeployment({
+          repoRoot: ROOT,
+          env: preprodEnv,
+          accounts,
+          referenceHolderAddress,
+          referenceChangeAddress: ownerAddress,
+          ownerChangeAddress: ownerAddress,
+          deployStatePath: join(tempOutDir, `digest-${code}.json`),
+          reviewedDigests: digests,
+          fetchImpl: chain.fetch,
+          clock: clockNow,
+          approveSubmit: async () => {
+            promptedOnMismatch = true;
+            return true;
+          },
+          signReferenceTx: async () => '00',
+          signCreationTx: async () => '00',
+        }),
+        { code },
+      );
+    }
+    assert.equal(promptedOnMismatch, false, 'No approval prompt is reached without the reviewed body');
+    assert.equal(chain.submittedHexes.length, 0);
+
     // 1. Refuse unauthorized / rejected submissions fail-closed
     await assert.rejects(
       deploy.runPreprodDeployment({
@@ -455,6 +693,7 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
         referenceChangeAddress: ownerAddress,
         ownerChangeAddress: ownerAddress,
         deployStatePath: statePath,
+        reviewedDigests,
         fetchImpl: chain.fetch,
         approveSubmit: async () => true,
         signReferenceTx: async () => '00',
@@ -471,6 +710,7 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
         referenceChangeAddress: ownerAddress,
         ownerChangeAddress: ownerAddress,
         deployStatePath: statePath,
+        reviewedDigests,
         fetchImpl: chain.fetch,
         approveSubmit: async () => false,
         signReferenceTx: async () => '00',
@@ -501,6 +741,7 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
       referenceChangeAddress: ownerAddress,
       ownerChangeAddress: ownerAddress,
       deployStatePath: statePath,
+      reviewedDigests,
       fetchImpl: chain.fetch,
       clock: clockNow,
       minConfirmations: '2',
@@ -510,6 +751,12 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
       },
       approveSubmit: async (stage, detail) => {
         approvals.push({ stage, id: detail.txId ?? detail.creationTxId });
+        // The approval prompt receives the full preview bound to the reviewed dry-run digest.
+        assert.equal(
+          detail.preview.reviewDigest,
+          stage === 'publish_reference' ? reviewedDigests.publishReference : reviewedDigests.createAccount,
+        );
+        assert.equal(detail.preview.txId, detail.txId ?? detail.creationTxId);
         return true;
       },
       signReferenceTx: signRef,
@@ -538,6 +785,7 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
         referenceChangeAddress: ownerAddress,
         ownerChangeAddress: ownerAddress,
         deployStatePath: statePath,
+        reviewedDigests,
         fetchImpl: chain.fetch,
         clock: clockNow,
         approveSubmit: async () => true,
@@ -562,6 +810,7 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
       referenceChangeAddress: ownerAddress,
       ownerChangeAddress: ownerAddress,
       deployStatePath: statePath,
+      reviewedDigests,
       fetchImpl: chain.fetch,
       clock: clockNow,
       minConfirmations: '2',
@@ -623,6 +872,7 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
         referenceChangeAddress: ownerAddress,
         ownerChangeAddress: ownerAddress,
         deployStatePath: join(tempOutDir, 'owner-holder-fail.json'),
+        reviewedDigests,
         fetchImpl: chain.fetch,
         approveSubmit: async () => true,
         signReferenceTx: signRef,
@@ -694,11 +944,23 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
       assert.ok(!res.stderr.includes(sentinel));
     }
 
-    // --deploy-preprod --dry-run produces candidate descriptor without writing manifest-v1.json
+    // R1: a non-official WP_PREPROD_GENESIS_HASH is refused on both the dry-run and live CLI paths.
+    const vec0 = JSON.parse(readFileSync(resolve(ROOT, 'blueprint/vectors-v1.json'), 'utf8')).instances[0];
+    for (const args of [['--deploy-preprod', '--dry-run', '--json'], ['--deploy-preprod', '--confirm-submit']]) {
+      const badGenesis = spawnSync(process.execPath, ['release/frontend.mjs', ...args], {
+        cwd: ROOT,
+        env: { ...process.env, WP_NETWORK: 'preprod', WP_PREPROD_GENESIS_HASH: 'ab'.repeat(32) },
+        encoding: 'utf8',
+      });
+      assert.equal(badGenesis.status, 2, badGenesis.stderr);
+      assert.match(badGenesis.stderr, /NETWORK_MISMATCH/);
+    }
+
+    // R2: without configured accounts the dry run reports INCOMPLETE, exits non-zero and never
+    // substitutes placeholder identities or estimates.
     const tmpDryDir = mkdtempSync(join(tmpdir(), 'wp-e07-d-dry-'));
     t.after(() => rmSync(tmpDryDir, { recursive: true, force: true }));
     const dryStatePath = join(tmpDryDir, 'dry-state.json');
-    const vec0 = JSON.parse(readFileSync(resolve(ROOT, 'blueprint/vectors-v1.json'), 'utf8')).instances[0];
     const dryRes = spawnSync(
       process.execPath,
       ['release/frontend.mjs', '--deploy-preprod', '--dry-run', '--json'],
@@ -707,7 +969,6 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
         env: {
           ...process.env,
           WP_NETWORK: 'preprod',
-          WP_PREPROD_GENESIS_HASH: 'ab'.repeat(32),
           WP_OWNER_KEY_HASH: vec0.ownerKeyHash,
           WP_SEED_REF: vec0.seedRef,
           WP_DEPLOY_STATE_FILE: dryStatePath,
@@ -715,12 +976,21 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
         encoding: 'utf8',
       },
     );
-    assert.equal(dryRes.status, 0, dryRes.stderr);
+    assert.equal(dryRes.status, 1, dryRes.stderr);
     const dryJson = JSON.parse(dryRes.stdout);
+    assert.equal(dryJson.status, 'INCOMPLETE');
+    assert.equal(dryJson.complete, false);
+    assert.equal(dryJson.candidate, null);
+    assert.equal(dryJson.transactions, null);
+    assert.equal(dryJson.reviewedDigests, null);
+    assert.match(dryJson.incompleteReasons.join(' '), /WP_DELEGATE_KEY_HASH/);
+    assert.equal(existsSync(dryStatePath), false, 'Incomplete dry run must not freeze a seed');
     assert.equal(dryJson.preflight.ready, false);
     assert.equal(dryJson.officialPreprodConfig.networkMagic, 1);
     assert.equal(dryJson.officialPreprodConfig.networkId, 0);
     assert.equal(dryJson.officialPreprodConfig.systemStart, '2022-06-01T00:00:00Z');
+    assert.equal(dryJson.officialPreprodConfig.epochLength, 432000);
+    assert.equal(dryJson.officialPreprodConfig.slotLength, 1);
     assert.equal(
       dryJson.officialPreprodConfig.shelleyGenesisHash,
       '162d29c4e1cf6b8a84f2d692e67a3ac6bc7851bc3e6e4afe64d15778bed8bd86',
@@ -730,22 +1000,21 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
       'd4b8de7a11d929a323373cbab6c1a9bdc931beffff11db111cf9d57356ee1937',
     );
     assert.equal(
+      dryJson.officialPreprodConfig.genesisSourceUrl,
+      'https://book.world.dev.cardano.org/environments/preprod/config.json',
+    );
+    assert.equal(dryJson.officialPreprodConfig.checkpoint.height, '5215715');
+    assert.equal(dryJson.officialPreprodConfig.checkpoint.slot, '134598619');
+    assert.equal(
+      dryJson.officialPreprodConfig.checkpoint.hash,
+      'a31c9616f0eb18b62f738b160c0bff1036f2713a7ca5ab00108773d995bcf5d4',
+    );
+    assert.equal(
       dryJson.officialPreprodConfig.facilitatorUrl,
       'https://x402.preprod.cardanofoundation.org',
     );
     assert.equal(dryJson.officialPreprodConfig.minConfirmations, '2');
-    assert.equal(dryJson.candidate.appliedScriptHash, vec0.scriptHash);
-    assert.equal(dryJson.candidate.frozenSeedRef, vec0.seedRef);
-    assert.equal(
-      dryJson.expectedScriptIdentities.unappliedScriptHash,
-      '3bbd037136e1af0fbd0030e893fdfc4836196711f30d0f472f835ba1',
-    );
-    assert.equal(dryJson.expectedScriptIdentities.appliedScriptHash, vec0.scriptHash);
-    assert.equal(BigInt(dryJson.referenceEstimate.minReferenceOutputLovelace) > 25_000_000n, true);
-    assert.equal(BigInt(dryJson.referenceEstimate.estimatedFeeLovelace) > 0n, true);
-    assert.equal(dryJson.referenceEstimate.collateralAtRiskLovelace, '0');
-    assert.equal(BigInt(dryJson.creationEstimate.minWorstDatumAccountLovelace) > 1_000_000n, true);
-    assert.equal(dryJson.creationEstimate.delegateOperatingPoolMaxLovelace, '10000000');
+    assert.equal(dryJson.signingPath.keyMaterialRead, false);
     assert.match(dryJson.signingPath.envLoader, /WP_OPERATOR_ENV/);
     assert.match(dryJson.signingPath.keyLoader, /WP_OWNER_KEY_FILE/);
     assert.equal(existsSync(resolve(ROOT, 'release/preprod/manifest-v1.json')), false);
@@ -794,10 +1063,10 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
     assert.throws(() => deploy.loadExternalSigningKey(resolve(ROOT, 'README.md'), ROOT), { code: 'INVALID_INPUT' });
     assert.throws(() => deploy.loadExternalSigningKey('README.md', ROOT), { code: 'INVALID_INPUT' });
 
-    const delegateHash = '22'.repeat(28);
-    const merchantHash = '33'.repeat(28);
-    const sponsorHash = '44'.repeat(28);
-    const refHolderHash = '55'.repeat(28);
+    const delegateHash = randomHex(28);
+    const merchantHash = randomHex(28);
+    const sponsorHash = randomHex(28);
+    const refHolderHash = randomHex(28);
     const ownerAddr = v1.enterpriseAddress(ownerKeyHash);
     const merchantAddr = v1.enterpriseAddress(merchantHash);
     const sponsorAddr = v1.enterpriseAddress(sponsorHash);
@@ -806,17 +1075,17 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
     const genesisHash = deploy.PREPROD_DEFAULTS.shelleyGenesisHash;
     const chain = createPreprodFakeChain({ genesisHash });
     configureFakePreprodChain(chain, common, cst);
-    const refFeeTx = 'aa'.repeat(32);
-    const seedTx = 'bb'.repeat(32);
-    const feeTx = 'cc'.repeat(32);
-    const colTx = 'dd'.repeat(32);
-    chain.addBlock(1_700_000);
+    const refFeeTx = randomHex(32);
+    const seedTx = randomHex(32);
+    const feeTx = randomHex(32);
+    const colTx = randomHex(32);
+    chain.addBlock(chain.tip().slot + 20);
     chain.addTx({ hash: refFeeTx, inputs: [], outputs: [{ address: ownerAddr, amount: [{ unit: 'lovelace', quantity: '35000000' }] }] });
     chain.addTx({ hash: seedTx, inputs: [], outputs: [{ address: ownerAddr, amount: [{ unit: 'lovelace', quantity: '30000000' }] }] });
     chain.addTx({ hash: feeTx, inputs: [], outputs: [{ address: ownerAddr, amount: [{ unit: 'lovelace', quantity: '5000000' }] }] });
     chain.addTx({ hash: colTx, inputs: [], outputs: [{ address: ownerAddr, amount: [{ unit: 'lovelace', quantity: '5000000' }] }] });
-    chain.addBlock(1_700_020);
-    chain.addBlock(1_700_040);
+    chain.addBlock(chain.tip().slot + 20);
+    chain.addBlock(chain.tip().slot + 20);
 
     const extEnvFile = join(extDir, 'operator.env');
     const extStateFile = join(extDir, 'deploy-state.json');
@@ -855,21 +1124,37 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
     assert.notEqual(badEnvRes.status, 0);
     assert.match(badEnvRes.stderr, /INVALID_INPUT/);
 
-    // External WP_OPERATOR_ENV feeds --deploy-preprod --dry-run cleanly with 25 tADA + 5 tADA
+    // External WP_OPERATOR_ENV feeds --deploy-preprod --dry-run; without --probe it derives the
+    // configured candidate but reports INCOMPLETE (no transaction bodies) and exits non-zero.
     const extDryRes = spawnSync(
       process.execPath,
       ['release/frontend.mjs', '--deploy-preprod', '--dry-run', '--json'],
       { cwd: ROOT, env: { ...process.env, WP_OPERATOR_ENV: extEnvFile }, encoding: 'utf8' },
     );
-    assert.equal(extDryRes.status, 0, extDryRes.stderr);
+    assert.equal(extDryRes.status, 1, extDryRes.stderr);
     assert.ok(!extDryRes.stdout.includes(projId), 'dry-run JSON must not expose BLOCKFROST_PROJECT_ID');
     const extDry = JSON.parse(extDryRes.stdout);
+    assert.equal(extDry.status, 'INCOMPLETE');
+    assert.match(extDry.incompleteReasons.join(' '), /--probe/);
     assert.equal(extDry.candidate.identitySource, 'configured_accounts');
     assert.equal(extDry.candidate.parameters.ownerKeyHash, ownerKeyHash);
-    assert.equal(extDry.creationEstimate.principalLovelace, '25000000');
-    assert.equal(extDry.creationEstimate.reserveLovelace, '5000000');
-    assert.equal(extDry.creationEstimate.accountOutputLovelace, '30000000');
-    assert.equal(extDry.signingPath.ownerKeyVerified, true);
+    assert.equal(extDry.signingPath.keyMaterialRead, false);
+
+    // With --probe semantics (injected fake chain) the operator-env dry run builds both bodies.
+    const extClock = () => BigInt(1655769600000) + BigInt(chain.tip().slot - 86400) * 1000n;
+    const extDryProbe = await deploy.computeDeploymentDryRun({
+      repoRoot: ROOT,
+      env: { WP_OPERATOR_ENV: extEnvFile },
+      probeProvider: true,
+      fetchImpl: chain.fetch,
+      clock: extClock,
+    });
+    assert.equal(extDryProbe.status, 'TRANSACTIONS_BUILT', JSON.stringify(extDryProbe.incompleteReasons));
+    assert.equal(extDryProbe.creationBounds.principalLovelace, '25000000');
+    assert.equal(extDryProbe.creationBounds.reserveLovelace, '5000000');
+    assert.equal(extDryProbe.creationBounds.accountOutputLovelace, '30000000');
+    assert.equal(extDryProbe.signingPath.keyMaterialRead, false);
+    assert.ok(!JSON.stringify(extDryProbe).includes(projId));
 
     // Owner key hash verification fails closed when WP_OWNER_KEY_FILE disagrees with WP_OWNER_KEY_HASH
     const wrongPair = generateKeyPairSync('ed25519');
@@ -884,13 +1169,14 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
       () => deploy.loadExternalSigningKey(wrongKeyFile, ROOT, ownerKeyHash),
       { code: 'INVALID_INPUT' },
     );
-    await assert.rejects(
-      deploy.computeDeploymentDryRun({
-        repoRoot: ROOT,
-        env: { WP_OPERATOR_ENV: extEnvFile, WP_OWNER_KEY_FILE: wrongKeyFile },
-      }),
-      { code: 'INVALID_INPUT' },
-    );
+    // The dry run never reads key material, so even a mismatched key file is not opened there;
+    // the live path and preflight still refuse it.
+    const wrongKeyDry = await deploy.computeDeploymentDryRun({
+      repoRoot: ROOT,
+      env: { WP_OPERATOR_ENV: extEnvFile, WP_OWNER_KEY_FILE: wrongKeyFile },
+    });
+    assert.equal(wrongKeyDry.signingPath.keyMaterialRead, false);
+    assert.ok(!wrongKeyDry.preflight.blockers.some((b) => b.area === 'ownerKey'));
     const wrongPreflight = await deploy.resolveDeploymentPreflight({
       repoRoot: ROOT,
       env: { WP_OPERATOR_ENV: extEnvFile, WP_OWNER_KEY_FILE: wrongKeyFile, WP_SMOKE_MODE: 'authorized' },
@@ -1007,8 +1293,12 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
       referenceHolderAddress: refHolderAddr,
       referenceChangeAddress: ownerAddr,
       ownerChangeAddress: ownerAddr,
+      reviewedDigests: {
+        publishReference: extDryProbe.reviewedDigests.WP_REVIEWED_REFERENCE_DIGEST,
+        createAccount: extDryProbe.reviewedDigests.WP_REVIEWED_CREATE_DIGEST,
+      },
       fetchImpl: chain.fetch,
-      clock: () => BigInt(1655769600000) + BigInt(chain.tip().slot - 86400) * 1000n,
+      clock: extClock,
       minConfirmations: '2',
       pollIntervalMs: 0,
       onWaitConfirmation: async () => chain.addBlock(chain.tip().slot + 20),

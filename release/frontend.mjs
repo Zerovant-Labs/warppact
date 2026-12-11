@@ -30,7 +30,6 @@ const DARWIN_SYSTEM_SYMLINKS = new Set(['/tmp', '/var', '/etc']);
 
 const SECRET_ENV_KEYS = [
   'BLOCKFROST_PROJECT_ID',
-  'DEMETER_API_KEY',
   'MNEMONIC',
   'WP_AGENT_TOKEN_FILE',
   'WP_DELEGATE_KEY_FILE',
@@ -58,7 +57,20 @@ export const PREPROD_DEFAULTS = Object.freeze({
   zeroSlot: '86400',
   shelleyGenesisHash: '162d29c4e1cf6b8a84f2d692e67a3ac6bc7851bc3e6e4afe64d15778bed8bd86',
   byronGenesisHash: 'd4b8de7a11d929a323373cbab6c1a9bdc931beffff11db111cf9d57356ee1937',
-  genesisSourceUrl: 'https://book.play.dev.cardano.org/environments/preprod/config.json',
+  genesisSourceUrl: 'https://book.world.dev.cardano.org/environments/preprod/config.json',
+  // Fixed Preprod checkpoint, independently sourced for lead review (DEC-PROVIDER-FINAL / PR #46 R1):
+  // the official Preprod peer snapshot pins NetworkMagic 1 with this slot and hash, and a separate
+  // Koios read returns the same slot and hash at this height. Runtime requires the approved
+  // Blockfrost endpoint to agree exactly; overrides are refused.
+  checkpoint: Object.freeze({
+    height: '5215715',
+    slot: '134598619',
+    hash: 'a31c9616f0eb18b62f738b160c0bff1036f2713a7ca5ab00108773d995bcf5d4',
+    sources: Object.freeze([
+      'https://book.world.dev.cardano.org/environments/preprod/peer-snapshot.json',
+      'https://preprod.koios.rest/api/v1/blocks?block_height=eq.5215715&select=block_height,abs_slot,hash',
+    ]),
+  }),
   defaultMinConfirmations: '2',
   providerUrl: 'https://cardano-preprod.blockfrost.io/api/v0',
   facilitatorUrl: 'https://x402.preprod.cardanofoundation.org',
@@ -300,6 +312,27 @@ function assertHex(value, regex, label) {
     throw new ContractError('INVALID_INPUT', `Invalid ${label}`);
   }
   return value;
+}
+
+/**
+ * Resolve the genesis hash for a deployment network. For Preprod the official Shelley genesis hash is
+ * pinned: an unset value resolves to the pin and any other value is refused (NETWORK_MISMATCH).
+ */
+export function resolvePinnedGenesisHash(network, candidate, label = 'WP_PREPROD_GENESIS_HASH') {
+  const raw = typeof candidate === 'string' ? candidate.trim() : candidate;
+  if (network !== PREPROD_DEFAULTS.network) {
+    return assertHex(raw, HEX_64_RE, label);
+  }
+  if (raw === undefined || raw === null || raw === '') {
+    return PREPROD_DEFAULTS.shelleyGenesisHash;
+  }
+  if (raw !== PREPROD_DEFAULTS.shelleyGenesisHash) {
+    throw new ContractError(
+      'NETWORK_MISMATCH',
+      `${label} must equal the official Preprod Shelley genesis hash ${PREPROD_DEFAULTS.shelleyGenesisHash}`,
+    );
+  }
+  return raw;
 }
 
 function assertOutRef(value, label) {
@@ -676,6 +709,17 @@ export async function probeProviderReadiness(options) {
   ) {
     throw new ContractError('PROVIDER_UNAVAILABLE', 'Provider /genesis lacks valid era parameters');
   }
+  if (
+    endpoint.network === 'preprod' &&
+    (genesis.epoch_length !== PREPROD_DEFAULTS.epochLength ||
+      genesis.slot_length !== PREPROD_DEFAULTS.slotLength ||
+      genesis.system_start !== PREPROD_DEFAULTS.systemStartSec)
+  ) {
+    throw new ContractError(
+      'NETWORK_MISMATCH',
+      `Provider /genesis era parameters differ from official Preprod (epoch_length ${PREPROD_DEFAULTS.epochLength}, slot_length ${PREPROD_DEFAULTS.slotLength}, system_start ${PREPROD_DEFAULTS.systemStartSec})`,
+    );
+  }
 
   const tip = await getJson('/blocks/latest');
   const tipHash = assertHex(tip?.hash, HEX_64_RE, 'latest block hash');
@@ -764,6 +808,16 @@ export async function resolveDeploymentPreflight(options = {}) {
     });
   }
 
+  let pinnedGenesisHash = PREPROD_DEFAULTS.shelleyGenesisHash;
+  try {
+    pinnedGenesisHash = resolvePinnedGenesisHash(
+      PREPROD_DEFAULTS.network,
+      options.expectedGenesisHash ?? merged.WP_PREPROD_GENESIS_HASH,
+    );
+  } catch (err) {
+    blockers.push({ code: err instanceof ContractError ? err.code : 'NETWORK_MISMATCH', area: 'genesis', detail: err.message });
+  }
+
   let blueprint = null;
   try {
     blueprint = validateBlueprintArtifact({
@@ -823,7 +877,7 @@ export async function resolveDeploymentPreflight(options = {}) {
   }
 
   const keyFile = (merged.WP_OWNER_KEY_FILE ?? '').trim();
-  if (keyFile) {
+  if (keyFile && !options.skipOwnerKeyRead) {
     try {
       const expectedKeyHash = accounts?.ownerKeyHash || ((merged.WP_OWNER_KEY_HASH ?? '').trim() || undefined);
       loadExternalSigningKey(keyFile, repoRoot, expectedKeyHash);
@@ -839,7 +893,7 @@ export async function resolveDeploymentPreflight(options = {}) {
       const parsedManifest = loadJsonFile(resolve(repoRoot, manifestRel), 'WP_MANIFEST');
       manifestSummary = validateExpectedManifest(parsedManifest, {
         expectedBlueprintSha256: blueprint?.blueprintSha256,
-        expectedGenesisHash: options.expectedGenesisHash,
+        expectedGenesisHash: pinnedGenesisHash,
         expectedOwnerKeyHash: accounts?.ownerKeyHash,
         expectedSeedRef: options.accounts?.seedRef,
       });
@@ -1123,7 +1177,7 @@ function assertNonOwnerHolderAddress(referenceHolderAddress, accounts) {
 export async function buildPreprodProfile(options) {
   const { common } = await loadDeployModules();
   const network = assertBoundedString(options.network ?? 'preprod', 'network', 16);
-  const genesisHash = assertHex(options.genesisHash, HEX_64_RE, 'genesisHash');
+  const genesisHash = resolvePinnedGenesisHash(network, options.genesisHash, 'genesisHash');
   const providerUrl =
     options.providerUrl ?? (network === 'preprod' ? PREPROD_DEFAULTS.providerUrl : undefined);
   const endpoint = normalizeProviderEndpoint({
@@ -1143,19 +1197,45 @@ export async function buildPreprodProfile(options) {
   });
 
   const tipHeight = BigInt(probe.tip.height);
-  const requestedCheckpoint =
-    options.checkpointHeight !== undefined
-      ? BigInt(options.checkpointHeight)
-      : tipHeight >= 20n
-        ? tipHeight - 20n
-        : 0n;
-  if (requestedCheckpoint < 0n || requestedCheckpoint > tipHeight) {
-    throw new ContractError('INVALID_INPUT', 'Checkpoint height exceeds current chain tip');
-  }
-  const checkpointBlock = await getJson(`/blocks/${requestedCheckpoint}`);
-  const checkpointHash = assertHex(checkpointBlock?.hash, HEX_64_RE, 'checkpoint block hash');
-  if (String(checkpointBlock?.height) !== requestedCheckpoint.toString()) {
-    throw new ContractError('PROVIDER_UNAVAILABLE', 'Checkpoint block height mismatch');
+  let requestedCheckpoint;
+  let checkpointHash;
+  if (network === 'preprod') {
+    // R1: the Preprod checkpoint is fixed and independently sourced, never derived from the same provider's tip.
+    const pinned = PREPROD_DEFAULTS.checkpoint;
+    if (options.checkpointHeight !== undefined && String(options.checkpointHeight) !== pinned.height) {
+      throw new ContractError('NETWORK_MISMATCH', `Preprod checkpoint is pinned at height ${pinned.height}; overrides are refused`);
+    }
+    requestedCheckpoint = BigInt(pinned.height);
+    if (tipHeight < requestedCheckpoint) {
+      throw new ContractError('NETWORK_MISMATCH', 'Provider tip is below the pinned Preprod checkpoint');
+    }
+    const checkpointBlock = await getJson(`/blocks/${pinned.height}`);
+    if (
+      checkpointBlock?.hash !== pinned.hash ||
+      String(checkpointBlock?.height) !== pinned.height ||
+      String(checkpointBlock?.slot) !== pinned.slot
+    ) {
+      throw new ContractError(
+        'NETWORK_MISMATCH',
+        'Provider disagrees with the independently sourced Preprod checkpoint (height/slot/hash)',
+      );
+    }
+    checkpointHash = pinned.hash;
+  } else {
+    requestedCheckpoint =
+      options.checkpointHeight !== undefined
+        ? BigInt(options.checkpointHeight)
+        : tipHeight >= 20n
+          ? tipHeight - 20n
+          : 0n;
+    if (requestedCheckpoint < 0n || requestedCheckpoint > tipHeight) {
+      throw new ContractError('INVALID_INPUT', 'Checkpoint height exceeds current chain tip');
+    }
+    const checkpointBlock = await getJson(`/blocks/${requestedCheckpoint}`);
+    checkpointHash = assertHex(checkpointBlock?.hash, HEX_64_RE, 'checkpoint block hash');
+    if (String(checkpointBlock?.height) !== requestedCheckpoint.toString()) {
+      throw new ContractError('PROVIDER_UNAVAILABLE', 'Checkpoint block height mismatch');
+    }
   }
 
   const slotMs = BigInt(probe.genesis.slot_length) * 1000n;
@@ -1208,7 +1288,7 @@ export async function prepareCandidateDescriptor(options) {
   }
   const ownerKeyHash = assertHex(options.ownerKeyHash, HEX_56_RE, 'ownerKeyHash');
   const seedRef = assertOutRef(options.seedRef, 'seedRef');
-  const genesisHash = assertHex(options.genesisHash, HEX_64_RE, 'genesisHash');
+  const genesisHash = resolvePinnedGenesisHash(network, options.genesisHash, 'genesisHash');
 
   const bp = validateBlueprintArtifact({
     repoRoot,
@@ -1420,6 +1500,386 @@ export async function buildAccountCreationDraft(options) {
   };
 }
 
+const PLACEHOLDER_HEX_RE = /^([0-9a-f]{2})\1+$/;
+const REVIEW_EXCLUDED_BODY_KEYS = Object.freeze([3, 8]); // ttl (invalid_hereafter) and validity_interval_start
+
+function blake2b256Hex(bytes) {
+  return Buffer.from(blake2b(bytes, undefined, 32)).toString('hex');
+}
+
+function cborHead(buf, off) {
+  if (off >= buf.length) {
+    throw new ContractError('INVALID_INPUT', 'Truncated transaction body CBOR');
+  }
+  const ib = buf[off];
+  const major = ib >> 5;
+  const ai = ib & 31;
+  let next = off + 1;
+  let arg;
+  if (ai < 24) arg = BigInt(ai);
+  else if (ai === 24) arg = BigInt(buf[next]), (next += 1);
+  else if (ai === 25) arg = BigInt(buf.readUInt16BE(next)), (next += 2);
+  else if (ai === 26) arg = BigInt(buf.readUInt32BE(next)), (next += 4);
+  else if (ai === 27) arg = buf.readBigUInt64BE(next), (next += 8);
+  else if (ai === 31 && major >= 2 && major <= 5) arg = null;
+  else throw new ContractError('INVALID_INPUT', 'Unsupported CBOR item in transaction body');
+  if (next > buf.length) {
+    throw new ContractError('INVALID_INPUT', 'Truncated transaction body CBOR');
+  }
+  return { major, arg, next };
+}
+
+function cborItemEnd(buf, off) {
+  const head = cborHead(buf, off);
+  let p = head.next;
+  const indefinite = () => {
+    while (buf[p] !== 0xff) {
+      p = cborItemEnd(buf, p);
+    }
+    return p + 1;
+  };
+  switch (head.major) {
+    case 0:
+    case 1:
+    case 7:
+      return p;
+    case 2:
+    case 3:
+      if (head.arg === null) return indefinite();
+      p += Number(head.arg);
+      if (p > buf.length) throw new ContractError('INVALID_INPUT', 'Truncated transaction body CBOR');
+      return p;
+    case 4:
+    case 5: {
+      if (head.arg === null) return indefinite();
+      const items = head.arg * (head.major === 5 ? 2n : 1n);
+      for (let i = 0n; i < items; i += 1n) p = cborItemEnd(buf, p);
+      return p;
+    }
+    default:
+      return cborItemEnd(buf, p); // major 6: tag + one item
+  }
+}
+
+/**
+ * Review digest of an unsigned transaction body: Blake2b-256 over the body map with only the validity
+ * interval keys (3 ttl, 8 validity start) removed, every other entry kept byte-for-byte. A body without a
+ * validity interval therefore binds to its exact transaction body hash.
+ */
+export function reviewDigestOfBody(bodyCborHex) {
+  const body = Buffer.from(assertHex(bodyCborHex, /^(?:[0-9a-f]{2})+$/, 'transaction body CBOR'), 'hex');
+  const head = cborHead(body, 0);
+  if (head.major !== 5 || head.arg === null) {
+    throw new ContractError('INVALID_INPUT', 'Transaction body must be a definite-length CBOR map');
+  }
+  let p = head.next;
+  const kept = [];
+  for (let i = 0n; i < head.arg; i += 1n) {
+    const keyHead = cborHead(body, p);
+    if (keyHead.major !== 0) {
+      throw new ContractError('INVALID_INPUT', 'Transaction body keys must be unsigned integers');
+    }
+    const valueEnd = cborItemEnd(body, cborItemEnd(body, p));
+    if (!REVIEW_EXCLUDED_BODY_KEYS.includes(Number(keyHead.arg))) {
+      kept.push(body.subarray(p, valueEnd));
+    }
+    p = valueEnd;
+  }
+  if (p !== body.length) {
+    throw new ContractError('INVALID_INPUT', 'Trailing bytes after transaction body');
+  }
+  const header = kept.length < 24 ? Buffer.from([0xa0 | kept.length]) : Buffer.from([0xb8, kept.length]);
+  return blake2b256Hex(Buffer.concat([header, ...kept]));
+}
+
+/** Refuse repeated-byte placeholder identities (e.g. 11…/44…#0) for any deployment account input. */
+export function assertNoPlaceholderAccounts(accountsInput, referenceHolderAddress) {
+  const input = assertPlainRecord(accountsInput, 'dedicated Preprod accounts');
+  const keyOf = (address, label) => {
+    try {
+      return addressKeyHash(address);
+    } catch {
+      throw new ContractError('INVALID_INPUT', `Invalid ${label}`);
+    }
+  };
+  const identities = [
+    ['ownerKeyHash', input.ownerKeyHash],
+    ['delegateKeyHash', input.delegateKeyHash],
+    ['merchantAddress key hash', keyOf(input.merchantAddress, 'merchantAddress')],
+    ['sponsorChangeAddress key hash', keyOf(input.sponsorChangeAddress, 'sponsorChangeAddress')],
+    ['referenceHolderAddress key hash', keyOf(referenceHolderAddress, 'referenceHolderAddress')],
+    ...['seedRef', 'feeUtxoRef', 'referenceFeeUtxoRef', 'collateralUtxoRef'].map((k) => [
+      k,
+      String(input[k] ?? '').split('#')[0],
+    ]),
+  ];
+  for (const [label, value] of identities) {
+    if (typeof value !== 'string' || value.length === 0) {
+      throw new ContractError('INVALID_INPUT', `Missing ${label}`);
+    }
+    if (PLACEHOLDER_HEX_RE.test(value)) {
+      throw new ContractError('INVALID_INPUT', `${label} is a placeholder identity; configure the real Preprod account`);
+    }
+  }
+}
+
+function assertOwnerUtxo(utxo, ownerKeyHash, label, { adaOnly = false } = {}) {
+  let keyHash = null;
+  try {
+    keyHash = addressKeyHash(utxo.address);
+  } catch {
+    keyHash = null;
+  }
+  if (keyHash !== ownerKeyHash) {
+    throw new ContractError('INVALID_INPUT', `${label} must sit at the owner's payment key`);
+  }
+  if (adaOnly && (utxo.datum || utxo.script || Object.keys(utxo.value ?? {}).some((u) => u !== 'lovelace'))) {
+    throw new ContractError('INVALID_INPUT', `${label} must be ADA-only (no tokens, datum or script)`);
+  }
+}
+
+function stringValue(value) {
+  return Object.fromEntries(
+    Object.entries(value ?? {})
+      .map(([unit, qty]) => [unit, String(qty)])
+      .sort(([a], [b]) => (a === 'lovelace' ? -1 : b === 'lovelace' ? 1 : a < b ? -1 : a > b ? 1 : 0)),
+  );
+}
+
+function protoValue(amount) {
+  if (amount === undefined || amount === null) return null;
+  const out = { lovelace: String(amount.coin ?? '0') };
+  const assets = amount.multiasset;
+  const entries = (m) => (m instanceof Map ? [...m.entries()] : Object.entries(m ?? {}));
+  for (const [policy, names] of entries(assets)) {
+    for (const [name, qty] of entries(names)) out[`${policy}${name}`] = String(qty);
+  }
+  return stringValue(out);
+}
+
+function protoRef(input) {
+  return `${input.transaction_id}#${Number(input.index)}`;
+}
+
+function assertTestnetAddress(address, label) {
+  let header;
+  try {
+    header = addressBytes(address)[0];
+  } catch {
+    throw new ContractError('INVALID_INPUT', `${label} has an invalid address`);
+  }
+  if ((header & 0x0f) !== PREPROD_DEFAULTS.networkId) {
+    throw new ContractError('NETWORK_MISMATCH', `${label} address is not a Preprod (testnet) address`);
+  }
+}
+
+/**
+ * Decode an unsigned transaction into the full review preview required by PR #46 R2: network identity,
+ * every input/collateral/reference input with address and value, every output with address, value, datum
+ * and script reference, fee, validity interval, required signers, total collateral, collateral return,
+ * transaction ID, body hash and review digest. Never reads key material.
+ */
+export async function describeUnsignedTransaction(options) {
+  const { tx, cst, common } = await loadDeployModules();
+  const input = assertPlainRecord(options, 'transaction preview options');
+  const network = assertBoundedString(input.network ?? 'preprod', 'network', 16);
+  const genesisHash = resolvePinnedGenesisHash(network, input.genesisHash, 'genesisHash');
+  const unsignedTxCborHex = assertHex(input.unsignedTxCborHex, /^(?:[0-9a-f]{2})+$/, 'unsignedTxCborHex');
+  const bodyCborHex = Buffer.from(cst.readTransactionItems(unsignedTxCborHex).top.items[0]).toString('hex');
+  const bodyHash = blake2b256Hex(Buffer.from(bodyCborHex, 'hex'));
+  const txId = String(cst.deserializeTx(unsignedTxCborHex).getId());
+  if (txId !== bodyHash) {
+    throw new ContractError('INVALID_INPUT', 'Transaction ID disagrees with the body hash');
+  }
+  const body = cst.transactionPrototypeFromHex(unsignedTxCborHex).body;
+  if (body.network_id !== undefined && body.network_id !== null && Number(body.network_id) !== PREPROD_DEFAULTS.networkId) {
+    throw new ContractError('NETWORK_MISMATCH', 'Transaction body network ID is not Preprod (0)');
+  }
+
+  const inputRefs = (body.inputs ?? []).map(protoRef);
+  const collateralRefs = (body.collateral ?? []).map(protoRef);
+  const referenceRefs = (body.reference_inputs ?? []).map(protoRef);
+  const known = new Map();
+  for (const u of input.knownUtxos ?? []) {
+    const m = tx.toUtxo(u);
+    known.set(`${m.txHash}#${m.outputIndex}`, m);
+  }
+  const unresolved = [...new Set([...inputRefs, ...collateralRefs, ...referenceRefs])].filter((r) => !known.has(r));
+  if (unresolved.length > 0 && typeof input.resolveRefs === 'function') {
+    for (const u of (await input.resolveRefs(unresolved)) ?? []) {
+      const m = tx.toUtxo(u);
+      known.set(`${m.txHash}#${m.outputIndex}`, m);
+    }
+  }
+  const describeRef = (ref) => {
+    const u = known.get(ref);
+    if (!u) {
+      throw new ContractError('PROVIDER_UNAVAILABLE', `Cannot resolve ${ref} for the transaction preview`);
+    }
+    assertTestnetAddress(u.address, `Input ${ref}`);
+    return { ref, address: u.address, value: stringValue(u.value) };
+  };
+
+  const parsed = await new tx.TxBuilder({ network: common.networkConfig('preprod') }).fromCbor(unsignedTxCborHex, {
+    knownUtxos: [...known.values()],
+  });
+  const outputs = parsed.outputs.map((o, index) => {
+    assertTestnetAddress(o.address, `Output ${index}`);
+    let datum = null;
+    if (o.datum?.type === 'inline') datum = { inline: String(o.datum.data?.content ?? '') };
+    else if (o.datum?.type === 'hash') datum = { hash: String(o.datum.data ?? o.datum.hash ?? '') };
+    else if (o.datum) datum = { [o.datum.type]: JSON.stringify(o.datum.data ?? null) };
+    return {
+      index: String(index),
+      address: o.address,
+      value: stringValue(o.value),
+      datum,
+      scriptRef: o.script ? { hash: o.script.hash, version: o.script.version ?? null } : null,
+    };
+  });
+  const collateralReturn = body.collateral_return
+    ? { address: body.collateral_return.address, value: protoValue(body.collateral_return.amount) }
+    : null;
+  if (collateralReturn) assertTestnetAddress(collateralReturn.address, 'Collateral return');
+
+  return {
+    network,
+    networkId: PREPROD_DEFAULTS.networkId,
+    networkMagic: PREPROD_DEFAULTS.networkMagic,
+    bodyNetworkId: body.network_id === undefined || body.network_id === null ? null : String(body.network_id),
+    genesisHash,
+    txId,
+    bodyHash,
+    reviewDigest: reviewDigestOfBody(bodyCborHex),
+    inputs: inputRefs.map(describeRef),
+    referenceInputs: referenceRefs.map(describeRef),
+    outputs,
+    fee: String(body.fee),
+    validityInterval: {
+      invalidBefore: body.validity_interval_start === undefined || body.validity_interval_start === null ? null : String(body.validity_interval_start),
+      invalidHereafter: body.ttl === undefined || body.ttl === null ? null : String(body.ttl),
+    },
+    requiredSigners: (body.required_signers ?? []).map(String),
+    mint: body.mint
+      ? Object.fromEntries(Object.entries(protoValue({ coin: 0, multiasset: body.mint })).filter(([u]) => u !== 'lovelace'))
+      : null,
+    scriptDataHash: body.script_data_hash ? String(body.script_data_hash) : null,
+    collateral: collateralRefs.map(describeRef),
+    totalCollateral: body.total_collateral === undefined || body.total_collateral === null ? null : String(body.total_collateral),
+    collateralReturn,
+    bodyCborHex,
+  };
+}
+
+function assertPreviewInputs(preview, { inputs, collateral = [], label }) {
+  const allowedInputs = new Set(inputs);
+  const allowedCollateral = new Set(collateral);
+  if (preview.inputs.length === 0 || preview.inputs.some((i) => !allowedInputs.has(i.ref))) {
+    throw new ContractError('INVALID_INPUT', `${label} spends an input outside the configured owner UTxOs`);
+  }
+  if (preview.collateral.some((c) => !allowedCollateral.has(c.ref))) {
+    throw new ContractError('INVALID_INPUT', `${label} uses collateral outside the configured ADA-only collateral UTxO`);
+  }
+}
+
+/** Build the unsigned reference-publish transaction from the actual reference fee UTxO, plus its full preview. */
+async function buildReviewedReference(o) {
+  const { tx } = await loadDeployModules();
+  const refFeeRef = assertOutRef(o.accountsInput.referenceFeeUtxoRef, 'referenceFeeUtxoRef');
+  const ctx = await o.provider.context();
+  const resolved = await o.provider.resolve([refFeeRef]);
+  if (!resolved?.[0]) {
+    throw new ContractError('NOT_FOUND', `Reference fee UTxO ${refFeeRef} is not available on-chain`);
+  }
+  assertOwnerUtxo(tx.toUtxo(resolved[0]), o.ownerKeyHash, 'Reference fee UTxO');
+  const refBuilt = await buildReferencePublishTx({
+    instance: o.instance,
+    signerKeyHash: o.ownerKeyHash,
+    referenceHolderAddress: o.referenceHolderAddress,
+    referenceChangeAddress: o.referenceChangeAddress,
+    referenceFeeUtxo: resolved[0],
+    forbiddenRefs: [o.accountsInput.seedRef, o.accountsInput.feeUtxoRef, o.accountsInput.collateralUtxoRef],
+    environment: { ...ctx.environment, systemStartMs: o.profile.genesis.systemStartMs },
+    accounts: o.accountsInput,
+  });
+  const preview = await describeUnsignedTransaction({
+    network: o.network,
+    genesisHash: o.genesisHash,
+    unsignedTxCborHex: refBuilt.unsignedTxCborHex,
+    knownUtxos: resolved,
+    resolveRefs: (refs) => o.provider.resolve(refs),
+  });
+  if (preview.txId !== refBuilt.txId) {
+    throw new ContractError('INVALID_INPUT', 'Reference publish preview disagrees with the built transaction');
+  }
+  assertPreviewInputs(preview, { inputs: [refFeeRef], label: 'Reference publish' });
+  return { ...refBuilt, preview };
+}
+
+/** Build the unsigned E02 Create transaction from the actual owner seed/fee/collateral UTxOs, plus its full preview. */
+async function buildReviewedCreate(o) {
+  const { tx, cst } = await loadDeployModules();
+  const refs = [o.accountsInput.seedRef, o.accountsInput.feeUtxoRef, o.accountsInput.collateralUtxoRef];
+  const resolved = await o.provider.resolve(refs);
+  if (!Array.isArray(resolved) || resolved.length !== 3 || resolved.some((u) => !u)) {
+    throw new ContractError('NOT_FOUND', 'Creation seed, fee or collateral UTxO is not available on-chain');
+  }
+  const meshUtxos = resolved.map((u) => tx.toUtxo(u));
+  assertOwnerUtxo(meshUtxos[0], o.ownerKeyHash, 'Creation seed UTxO');
+  assertOwnerUtxo(meshUtxos[1], o.ownerKeyHash, 'Creation fee UTxO');
+  assertOwnerUtxo(meshUtxos[2], o.ownerKeyHash, 'Collateral UTxO', { adaOnly: true });
+  const utxoAsCbor = (u) => cst.toTxUnspentOutput(tx.toMeshUtxo(u)).toCbor();
+  const created = await buildAccountCreationDraft({
+    ownerKeyHash: o.ownerKeyHash,
+    seedRef: o.accountsInput.seedRef,
+    principal: o.accountsInput.principal,
+    reserve: o.accountsInput.reserve,
+    provider: o.provider,
+    scripts: o.scripts,
+    clock: o.clock,
+    walletUtxos: resolved.slice(0, 2).map(utxoAsCbor),
+    collateralUtxos: [utxoAsCbor(resolved[2])],
+    changeAddress: o.ownerChangeAddress,
+  });
+  const preview = await describeUnsignedTransaction({
+    network: o.network,
+    genesisHash: o.genesisHash,
+    unsignedTxCborHex: created.draft.unsignedTxCborHex,
+    knownUtxos: resolved,
+    resolveRefs: (more) => o.provider.resolve(more),
+  });
+  if (preview.txId !== created.creationTxId) {
+    throw new ContractError('INVALID_INPUT', 'Creation preview disagrees with the built transaction');
+  }
+  assertPreviewInputs(preview, {
+    inputs: refs.slice(0, 2),
+    collateral: [refs[2]],
+    label: 'Account creation',
+  });
+  return { ...created, preview };
+}
+
+function resolveReviewedDigests(options, env) {
+  const pick = (value) => (typeof value === 'string' ? value.trim() : '');
+  return {
+    publishReference: pick(options.reviewedDigests?.publishReference ?? env.WP_REVIEWED_REFERENCE_DIGEST),
+    createAccount: pick(options.reviewedDigests?.createAccount ?? env.WP_REVIEWED_CREATE_DIGEST),
+  };
+}
+
+/** Stop before any approval prompt unless the live body matches the reviewed dry-run digest. */
+function assertReviewedDigest(preview, reviewedDigest, stage) {
+  if (!HEX_64_RE.test(reviewedDigest ?? '')) {
+    throw new ContractError('SCOPE_DENIED', `A reviewed dry-run digest for ${stage} is required before the approval prompt`);
+  }
+  if (preview.reviewDigest !== reviewedDigest) {
+    throw new ContractError(
+      'STALE_STATE',
+      `${stage} transaction body differs from the reviewed dry run (digest ${preview.reviewDigest}, reviewed ${reviewedDigest}); rerun the dry run and obtain a fresh review`,
+    );
+  }
+}
+
 async function fetchConfirmedTxWithDepth(getJson, txId, tipHeight, minDepth, label) {
   const txInfo = await getJson(`/txs/${txId}`, { optional: true });
   if (!txInfo || txInfo.hash !== txId) {
@@ -1477,6 +1937,7 @@ export async function verifyPreprodDeployment(options) {
   const tipHeight = BigInt(probe.tip.height);
 
   const descriptor = assertPlainRecord(options.descriptor, 'descriptor');
+  resolvePinnedGenesisHash(network, descriptor.genesisHash, 'descriptor.genesisHash');
   const referenceTxOutRef = assertOutRef(options.referenceTxOutRef, 'referenceTxOutRef');
   const [refTxId, refIxStr] = referenceTxOutRef.split('#');
   const refIx = Number(refIxStr);
@@ -1578,6 +2039,10 @@ export async function runPreprodDeployment(options) {
     assertAllDeployGatesPassed(repoRoot, options.ledgerStates);
   }
   const accounts = checkDedicatedAccounts(options.accounts);
+  if (options.accounts.referenceFeeUtxoRef === undefined) {
+    throw new ContractError('INVALID_INPUT', 'A separate referenceFeeUtxoRef is required for reference publication');
+  }
+  assertNoPlaceholderAccounts(options.accounts, options.referenceHolderAddress);
   assertNonOwnerHolderAddress(options.referenceHolderAddress, accounts);
   if (typeof options.approveSubmit !== 'function') {
     throw new ContractError('SCOPE_DENIED', 'Explicit interactive operator confirmation callback (approveSubmit) is required');
@@ -1589,11 +2054,16 @@ export async function runPreprodDeployment(options) {
   );
   let state = loadDeployState(statePath, repoRoot);
 
-  const genesisHash = assertHex(
-    options.expectedGenesisHash ?? env.WP_PREPROD_GENESIS_HASH,
-    HEX_64_RE,
-    'WP_PREPROD_GENESIS_HASH',
-  );
+  const genesisHash = resolvePinnedGenesisHash(network, options.expectedGenesisHash ?? env.WP_PREPROD_GENESIS_HASH);
+  const reviewedDigests = resolveReviewedDigests(options, env);
+  for (const [stage, digest] of Object.entries(reviewedDigests)) {
+    if (!HEX_64_RE.test(digest)) {
+      throw new ContractError(
+        'SCOPE_DENIED',
+        `Reviewed dry-run digest for ${stage} (WP_REVIEWED_REFERENCE_DIGEST / WP_REVIEWED_CREATE_DIGEST) is required before any approval prompt`,
+      );
+    }
+  }
   const { candidate, instance, scripts } = await prepareCandidateDescriptor({
     repoRoot,
     network,
@@ -1635,25 +2105,19 @@ export async function runPreprodDeployment(options) {
       );
     }
   } else {
-    const ctx = await provider.context();
-    const resolved = await provider.resolve([options.accounts.referenceFeeUtxoRef]);
-    const refBuilt = await buildReferencePublishTx({
+    const refBuilt = await buildReviewedReference({
+      provider,
+      profile,
       instance,
-      signerKeyHash: options.referenceSignerKeyHash ?? accounts.ownerKeyHash,
+      network,
+      genesisHash,
+      accountsInput: options.accounts,
+      ownerKeyHash: accounts.ownerKeyHash,
       referenceHolderAddress: options.referenceHolderAddress,
       referenceChangeAddress: options.referenceChangeAddress,
-      referenceFeeUtxo: resolved[0],
-      forbiddenRefs: [
-        options.accounts.seedRef,
-        options.accounts.feeUtxoRef,
-        options.accounts.collateralUtxoRef,
-      ],
-      environment: {
-        ...ctx.environment,
-        systemStartMs: profile.genesis.systemStartMs,
-      },
-      accounts: options.accounts,
     });
+    // R2: stop before the approval prompt unless the live body is the one reviewed in the dry run.
+    assertReviewedDigest(refBuilt.preview, reviewedDigests.publishReference, 'publish_reference');
     const acceptedRef = await options.approveSubmit('publish_reference', refBuilt);
     if (acceptedRef !== true) {
       throw new ContractError('SCOPE_DENIED', 'Operator rejected reference script publication');
@@ -1713,26 +2177,17 @@ export async function runPreprodDeployment(options) {
       );
     }
   } else {
-    const resolvedOwnerUtxos = await provider.resolve([
-      options.accounts.seedRef,
-      options.accounts.feeUtxoRef,
-      options.accounts.collateralUtxoRef,
-    ]);
-    const txMod = (await loadDeployModules()).tx;
-    const utxoAsCbor = (u) => cst.toTxUnspentOutput(txMod.toMeshUtxo(u)).toCbor();
-
-    const created = await buildAccountCreationDraft({
-      ownerKeyHash: accounts.ownerKeyHash,
-      seedRef: options.accounts.seedRef,
-      principal: options.accounts.principal,
-      reserve: options.accounts.reserve,
+    const created = await buildReviewedCreate({
       provider,
       scripts,
+      network,
+      genesisHash,
+      accountsInput: options.accounts,
+      ownerKeyHash: accounts.ownerKeyHash,
+      ownerChangeAddress: options.ownerChangeAddress,
       clock: options.clock,
-      walletUtxos: resolvedOwnerUtxos.slice(0, 2).map(utxoAsCbor),
-      collateralUtxos: [utxoAsCbor(resolvedOwnerUtxos[2])],
-      changeAddress: options.ownerChangeAddress,
     });
+    assertReviewedDigest(created.preview, reviewedDigests.createAccount, 'create_account');
     const acceptedCreate = await options.approveSubmit('create_account', created);
     if (acceptedCreate !== true) {
       throw new ContractError('SCOPE_DENIED', 'Operator rejected account creation transaction');
@@ -1811,6 +2266,7 @@ export async function startOwnerRecovery(options = {}) {
   if (manifest.network !== network || !HEX_64_RE.test(manifest.genesisHash ?? '')) {
     throw new ContractError('NETWORK_MISMATCH', 'WP_MANIFEST lacks valid network/genesisHash');
   }
+  resolvePinnedGenesisHash(network, manifest.genesisHash, 'WP_MANIFEST genesisHash');
   const descriptorRel = (env.WP_OWNER_DESCRIPTOR ?? '').trim();
   const descriptor = loadJsonFile(
     descriptorRel ? resolve(repoRoot, descriptorRel) : '',
@@ -1941,157 +2397,56 @@ export function loadExternalSigningKey(keyFilePath, repoRoot, expectedOwnerKeyHa
   return keyMaterial;
 }
 
+const DRY_RUN_REQUIRED_INPUTS = Object.freeze([
+  ['ownerKeyHash', 'WP_OWNER_KEY_HASH'],
+  ['delegateKeyHash', 'WP_DELEGATE_KEY_HASH'],
+  ['merchantAddress', 'WP_MERCHANT_ADDRESS'],
+  ['sponsorChangeAddress', 'WP_SPONSOR_CHANGE_ADDRESS'],
+  ['seedRef', 'WP_SEED_REF'],
+  ['feeUtxoRef', 'WP_FEE_UTXO_REF'],
+  ['referenceFeeUtxoRef', 'WP_REFERENCE_FEE_UTXO_REF'],
+  ['collateralUtxoRef', 'WP_COLLATERAL_UTXO_REF'],
+  ['principal', 'WP_PRINCIPAL'],
+  ['reserve', 'WP_RESERVE'],
+]);
+
 /**
- * Compute sanitized E07-D deployment dry-run including candidate descriptor, official Preprod
- * genesis metadata, actual PublishReference/Create min-output & fee estimates, collateral bounds,
- * and expected G1 script identities. Never signs, submits, or emits release/preprod/manifest-v1.json.
+ * Compute the sanitized E07-D authorization dry run. It refuses placeholder identities and reports
+ * INCOMPLETE unless every configured Preprod account input is present and --probe reads the actual UTxOs
+ * from the approved endpoint. With --probe it builds both unsigned transactions (reference publish and
+ * Create) and returns their full previews and review digests. It never reads key material, signs, submits
+ * or writes release/preprod/manifest-v1.json.
  */
 export async function computeDeploymentDryRun(options = {}) {
   const repoRoot = options.repoRoot ?? process.cwd();
   const env = { ...(options.env ?? {}) };
   assertInsideExternalEnv(env, repoRoot);
+  const network = PREPROD_DEFAULTS.network;
+  const genesisHash = resolvePinnedGenesisHash(network, options.expectedGenesisHash ?? env.WP_PREPROD_GENESIS_HASH);
 
-  const v1 = await import('@warppact/v1');
-  const { tx, common } = await loadDeployModules();
-
-  const hasAccountInputs = Boolean((env.WP_OWNER_KEY_HASH ?? '').trim() && (env.WP_SEED_REF ?? '').trim());
-  const configuredAccounts = hasAccountInputs ? await deployAccountsFromEnv(env) : options.accounts;
-  const genesisHash =
-    (options.expectedGenesisHash ?? env.WP_PREPROD_GENESIS_HASH ?? '').trim() ||
-    PREPROD_DEFAULTS.shelleyGenesisHash;
+  const accountsInput = options.accounts ? { ...options.accounts } : await deployAccountsFromEnv(env);
+  const referenceHolderAddress = String(options.referenceHolderAddress ?? env.WP_REFERENCE_ADDRESS ?? '').trim();
+  const missing = DRY_RUN_REQUIRED_INPUTS.filter(([field]) => !String(accountsInput[field] ?? '').trim()).map(
+    ([, envName]) => envName,
+  );
+  if (!referenceHolderAddress) missing.push('WP_REFERENCE_ADDRESS');
+  const probe = Boolean(options.probeProvider);
 
   const preflight = await resolveDeploymentPreflight({
     repoRoot,
     env,
-    accounts: configuredAccounts,
+    accounts: missing.length === 0 ? accountsInput : undefined,
     expectedGenesisHash: genesisHash,
     ledgerStates: options.ledgerStates,
-    probeProvider: Boolean(options.probeProvider ?? (hasAccountInputs && (env.BLOCKFROST_PROJECT_ID ?? '').trim())),
+    probeProvider: probe,
     fetchImpl: options.fetchImpl,
+    skipOwnerKeyRead: true,
   });
 
-  const explicitOwnerHash = configuredAccounts?.ownerKeyHash || (env.WP_OWNER_KEY_HASH ?? '').trim();
-  const ownerKeyHash = explicitOwnerHash || '11'.repeat(28);
-  const seedRef = configuredAccounts?.seedRef || `${'44'.repeat(32)}#0`;
-  const delegateKeyHash =
-    configuredAccounts?.delegateKeyHash || (env.WP_DELEGATE_KEY_HASH ?? '').trim() || '22'.repeat(28);
-  const merchantAddress =
-    configuredAccounts?.merchantAddress ||
-    (env.WP_MERCHANT_ADDRESS ?? '').trim() ||
-    v1.enterpriseAddress('33'.repeat(28));
-  const referenceHolderAddress =
-    (options.referenceHolderAddress ?? env.WP_REFERENCE_ADDRESS ?? '').trim() ||
-    v1.enterpriseAddress('55'.repeat(28));
-
-  const prepared = await prepareCandidateDescriptor({
-    repoRoot,
-    network: 'preprod',
-    ownerKeyHash,
-    seedRef,
-    genesisHash,
-    ledgerStates: options.ledgerStates,
-    skipLedgerCheck: options.skipLedgerCheck,
-    deployStatePath: configuredAccounts && (env.WP_DEPLOY_STATE_FILE ?? '').trim() ? env.WP_DEPLOY_STATE_FILE.trim() : undefined,
-  });
-
-  let params = common.DEFAULT_PROTOCOL_PARAMETERS;
-  let protocolSource = 'default_preprod_parameters';
-  if (
-    options.probeProtocol &&
-    (env.BLOCKFROST_PROJECT_ID ?? '').trim() &&
-    ((env.WP_PROVIDER_URL ?? '').trim() || PREPROD_DEFAULTS.providerUrl) === PREPROD_DEFAULTS.providerUrl
-  ) {
-    const getter = createProviderGetter(
-      normalizeProviderEndpoint({
-        network: 'preprod',
-        providerUrl: PREPROD_DEFAULTS.providerUrl,
-        projectId: env.BLOCKFROST_PROJECT_ID.trim(),
-        fetchImpl: options.fetchImpl,
-      }),
-    );
-    const liveParams = await getter('/epochs/latest/parameters');
-    if (liveParams && liveParams.coins_per_utxo_size) {
-      params = {
-        ...common.DEFAULT_PROTOCOL_PARAMETERS,
-        coinsPerUtxoSize: Number(liveParams.coins_per_utxo_size),
-        minFeeA: Number(liveParams.min_fee_a),
-        minFeeB: Number(liveParams.min_fee_b),
-        collateralPercent: Number(liveParams.collateral_percent),
-      };
-      protocolSource = 'live_blockfrost';
-    }
-  }
-
-  const refFeeTx = `${'88'.repeat(32)}#0`;
-  const refInput = {
-    txHash: refFeeTx.split('#')[0],
-    outputIndex: 0,
-    address: v1.enterpriseAddress(ownerKeyHash),
-    value: { lovelace: 35_000_000n },
-  };
-  const refBuilt = await buildReferencePublishTx({
-    instance: prepared.instance,
-    signerKeyHash: ownerKeyHash,
-    referenceHolderAddress,
-    referenceChangeAddress: v1.enterpriseAddress(ownerKeyHash),
-    referenceFeeUtxo: refInput,
-    environment: { network: common.networkConfig('preprod'), params },
-  });
-
-  const principal = (configuredAccounts?.principal ?? env.WP_PRINCIPAL ?? '').trim() || '25000000';
-  const reserve = (configuredAccounts?.reserve ?? env.WP_RESERVE ?? '').trim() || '5000000';
-  const accountOutputLovelace = (parseQuantity(principal) + parseQuantity(reserve)).toString();
-  const marker = `${prepared.candidate.appliedScriptHash}5750`;
-  const worstDatum = {
-    version: '1',
-    seq: '9223372036854775807',
-    reserve: '9223372036854775807',
-    ceiling: '9223372036854775807',
-    spent: '9223372036854775807',
-    enabled: true,
-    delegate: delegateKeyHash,
-    cap: '9223372036854775807',
-    merchant: merchantAddress,
-    expiryMs: '9223372036854775807',
-  };
-  const worstInlineCbor = v1.dataToCbor(v1.datumData(worstDatum));
-  const minWorstAccountLovelace = tx.minCoin(
-    tx.output({
-      address: prepared.candidate.scriptAddress,
-      value: { lovelace: 9_223_372_036_854_775_807n, [marker]: 1n },
-      datum: { type: 'inline', data: { type: 'CBOR', content: worstInlineCbor } },
-    }),
-    { coinsPerUtxoSize: params.coinsPerUtxoSize },
-  );
-
-  const sanitizedCandidate = { ...prepared.candidate };
-  if (!configuredAccounts) {
-    sanitizedCandidate.identitySource = 'dry_run_example';
-  } else {
-    sanitizedCandidate.identitySource = 'configured_accounts';
-  }
-
-  let ownerKeyVerified = false;
-  const keyFile = (env.WP_OWNER_KEY_FILE ?? '').trim();
-  if (keyFile) {
-    const keyMaterial = loadExternalSigningKey(
-      keyFile,
-      repoRoot,
-      explicitOwnerHash || undefined,
-    );
-    if (explicitOwnerHash) {
-      const checkSigner = tx.keySigner(keyMaterial);
-      await verifySignerMatchesKeyHash(
-        checkSigner,
-        refBuilt.txId,
-        refBuilt.unsignedTxCborHex,
-        explicitOwnerHash,
-      );
-      ownerKeyVerified = true;
-    }
-  }
-
-  return {
+  const report = {
+    status: 'INCOMPLETE',
+    complete: false,
+    incompleteReasons: [],
     preflight,
     officialPreprodConfig: {
       networkMagic: PREPROD_DEFAULTS.networkMagic,
@@ -2103,52 +2458,168 @@ export async function computeDeploymentDryRun(options = {}) {
       shelleyGenesisHash: PREPROD_DEFAULTS.shelleyGenesisHash,
       byronGenesisHash: PREPROD_DEFAULTS.byronGenesisHash,
       genesisSourceUrl: PREPROD_DEFAULTS.genesisSourceUrl,
+      checkpoint: {
+        height: PREPROD_DEFAULTS.checkpoint.height,
+        slot: PREPROD_DEFAULTS.checkpoint.slot,
+        hash: PREPROD_DEFAULTS.checkpoint.hash,
+        sources: [...PREPROD_DEFAULTS.checkpoint.sources],
+      },
       providerUrl: PREPROD_DEFAULTS.providerUrl,
       facilitatorUrl: PREPROD_DEFAULTS.facilitatorUrl,
       minConfirmations: PREPROD_DEFAULTS.defaultMinConfirmations,
     },
-    candidate: sanitizedCandidate,
-    expectedScriptIdentities: {
-      blueprintSha256: prepared.candidate.blueprintSha256,
-      unappliedScriptHash: prepared.candidate.unappliedScriptHash,
-      appliedScriptHash: prepared.candidate.appliedScriptHash,
-      plutusVersion: 'PlutusV3',
-      parameterSchema: ['ownerKeyHash', 'seedRef'],
-      scriptAddress: prepared.candidate.scriptAddress,
-      markerPolicyId: prepared.candidate.markerPolicyId,
-      markerAssetName: PREPROD_DEFAULTS.markerAssetName,
-      accountId: prepared.candidate.accountId,
-    },
-    referenceEstimate: {
-      protocolSource,
-      coinsPerUtxoSize: String(params.coinsPerUtxoSize),
-      referenceInputBudgetLovelace: '35000000',
-      minReferenceOutputLovelace: refBuilt.referenceMinLovelace,
-      estimatedFeeLovelace: refBuilt.fee,
-      collateralAtRiskLovelace: '0',
-      estimatedChangeLovelace: refBuilt.outputs[1]?.lovelace ?? '0',
-    },
-    creationEstimate: {
-      protocolSource,
-      principalLovelace: principal,
-      reserveLovelace: reserve,
-      accountOutputLovelace,
-      minWorstDatumAccountLovelace: minWorstAccountLovelace.toString(),
-      ownerFeeInputBudgetLovelace: '5000000',
-      ownerCollateralBudgetLovelace: '5000000',
-      feeUpperBoundLovelace: MAX_DEPLOY_FEE_LOVELACE.toString(),
-      collateralUpperBoundLovelace: '5000000',
-      delegateOperatingPoolMaxLovelace: SPONSOR_FLOAT_MAX_LOVELACE.toString(),
-    },
+    candidate: null,
+    expectedScriptIdentities: null,
+    creationBounds: null,
+    transactions: null,
+    reviewedDigests: null,
     signingPath: {
+      keyMaterialRead: false,
       cliCommand: 'just deploy-preprod (node release/frontend.mjs --deploy-preprod --confirm-submit)',
       envLoader: 'WP_OPERATOR_ENV (external mode-0600 file outside repo)',
-      keyLoader: 'WP_OWNER_KEY_FILE (external mode-0600 key outside repo; keySigner + signWitnesses)',
-      authorizationGates: ['WP_SMOKE_MODE=authorized', '--confirm-submit', 'interactive DEPLOY PREPROD prompt'],
-      ownerKeyVerified,
+      keyLoader: 'WP_OWNER_KEY_FILE (external mode-0600 key outside repo; read only by the live path, keySigner + signWitnesses)',
+      reviewBinding:
+        'WP_REVIEWED_REFERENCE_DIGEST and WP_REVIEWED_CREATE_DIGEST must equal transactions.*.reviewDigest; the live path stops before each approval prompt on mismatch',
+      authorizationGates: [
+        'WP_SMOKE_MODE=authorized',
+        '--confirm-submit',
+        'reviewed dry-run digest match',
+        'interactive DEPLOY PREPROD prompt',
+      ],
       repoManifestExists: existsSync(resolve(repoRoot, PREPROD_DEFAULTS.manifestRelPath)),
     },
   };
+
+  if (missing.length > 0) {
+    report.incompleteReasons.push(
+      `Configured Preprod account inputs missing (placeholders are refused): ${missing.join(', ')}`,
+    );
+    return report;
+  }
+
+  const accounts = checkDedicatedAccounts(accountsInput);
+  assertNoPlaceholderAccounts(accountsInput, referenceHolderAddress);
+  assertNonOwnerHolderAddress(referenceHolderAddress, accounts);
+
+  const prepared = await prepareCandidateDescriptor({
+    repoRoot,
+    network,
+    ownerKeyHash: accounts.ownerKeyHash,
+    seedRef: accountsInput.seedRef,
+    genesisHash,
+    ledgerStates: options.ledgerStates,
+    skipLedgerCheck: options.skipLedgerCheck,
+    deployStatePath: (env.WP_DEPLOY_STATE_FILE ?? '').trim() || undefined,
+  });
+  report.candidate = { ...prepared.candidate, identitySource: 'configured_accounts' };
+  report.expectedScriptIdentities = {
+    blueprintSha256: prepared.candidate.blueprintSha256,
+    unappliedScriptHash: prepared.candidate.unappliedScriptHash,
+    appliedScriptHash: prepared.candidate.appliedScriptHash,
+    plutusVersion: 'PlutusV3',
+    parameterSchema: ['ownerKeyHash', 'seedRef'],
+    scriptAddress: prepared.candidate.scriptAddress,
+    markerPolicyId: prepared.candidate.markerPolicyId,
+    markerAssetName: PREPROD_DEFAULTS.markerAssetName,
+    accountId: prepared.candidate.accountId,
+  };
+
+  if (!probe) {
+    report.incompleteReasons.push(
+      'Unsigned transaction bodies require --probe against the approved Preprod endpoint with BLOCKFROST_PROJECT_ID',
+    );
+    return report;
+  }
+  const projectId = (env.BLOCKFROST_PROJECT_ID ?? '').trim();
+  if (!projectId) {
+    throw new ContractError('PROVIDER_UNAVAILABLE', 'Dry-run --probe requires server-side BLOCKFROST_PROJECT_ID');
+  }
+
+  const { engine, tx, common } = await loadDeployModules();
+  const v1 = await import('@warppact/v1');
+  const providerUrl = (env.WP_PROVIDER_URL ?? '').trim() || PREPROD_DEFAULTS.providerUrl;
+  const { profile, tip } = await buildPreprodProfile({
+    network,
+    providerUrl,
+    projectId,
+    genesisHash,
+    fetchImpl: options.fetchImpl,
+  });
+  const provider = engine.createBlockfrostProvider({ ...profile, projectId, fetch: options.fetchImpl });
+  const ownerEnterprise = v1.enterpriseAddress(accounts.ownerKeyHash);
+
+  const reference = await buildReviewedReference({
+    provider,
+    profile,
+    instance: prepared.instance,
+    network,
+    genesisHash,
+    accountsInput,
+    ownerKeyHash: accounts.ownerKeyHash,
+    referenceHolderAddress,
+    referenceChangeAddress: options.referenceChangeAddress ?? ownerEnterprise,
+  });
+  const creation = await buildReviewedCreate({
+    provider,
+    scripts: prepared.scripts,
+    network,
+    genesisHash,
+    accountsInput,
+    ownerKeyHash: accounts.ownerKeyHash,
+    ownerChangeAddress: options.ownerChangeAddress ?? ownerEnterprise,
+    clock: options.clock,
+  });
+
+  const params = (await provider.context()).environment?.params ?? common.DEFAULT_PROTOCOL_PARAMETERS;
+  const marker = `${prepared.candidate.appliedScriptHash}${PREPROD_DEFAULTS.markerAssetName}`;
+  const worstDatum = {
+    version: '1',
+    seq: '9223372036854775807',
+    reserve: '9223372036854775807',
+    ceiling: '9223372036854775807',
+    spent: '9223372036854775807',
+    enabled: true,
+    delegate: accounts.delegateKeyHash,
+    cap: '9223372036854775807',
+    merchant: accountsInput.merchantAddress,
+    expiryMs: '9223372036854775807',
+  };
+  const minWorstAccountLovelace = tx.minCoin(
+    tx.output({
+      address: prepared.candidate.scriptAddress,
+      value: { lovelace: 9_223_372_036_854_775_807n, [marker]: 1n },
+      datum: { type: 'inline', data: { type: 'CBOR', content: v1.dataToCbor(v1.datumData(worstDatum)) } },
+    }),
+    { coinsPerUtxoSize: params.coinsPerUtxoSize },
+  );
+  report.creationBounds = {
+    principalLovelace: String(parseQuantity(accountsInput.principal)),
+    reserveLovelace: String(parseQuantity(accountsInput.reserve)),
+    accountOutputLovelace: (parseQuantity(accountsInput.principal) + parseQuantity(accountsInput.reserve)).toString(),
+    minWorstDatumAccountLovelace: minWorstAccountLovelace.toString(),
+    feeUpperBoundLovelace: MAX_DEPLOY_FEE_LOVELACE.toString(),
+    delegateOperatingPoolMaxLovelace: SPONSOR_FLOAT_MAX_LOVELACE.toString(),
+  };
+  report.chainObservedAt = { tip, checkpoint: profile.checkpoint };
+  report.transactions = {
+    publishReference: {
+      ...reference.preview,
+      referenceTxOutRef: reference.referenceTxOutRef,
+      referenceMinLovelace: reference.referenceMinLovelace,
+    },
+    createAccount: {
+      ...creation.preview,
+      creationTxId: creation.creationTxId,
+      accountId: creation.descriptor?.accountId ?? prepared.candidate.accountId,
+    },
+  };
+  report.reviewedDigests = {
+    WP_REVIEWED_REFERENCE_DIGEST: reference.preview.reviewDigest,
+    WP_REVIEWED_CREATE_DIGEST: creation.preview.reviewDigest,
+  };
+  report.status = 'TRANSACTIONS_BUILT';
+  report.complete = true;
+  return report;
 }
 
 async function deployAccountsFromEnv(env) {
@@ -2185,11 +2656,16 @@ async function runDeployPreprodCli(argv = process.argv, rawEnv = process.env, re
       console.log(JSON.stringify(dryReport, null, 2));
     } else {
       console.log(
-        `Preprod dry-run: ready=${dryReport.preflight.ready} blockers=${dryReport.preflight.blockers.length} ` +
-          `unapplied=${dryReport.expectedScriptIdentities.unappliedScriptHash} ` +
-          `minRef=${dryReport.referenceEstimate.minReferenceOutputLovelace} ` +
-          `refFee=${dryReport.referenceEstimate.estimatedFeeLovelace}`,
+        `Preprod dry-run: status=${dryReport.status} preflightBlockers=${dryReport.preflight.blockers.length}` +
+          (dryReport.complete
+            ? ` referenceDigest=${dryReport.reviewedDigests.WP_REVIEWED_REFERENCE_DIGEST}` +
+              ` createDigest=${dryReport.reviewedDigests.WP_REVIEWED_CREATE_DIGEST}`
+            : ''),
       );
+      for (const reason of dryReport.incompleteReasons) console.error(`[INCOMPLETE] ${reason}`);
+    }
+    if (!dryReport.complete) {
+      process.exitCode = 1;
     }
     return;
   }
@@ -2200,7 +2676,7 @@ async function runDeployPreprodCli(argv = process.argv, rawEnv = process.env, re
     repoRoot,
     env,
     accounts,
-    expectedGenesisHash: (env.WP_PREPROD_GENESIS_HASH ?? '').trim() || undefined,
+    expectedGenesisHash: resolvePinnedGenesisHash(PREPROD_DEFAULTS.network, env.WP_PREPROD_GENESIS_HASH),
     probeProvider: confirmSubmit && Boolean(hasAccountInputs && (env.BLOCKFROST_PROJECT_ID ?? '').trim()),
   });
 
@@ -2247,18 +2723,10 @@ async function runDeployPreprodCli(argv = process.argv, rawEnv = process.env, re
           stage === 'publish_reference' ? detail.unsignedTxCborHex : detail.draft.unsignedTxCborHex,
           accounts.ownerKeyHash,
         );
-        console.error(`=== APPROVAL REQUIRED: ${stage} ===`);
-        console.error(
-          JSON.stringify(
-            {
-              txId: detail.txId ?? detail.creationTxId,
-              summary: detail.summary ?? detail.outputs,
-              fee: detail.fee ?? detail.draft?.fee,
-            },
-            null,
-            2,
-          ),
-        );
+        // runPreprodDeployment already stopped unless detail.preview.reviewDigest equals the reviewed dry run.
+        const { bodyCborHex: _omitBody, ...preview } = detail.preview;
+        console.error(`=== APPROVAL REQUIRED: ${stage} (matches reviewed dry-run digest ${preview.reviewDigest}) ===`);
+        console.error(JSON.stringify({ stage, ...preview }, null, 2));
         const answer = await rl.question('Type DEPLOY PREPROD to sign and broadcast: ');
         return answer.trim() === 'DEPLOY PREPROD';
       },

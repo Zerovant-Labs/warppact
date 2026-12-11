@@ -1333,7 +1333,8 @@ if (isMainExecution()) {
     // 3. Complete valid mocked E07-D deployment preflight passes every check cleanly
     const { blueprintSha } = writeValidG1Blueprint(dir, 'preprod-ok');
     const appliedHash = '55'.repeat(28);
-    const genesisHash = deterministicHex('preprod', 'genesis', 32);
+    // PR #46 R1: Preprod genesis and era parameters are pinned to the official values.
+    const genesisHash = preflight.PREPROD_DEFAULTS.shelleyGenesisHash;
     const seedRef = `${'44'.repeat(32)}#0`;
     const manifestObj = {
       schemaVersion: '1.0.0',
@@ -1374,7 +1375,7 @@ if (isMainExecution()) {
     const mockFetch = async (url) => {
       if (url.endsWith('/genesis')) {
         return new Response(
-          JSON.stringify({ network_magic: 1, system_start: 1654041600, epoch_length: 86400, slot_length: 1 }),
+          JSON.stringify({ network_magic: 1, system_start: 1654041600, epoch_length: 432000, slot_length: 1 }),
           { status: 200, headers: { 'content-type': 'application/json' } },
         );
       }
