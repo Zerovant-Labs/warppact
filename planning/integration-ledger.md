@@ -1288,7 +1288,7 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
     "origin/develop..feat/e01-smart-accounts without exception: 1 leak; with exception: no leaks; full history (--all) with exception: no leaks.",
     "Control repo with the same .gitleaksignore: synthetic generic-api-key in verification/E01/E01-T02.test.mjs and a private key are both detected; staged pre-commit mode detects a synthetic ghp_ token."
   ],
-  "delivery": "Two lead PRs: batch 2a adds the lead partition rule for .gitleaksignore (tools/ownership/policy.mjs, test) and the registry entry; batch 2b adds the file after 2a is the trusted base, because CI applies the base branch policy to changed paths.",
+  "delivery": "Two lead PRs: batch 2a adds only the lead partition rule for .gitleaksignore (tools/ownership/policy.mjs, test); batch 2b adds the registry entry and the file once 2a is the trusted base, because CI checks the PR registry and changed paths against the base branch policy (first attempt e44824f failed trusted inventory: Registry disagrees with partition).",
   "scope": "Single exact fingerprint. No rule suppression, path or directory exclusion, allowlist, scanner bypass or config file. Executors cannot change it (lead-owned in the trusted registry)."
 }
 ```

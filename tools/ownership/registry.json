@@ -43,7 +43,6 @@
     ".github/scripts/run-verifications.mjs": "E07",
     ".github/workflows/verify.yml": "E07",
     ".gitignore": "lead",
-    ".gitleaksignore": "lead",
     ".npmrc": "lead",
     ".nvmrc": "lead",
     "AGENTS.md": "lead",
