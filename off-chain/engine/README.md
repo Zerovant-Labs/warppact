@@ -163,6 +163,23 @@ Rules for the delegate pool:
   - `checkpoint {height, hash}`: one Preprod block at least 2,160 blocks deep, read from an explorer **other than Blockfrost**.
 - **Also available:** E07's `node release/frontend.mjs --deploy-preflight --json --probe` checks the same key and network.
 
+### Time sync (S1)
+
+The signer's double-signing guard assumes the signer host's clock agrees with Preprod chain time to within M/2, which is 15 s with the default margin. The engine also refuses to build when the clock and the canonical tip disagree by more than the TTL (`validityWindow`). E04 is being asked to refuse sign requests in E04-T02 when the provider tip time and the local clock differ by more than M/2. The operator check below runs before A3 and again after any host sleep, resume or clock change. Run it in the dry-run shell. The project ID goes to curl on stdin, never on the command line:
+
+```sh
+sntp -t 5 time.apple.com   # macOS: the reported offset must be within ±1 s. Linux: timedatectl show -p NTPSynchronized --value must print yes
+printf 'project_id: %s\n' "$BLOCKFROST_PROJECT_ID" | curl -fsS -H @- https://cardano-preprod.blockfrost.io/api/v0/blocks/latest \
+ | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const d=Math.round(Date.now()/1000)-JSON.parse(s).time;console.log("local clock minus tip block time:",d,"s");process.exit(d<-2||d>120?1:0)})'
+```
+
+To pass:
+- The NTP offset is within ±1 s.
+- The local clock is not behind the latest block's time by more than 2 s.
+- The tip is less than 120 s old. Preprod blocks arrive every 20 s on average, so an older tip means a stale provider or a wrong clock: stop and rerun.
+
+Record both outputs (public) with the A3 evidence.
+
 ### Protected signer environment
 
 This follows E04's merged layout (`off-chain/gateway/README.md`, "Signer environment"); `prepareSignerEnvironment` enforces it at start.
@@ -353,7 +370,7 @@ JS
 |---|---|---|---|
 |A1|Any funding|DR-1 output in identity-only mode; layout check output; confirmation that the key file passed the self-check as the signer user|Lead|
 |A2|Any Preprod transfer|The exact transfers: faucet to the owner wallet, then owner to delegate as two 5 tADA outputs. Plan 12 lets faucet funds be provisioned in advance; this happens only with the lead's approval|Lead|
-|A3|Any engine read of Preprod for E02-P|E07-D formally accepted and recorded in the ledger; the manifest's `genesisHash` copied; the checkpoint's independent source named; full DR-1 and DR-3 output|Lead|
+|A3|Any engine read of Preprod for E02-P|E07-D formally accepted and recorded in the ledger; the manifest's `genesisHash` copied; the checkpoint's independent source named; full DR-1 and DR-3 output; the time-sync check output|Lead|
 |A4|Signing Create in the wallet|DR-2 output; the Create preview from DR-4 (network, seed, 30 tADA to the DR-2 script address with the marker, fee, collateral). Then wait for at least 2 confirmations and save the descriptor|Lead and operator|
 |A5|Signing Set in the wallet|Exact grant: limit, cap, delegate key hash, merchant, expiry. Requirements: `0 < cap ≤ limit`, payAmount ≤ cap, and a future expiry. Provisional values below; final values need A5 approval and the E03 quote|Lead|
 |A6|E02-P implementation uses the real key|DR-5 output reviewed. E02-P then adds its signer backend with synthetic-key tests first|Lead|
@@ -382,6 +399,17 @@ With these values, one 2 tADA purchase leaves 8 tADA of lifetime authority. Rema
 
 ## Signer equivocation guard: proposal agreed with E04, for lead approval
 
+**Review status (`DEC-E02-SIGNER-REVIEW`, PR #21, 2026-12-11 20:09Z).**
+- **Accepted:**
+  - backend placement in `off-chain/engine/src/signer.ts`, with tests in `verification/E02` and no worker or E04 file change;
+  - D1, a quarantine on a monotonic clock with an end promise for E04-T02's fixed log lines;
+  - the two meanings of `BUSY`;
+  - the `clearStaleSocket` correction;
+  - per-input keying, with the chained-body trade-off recorded as a limitation.
+- **Revised here:** S2 (a fixed 241 s quarantine), S3 (a body with no upper bound, and mismatched metadata) and S1 (the operator time-sync check, in "Time sync" in the runbook).
+- **Recorded limitation S7:** "one signer process per key" is operational only, enforced by the runbook and the socket check, not by code.
+- **Still open:** the technical lead's explicit approval, and E04's answers on S1, S4 and S5. No implementation before then.
+
 Prepared, **not implemented**. E02 changes no E04 file, no V1 interface and nothing in the gateway's reconciliation.
 
 **Threat.** The delegate key signs two different Pay bodies that spend the same account input. Only one can be included. But if the one that lands is not the attempt the gateway committed, reconciliation reads the chain as `conflicting`, releases the reservation, and a retried purchase can pay the merchant twice (WP-12). Ways this can happen:
@@ -400,7 +428,12 @@ Prepared, **not implemented**. E02 changes no E04 file, no V1 interface and noth
 The guard adds one property that the gateway's inference relies on: **for each account input, at most one valid signed body exists.** It reads no chain and makes no lifecycle decision.
 
 **Rules,** applied after the ten checks pass and before signing. Times use the configured era and the signer's own clock.
-1. **Bounded validity.** Refuse `SIGN_DENIED` unless `slotTime(draft.validToSlot) ≤ now + W`, where W = (`ttlSlots` + 1) × `slotLengthMs`. On the pinned profile that is 31 s; profile validation caps it at 121 s. The engine builds `until ≤ clockSlot + 1 + ttlSlots` (`validityWindow`), so every honest draft passes.
+1. **Bounded validity, from the body.** The rule uses the validity upper bound decoded from the body being signed: transaction body key 3, `ttl`.
+   - A body with **no `ttl`** is refused with `SIGN_DENIED`.
+   - Draft metadata that disagrees with the body (`draft.validToSlot` ≠ the body's `ttl`) is refused with `SIGN_DENIED`; check 10 already covers this.
+   - Then refuse with `SIGN_DENIED` unless `slotTime(ttl) ≤ now + W`, where W = (`ttlSlots` + 1) × `slotLengthMs`. On the pinned profile that is 31 s.
+   - The backend refuses to start unless `slotLengthMs ≤ 1000`. With the engine profile cap `ttlSlots × slotLengthMs ≤ 120,000`, this bounds W at 121 s under any configuration.
+   - The engine builds `until ≤ clockSlot + 1 + ttlSlots` (`validityWindow`), so every honest draft passes.
 2. **One live body per account input.** The guard keeps a record keyed by `(accountId, inputRef)` holding `{bodyHash, releaseAtMs}`, where `releaseAtMs = slotTime(validToSlot) + M`. M is a clock-skew margin: 30,000 ms by default, and configurable above 0 up to 120,000 ms.
    - No live record: record the body, then sign.
    - Same `bodyHash`: sign again. Ed25519 is deterministic, so this returns byte-identical `signedCborHex`. It is idempotent and creates no new body.
@@ -408,11 +441,12 @@ The guard adds one property that the gateway's inference relies on: **for each a
    - At the gateway, `BUSY` has two meanings, told apart by phase, `retryable` and `opId`. At intake, when the account is already blocked, it is thrown with `retryable: true` and no operation is created. From `authorizePay`, inside the pipeline, the operation ends `phase=failed`, `error=BUSY`, with its `opId` set and `retryable: false`. Replaying the same intent key returns that failed operation. Nothing was paid, and a new intent key is allowed once the guard clears, as E05's `wallet_pay` text already says.
    - Records expire at `releaseAtMs`. Each account holds at most 4 live records; beyond that the guard refuses with `BUSY`.
 3. **Fail closed across restarts.** Two options:
-   - **D1, recommended and agreed with E04:** no durable record. For `W + M` after start, measured on a monotonic clock so that a wall-clock step cannot shorten it, the backend refuses every request with `BUSY`. The backend exposes when the quarantine ends (a promise), so E04-T02's entry point can log one fixed, value-free line when it starts and one when it ends. Rule 1 means any body signed by a previous process has expired by then. Nothing is written, so there is no corruption or replay case. The cost is 61 s of unavailability after each signer start on the pinned profile, and at most 241 s.
+   - **D1, accepted:** no durable record. For a **fixed 241 s** after start (the W cap of 121 s plus the M cap of 120 s), measured on a monotonic clock so that a wall-clock step cannot shorten it, the backend refuses every request with `BUSY`. This holds even for the same body.
+     - The quarantine does not depend on the current W or M. It covers the largest window any earlier process could have used, even one started with a different profile or margin. Every earlier body had `slotTime(ttl) ≤ its signing time + 121 s` and was held for at most 120 s more. The backend exposes when the quarantine ends (a promise), so E04-T02's entry point can log one fixed, value-free line when it starts and one when it ends. Rule 1 means any body signed by a previous process has expired by then. Nothing is written, so there is no corruption or replay case. The cost is 241 s of unavailability after each signer start.
    - **D2, if the lead prefers a durable record:** an append-only JSON-lines file `$WP_RUNTIME_DIR/signer-guard.jsonl`, owned by the signer user, mode 0600, in a 0700 directory only the signer can write, outside every checkout. Each line is `{accountId, inputRef, bodyHash, releaseAtMs}`; it holds no key, signature or body. A line is written and fsynced **before** the signature is returned, and the file is replayed at start, with expired lines ignored. If the file is unreadable, malformed or owned by anyone else, the backend falls back to the D1 quarantine rather than starting open. `WP_RUNTIME_DIR` is already in E04's signer environment allowlist.
 4. **One signer per key.** Exactly one signer process may hold a delegate key, and the runbook forbids starting the same key file at another socket path.
    - E04's `clearStaleSocket` is a liveness probe, not a lock. Two signers started together on a stale socket can both pass it; the later one removes the first one's path, so only the later one is reachable.
-   - The guarantee therefore comes from the later signer's `W + M` quarantine, which covers anything the earlier one signed.
+   - The guarantee therefore comes from the later signer's fixed 241 s quarantine, which covers anything the earlier one signed. This rests on the time assumption in "Time sync": the signer's clock agrees with chain time to within M/2.
    - A hard instance lock beside the socket would be an E04 change needing lead approval, and nobody is proposing it now.
 
 **Placement.** Proposed: **backend, in `off-chain/engine/src/signer.ts`** (E02-owned), inside `createDelegateSigner`. The backend already holds the verified body hash, the decoded ttl and the era, and it can refuse *before* producing a signature.
@@ -434,6 +468,10 @@ The alternative is the worker in `off-chain/gateway/src/signer-worker.ts` (E04-o
 - a body for a different input on the same account → signed (requested by E04);
 - a request during the start-up quarantine → `BUSY`, and signed after it;
 - a ttl beyond W → `SIGN_DENIED`;
+- a body with no `ttl` (key 3 absent) → `SIGN_DENIED` (S3);
+- `draft.validToSlot` different from the body's `ttl` → `SIGN_DENIED` (S3);
+- the quarantine lasts 241 s on an injected monotonic clock, whatever W and M are configured, and a wall-clock step does not shorten it (S2);
+- a backend configured with `slotLengthMs > 1000` refuses to start;
 - a second account is unaffected;
 - if D2: write before return, replay after restart, and quarantine on a corrupt file;
 - no refusal ever carries a body, key or path.
