@@ -1046,14 +1046,17 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
   "id": "VERIFY-CONCERN-E04-ECONNRESET",
   "revision": "WP-PLAN-R2",
   "owner": "E04",
-  "state": "WAITING",
+  "state": "PASSED",
   "reportedBy": "E07 on PR #14 (2026-12-11)",
   "concern": "verification/E04/E04-T01.test.mjs:542-553: asynchronous 'read ECONNRESET' race on the rogue client socket after its subtest resolves; may surface as a flaky failure on Linux CI.",
   "impact": "E04-T01 acceptance (PR #22, 41/41 strict on H1) is not reopened. Blocks CI0 only if it makes the live ci-required run flaky; then E04 fixes it in its own branch (handle the socket error/close before the subtest resolves) under D11.",
   "consumers": [
     "CI0",
     "E04-T02"
-  ]
+  ],
+  "resolution": "PR #33 (issue #30) merged 5531ffe40e3349fef20ce528429336e4ebc8afc7 at 2026-12-11T09:30:34Z; head 7daa3d1d87a043f7a5d22f33f2fba1278c4439e1, merged tree = head tree 87c1a1af…. Test-only (verification/E04/E04-T01.test.mjs + progress). Fixes: order-independent duplicate-intent and concurrent_limit assertions (one creator/one fulfilled, one signature, one send, one row); rogue server tolerates only ECONNRESET/EPIPE and fails on any other error code, waits for both peers, destroys them in t.after; wrongly started workers are closed. No assertion removed, no test skipped.",
+  "evidence": "Lead-verified log hashes: 20/20 consecutive runs on exact head, 41/41 each, 0 uncaughtException (0179bebabed91147f28ad75d3a6e80c383bc4e7503b62bf238e8d3a02a314b27); 60-run stress incl. reversed order, injected reset, CPU load, 0 failures (655f39eeca025866e30b47f014078a896033fa6636ef021833b251d43cb0712a); merged-tree Sync checks (ccc61c4c158ed28cecc1e29ad1b0e5056fc91d16274027d20a23546f329c3034). Lead: ownership 2 E04 paths, diff check, gitleaks. Commit tier; strict not required (no trigger path in diff; incoming develop changes were PR #32's strict-verified changes).",
+  "limitation": "Not yet confirmed on Linux; first Linux confirmation is PR #29's Actions run after sync. The 50 ms delay in 'signer: one signature at a time per account' is unchanged."
 }
 ```
 
@@ -1109,6 +1112,27 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
     "otherMcpAdvisories": "HTTP transport, bearer-auth, HTTP-client/OAuth advisories require modules that are not loaded (asserted by the reachability test).",
     "conditions": "Disposition holds only while: stdio transport only; no taskStore; no tasks capability; one server/transport per process; the reachability and import tests remain. Any change to these requires a new lead review. Recheck at G6 and release. No upgrade to 1.32.2 without a separate reviewed decision."
   }
+}
+```
+
+```json
+{
+  "id": "LEAD-RUNNER-SCOPE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "requestedBy": "E03 (PR #34 strict failure, comment 7617032515)",
+  "approvedBy": "technical lead, 2026-12-11",
+  "state": "READY_FOR_REVIEW",
+  "problem": "E03-T02 strict on 4f7685a failed: the scaffold script 'vitest run --passWithNoTests' scans nested off-chain/commerce/tests/*.test.mjs (node:test files); Vitest 2.1.9 cannot resolve the Node 22 node:sqlite builtin imported by merchant.test.mjs. Strict log 25e145e9… (E03, operator-local).",
+  "change": "off-chain/package.json scripts.test: 'npm run bundle-blueprint && vitest run --passWithNoTests' -> 'npm run bundle-blueprint && vitest run --dir src --passWithNoTests'. No other change; package-lock.json and shared/v1/manifest-v1.json unchanged (verified).",
+  "scope": "Vitest now collects exactly off-chain/src: contract.test.ts, settings.test.ts, contract.integration.test.ts (devnet-dependent; still run by devnet/scripts/devnet-test.sh via off-chain/Justfile test). The only files dropped from Vitest discovery are off-chain/commerce/tests/{client,profile,quote}.test.mjs, which are node:test files that Vitest counted as 0 tests and could not fail (VERIFY-CONCERN-COMMERCE-RUNNER).",
+  "commerceTests": "Commerce tests run under node:test via 'npm test --workspace @warppact/commerce' (DEP-E03; failures exit non-zero). Until E07's PR #29 merges (its off-chain/Justfile runs off-chain/*/tests/**/*.test.mjs under node --test), 'just test' on develop does not run commerce tests, so E03 acceptance and lead PR checks MUST run 'npm test --workspace @warppact/commerce' explicitly and record its result.",
+  "ci0Compatibility": "PR #29 does not modify off-chain/package.json; its off-chain/Justfile test recipe calls 'npx vitest run --passWithNoTests src' directly and then node --test for package tests, so it is unaffected and needs no extra change. No conflict expected when E07 syncs.",
+  "consumers": [
+    "E03-T02",
+    "CI0",
+    "E07-T01"
+  ]
 }
 ```
 
