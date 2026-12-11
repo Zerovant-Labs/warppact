@@ -2002,6 +2002,44 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E07-D-LIVE-PARTIAL",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "BLOCKED",
+  "recordedAtUTC": "2026-12-11T21:39:13Z",
+  "authorizedBy": "DEC-E07-D-LIVE",
+  "head": "1c1e67309dab7f941a312224771cbbddb1fa7a20",
+  "operatorReport": [
+    "Reference publication a1b7dc91f159a82a0f181e454b9317ed2e4f51ed1a73e99b4ffd1642678e2580 included in block 5518029, valid_contract true, canonical hash and slot matched, depth 3, reference output persisted; change 3.538937 tADA received",
+    "First run stopped on HTTP 404 /blocks/5518029 (confirmation read); the endpoint recovered",
+    "Resume stopped before the Create approval prompt with [PROVIDER_UNAVAILABLE] Chain provider data or operation is unavailable",
+    "State: prospectiveReferenceTxId and referenceTxOutRef correct, prospectiveCreationTxId null; seed #0, fee #1, collateral #2 unspent; no Create submitted"
+  ],
+  "leadAnalysis": "The message is the generic engine error (off-chain/engine/src/blockfrost.ts unavailable()), not the release getter (which names path and status). In the Create path the engine raises it for any non-2xx non-optional read (request(): !response.ok), a fetch error or timeout, or a malformed row. Most likely the same Blockfrost lag as run 1: begin()/finish() read /blocks/{height} of a block just returned by /blocks/latest (and canonicalTx reads /blocks/{height} of the tx block); a 404 there becomes this generic error. The resume logic itself is correct and is covered by the passing E07-D resume test; the fake chain does not model the lag. To be confirmed by the read-only diagnostic.",
+  "finding": {
+    "id": "E07D-5",
+    "severity": "low (operability; no funds risk, fails closed before the prompt)",
+    "summary": "Engine provider errors discard path and HTTP status, and the newest-block reads have no bounded retry. Not changed now (no unrelated changes); follow-up after E07-D."
+  },
+  "diagnostic": "evidence/e07d-resume-diagnostic.mjs (lead workspace, SHA-256 d6f0e43538a06e1f12c8ff1fd79e380be9cafef1e7d2a070cfb16d3275851a81): runs runPreprodDeployment on a copy of the state file, no key, sign callbacks throw, approval always declines, logs method/path/status per request.",
+  "recovery": "Run the diagnostic; if it reaches the Create prompt with digest e103e358…e743, rerun the unchanged authorized live command (same state file) — the reference is reconciled, not republished. Pre-prompt failures are read-only; at most 3 attempts. Never edit or delete the state file.",
+  "nextAction": "Operator: diagnostic, then the unchanged live command under DEC-E07-D-LIVE."
+}
+```
+
+```json
+{
+  "id": "LEDGER-TIMESTAMP-CORRECTION-2026-12-11",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-11T21:39:13Z",
+  "correction": "recordedAtUTC values in E07D-4-REVIEW (21:35Z), E07-D-DRYRUN-2 and DEPLOY-AUTH-REQUEST-E07-D (21:45Z) and DEC-E07-D-LIVE (21:50Z) were estimates written ahead of the actual time; the git commit times of f03c1ee, 1b536be and 5cd63e5 are authoritative. Content unchanged."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
