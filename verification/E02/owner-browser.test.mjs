@@ -41,7 +41,7 @@ test('standalone owner listener serves bounded same-origin requests without a ga
 const BUNDLE='off-chain/engine/dist/browser.bundle.js';
 async function ownerCase(input) {
   const engine=await import('../../off-chain/engine/dist/index.js'),fixtures=await import('./fixtures.mjs');
-  const m=await import('@meshsdk/core'),c=await import('@meshsdk/core-cst');
+  const m=await fixtures.fixtureMesh(),c=await import('@meshsdk/core-cst');
   const key=await fixtures.fixtureOwnerKey(),base=await fixtures.fixtureBuildInputs(engine,v,f,key.keyHash);
   const action=typeof input==='function'?input(key.keyHash):input;
   const built=await engine.buildUnsigned({...base,action,...(action.kind==='Create'?{account:null,state:null}:{})});

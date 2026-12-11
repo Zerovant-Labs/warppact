@@ -1,16 +1,26 @@
-import {readFileSync,existsSync} from 'node:fs';
-import {spawnSync} from 'node:child_process';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+
+// Published G1 artifacts (E01-T03, merged 39c71a0). E02 consumes them as published and never
+// regenerates them: the digest is pinned here and must also match E01's sidecar and vectors.
+export const G1={blueprintPath:'blueprint/warppact-v1.json',vectorsPath:'blueprint/vectors-v1.json',sidecarPath:'blueprint/warppact-v1.sha256',
+  sha256:'ed71b822a6778832aaa1dbe95a6d38e5b43389b22aa72ad796065201b199baae'};
 
 export function fixtureBlueprint() {
-  if (!existsSync('blueprint/plutus.json')) {
-    const build=spawnSync('just',['build-on-chain'],{encoding:'utf8'});
-    if (build.status!==0) throw new Error('Local blueprint fixture build failed: '+build.stderr);
-  }
-  return readFileSync('blueprint/plutus.json','utf8');
+  const bytes=readFileSync(G1.blueprintPath),digest=createHash('sha256').update(bytes).digest('hex');
+  const sidecar=readFileSync(G1.sidecarPath,'utf8').trim().split(/\s+/)[0],vectors=g1Vectors();
+  if (digest!==G1.sha256 || sidecar!==G1.sha256 || vectors.blueprint.sha256!==G1.sha256 || vectors.blueprint.path!==G1.blueprintPath)
+    throw new Error('Published G1 blueprint does not match the pinned digest');
+  return bytes.toString('utf8');
 }
 
+export function g1Vectors() {return JSON.parse(readFileSync(G1.vectorsPath,'utf8'));}
+
+// Test-only Mesh values come from the narrow packages the engine uses, not @meshsdk/core.
+export async function fixtureMesh() {return {...await import('@meshsdk/common'),...await import('@meshsdk/transaction')};}
+
 export async function fixtureEnvironment(clock) {
-  const m=await import('@meshsdk/core'),c=await import('@meshsdk/core-cst');
+  const m=await fixtureMesh(),c=await import('@meshsdk/core-cst');
   return {networkName:'devnet',network:m.customNetwork({name:'devnet',networkId:0,magic:42,
     systemStart:Number(clock-100000n),slotLengthMs:1000,epochLength:600}),
     params:{...m.DEFAULT_PROTOCOL_PARAMETERS},
