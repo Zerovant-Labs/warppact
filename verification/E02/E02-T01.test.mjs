@@ -62,18 +62,18 @@ test('account read uses the authentic marker only and keeps costs separate', asy
 
 test('missing, duplicate, mixed, unmarked and under-reserved state fails closed', async () => {
   const mutations = [
-    s=>s.outputs.splice(0),
-    s=>s.outputs.push({...structuredClone(s.outputs[0]),stateRef:'aa'.repeat(32)+'#0'}),
-    s=>s.outputs[0].values[1].quantity='2',
-    s=>s.outputs[0].values.push({unit:'bb'.repeat(28)+'.01',quantity:'1'}),
-    s=>s.outputs[0].address=v.enterpriseAddress(f.ownerKeyHash),
-    s=>s.outputs[0].values[0].quantity='4999999',
-    s=>s.outputs[0].values[0].quantity='9223372036854775808',
-    s=>s.outputs[0].datum.fields[6]={constructor:0,fields:[{bytes:f.ownerKeyHash}]},
+    [s=>s.outputs.splice(0),'NOT_FOUND'],
+    [s=>s.outputs.push({...structuredClone(s.outputs[0]),stateRef:'aa'.repeat(32)+'#0'}),'INVALID_INPUT'],
+    [s=>s.outputs[0].values[1].quantity='2','INVALID_INPUT'],
+    [s=>s.outputs[0].values.push({unit:'bb'.repeat(28)+'.01',quantity:'1'}),'INVALID_INPUT'],
+    [s=>s.outputs[0].address=v.enterpriseAddress(f.ownerKeyHash),'INVALID_INPUT'],
+    [s=>s.outputs[0].values[0].quantity='4999999','INVALID_INPUT'],
+    [s=>s.outputs[0].values[0].quantity='9223372036854775808','PROVIDER_UNAVAILABLE'],
+    [s=>s.outputs[0].datum.fields[6]={constructor:0,fields:[{bytes:f.ownerKeyHash}]},'INVALID_INPUT'],
   ];
-  for (const mutate of mutations) {
+  for (const [mutate,code] of mutations) {
     const {wallet,snapshot}=setup();mutate(snapshot);
-    await assert.rejects(wallet.read(f.accountId));
+    await assert.rejects(wallet.read(f.accountId),{code});
   }
 });
 

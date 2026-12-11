@@ -19,8 +19,9 @@
   },
   "dependencies": {
     "@harmoniclabs/cbor": "1.6.0",
-    "@meshsdk/core": "2.0.1",
+    "@meshsdk/common": "2.0.1",
     "@meshsdk/core-cst": "2.0.1",
+    "@meshsdk/transaction": "2.0.1",
     "@warppact/v1": "1.0.0",
     "blakejs": "1.2.1"
   },

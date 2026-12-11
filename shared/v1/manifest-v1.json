@@ -4,7 +4,7 @@
   "algorithm": "SHA-256 over exact file bytes",
   "files": {
     "on-chain/aiken.lock": "8913d28251013ccbd2c62bfcfafd47ed53647135e23151b368971f72891ab05b",
-    "package-lock.json": "b96cd812fefe5ed233cc9762ebc3f6708b7e4f5d87a5c0e25a820447734bc957",
+    "package-lock.json": "f12aa20f2dfc8f25efd104b9e94b2d9e46432ceb66e3ec9b662a63ae08233157",
     "shared/v1/README.md": "4c492a3b17fc34b0b2f5011b32c881676c0e4ec5c6fdacf5475cb4608bb5b472",
     "shared/v1/fixtures/abi-v1.json": "ca7c590adb5d2967622dbd60ac6c7222bf3838daff2a5f6a204035e17b5a60e0",
     "shared/v1/fixtures/cases-v1.json": "37c5a774265841d3c3b2176c7c451c8d647960bf1baa13864c9754a8d6d063e9",
