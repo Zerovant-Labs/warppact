@@ -1893,6 +1893,34 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E06-T02-PR26",
+  "revision": "WP-PLAN-R2",
+  "owner": "E06",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-11T21:15:00Z",
+  "acceptedBy": "technical lead (authorized merge on acceptance), lead review",
+  "pr": "#26",
+  "head": "3c0a508dbce0186ef4fc7d362cb9a60a9cb6cd1a",
+  "base": "dd3dc914f23e3f836d4e15cd2d7ea553599ee9bb",
+  "merged": "896328ffcb3e7710e9c7dc5777c78ae78e6c29f3",
+  "mergedAtUTC": "2026-12-11T21:12:07Z",
+  "tree": "694c1d8cb3d35e60642a48a4eb30efd77305ab3d",
+  "mergedTreeEqualsHead": true,
+  "writers": "Dimank92 (E06 before HANDOFF-E06-H3-H4) and GP-07 (current sole E06 writer); PR #47 merged into the E06 branch as d1e45df.",
+  "evidence": [
+    "CI run 48870117104 on the head: classify, fast, strict, ci-required SUCCESS",
+    "Lead: E06-T01 + E06-T02 44/44, 0 skipped, log SHA-256 c018f43e6007c04543d528cff661cf701646657d0a52986c0fbff27543182a07 (throwaway clone, npm ci, builds)",
+    "Ownership: 11 E06 paths; inventory 242; gitleaks clean on develop..head"
+  ],
+  "findingsClosed": "PR #26 F1/F2 (pending/stale refusal, clock read at submit) and wording, PR #47 Low 1 (allow-list confidence !== 'confirmed', regression unit_payment_unrecognized_confidence). Low 2 needs no rewrite.",
+  "notIncluded": "verification/E06/E06-T02-gateway.test.mjs stays a separate increment.",
+  "progressNote": "planning/progress/E06.md at the head still describes pre-merge state (53ac97f BEHIND, 'not committed'). Superseded by this entry; E06 corrects it in its next commit.",
+  "dependents": "E06-T03 gated on E06-T02 (PASSED), E05-T01, G2 and G5."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
