@@ -56,6 +56,15 @@ test('handshake negotiates tools only and lists six closed tool schemas',async t
   }
 });
 
+test('wallet_pay tells the agent that a successful call is not a successful payment',async t=>{
+  const {client}=await connect(t);
+  const {description}=(await client.listTools()).tools.find(tool=>tool.name==='wallet_pay');
+  assert.match(description,/successful call does not mean the payment succeeded or settled/);
+  assert.match(description,/inspect the returned phase/);
+  assert.match(description,/rejected, failed and reconciliation_required are not confirmed payments/);
+  assert.match(description,/after any unknown outcome repeat the same key and intent\. A new key is a new payment\./);
+});
+
 test('no task capability: task methods are unknown and a task-augmented payment sends nothing',async t=>{
   const {client,gateway}=await connect(t);
   for(const method of ['tasks/list','tasks/get','tasks/result','tasks/cancel'])

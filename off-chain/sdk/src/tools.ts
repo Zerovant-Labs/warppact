@@ -27,7 +27,7 @@ export const TOOLS:readonly Tool[]=[
   tool('wallet_balance','Read the bound account: principal, reserve and spendable lovelace.',{},[]),
   tool('wallet_permissions','Read the owner-granted policy and which payment kinds are allowed now.',{},[]),
   tool('wallet_preview','Check a payment against the policy and show its amount, recipient and cost bounds. Pays nothing.',{intent},['intent']),
-  tool('wallet_pay','Pay from the bound account. intentKey is a UUIDv4 you create and keep: after any unknown outcome repeat the same key and intent. A new key is a new payment.',
+  tool('wallet_pay','Pay from the bound account. A successful call does not mean the payment succeeded or settled: inspect the returned phase. Only confirmed is a confirmed payment; rejected, failed and reconciliation_required are not confirmed payments, and earlier phases are still in progress (check with wallet_status). intentKey is a UUIDv4 you create and keep: after any unknown outcome repeat the same key and intent. A new key is a new payment.',
     {intent,intentKey:{type:'string',pattern:UUID}},['intent','intentKey'],false),
   tool('wallet_status','Read an operation. Set waitMs to poll until it settles or the time runs out.',
     {opId,waitMs:{type:'integer',minimum:0,maximum:MAX_WAIT_MS}},['opId']),
