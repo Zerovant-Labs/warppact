@@ -285,6 +285,7 @@
     "verification/E05/E05-T03.test.mjs": "E05",
     "verification/E05/fixture-gateway.mjs": "E05",
     "verification/E06/E06-T01.test.mjs": "E06",
+    "verification/E06/E06-T02-gateway.test.mjs": "E06",
     "verification/E06/E06-T02.test.mjs": "E06",
     "verification/E07/E07-D.test.mjs": "E07",
     "verification/E07/E07-Q.test.mjs": "E07",

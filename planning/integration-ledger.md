@@ -1136,6 +1136,104 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
 }
 ```
 
+```json
+{
+  "id": "H1-WINDOW-POLICY-2026-12-11",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "approvedBy": "technical lead, 2026-12-11",
+  "state": "PASSED",
+  "policy": "Exclusive H1 strict windows for E03-T02 (PR #34) and CI0 (PR #29) are serialized. If both final synced heads are ready at the same time, CI0 goes first (it unlocks E01-T03 -> G1 -> E07-D -> E02-P). If E03 is ready first, it is granted its window without waiting for E07. develop is frozen for the duration of each strict run; evidence is reused where D11 permits and only mandatory or affected checks are rerun.",
+  "commerceRequirement": "Explicit 'npm test --workspace @warppact/commerce' remains mandatory in every acceptance and lead PR check until PR #29's aggregate test orchestration is merged and its live CI run is verified.",
+  "h4": "H4 is being provisioned as an independent verification support host. No capacity allocated until its eligibility and readiness are confirmed; E06/E07 ownership unchanged."
+}
+```
+
+```json
+{
+  "id": "E03-T02",
+  "revision": "WP-PLAN-R2",
+  "owner": "E03",
+  "host": "H1 (Claude Code writer, B09 handoff)",
+  "state": "PASSED",
+  "pr": "#34",
+  "head": "d5529c23f62c79c0c6f1b15fdfb94e02b6f2658f",
+  "tree": "f5f7e4d94f36cab4f48bf0c226c14507a4d11662",
+  "base": "5974d7455fa0d310d9b7afb8d46af449f9fa1cf2",
+  "merged": "e2bbeddeba926dbd1f25a4664e49024930d46a5c",
+  "mergedAtUTC": "2026-12-11T10:43:05Z",
+  "mergedTreeEqualsHead": true,
+  "evidence": [
+    "Strict on exact head in lead-released exclusive H1 window (10:30:35Z-10:37:53Z, exit 0, develop frozen): log 70,423 bytes SHA-256 bc133965df988d2d50282b60073f3f1e40dbafb7e81fac93e63fff9c708230ce (verified by lead); Aiken 581/0, inventory 230, imports 57, artifacts 30, devnet smoke height 35, scaffold integration 10/10; clean teardown.",
+    "Explicit commerce node:test (LEAD-RUNNER-SCOPE requirement): npm test --workspace @warppact/commerce 39/39, log 69b0669629c014438391104294df4aa49e21930fb6fd854f93e5eb672eb5702d; V1 + E03-T01 + E03-T02 50/50, log dca292c20f5e507d31b4e8e3968ed341e85c9c9dd7fec9290d7901174319b90c (hashes verified by lead, same head).",
+    "Earlier failed strict on 4f7685a (log 25e145e9…) preserved; cause fixed by LEAD-RUNNER-SCOPE (PR #35).",
+    "Lead: ownership 14 E03 paths, diff check, gitleaks."
+  ],
+  "dep_e03_bounds": "Lead verified all x402/zod entry points in off-chain/commerce/src receive bounded input: merchant HTTP GET-only, no body, duplicate payment headers rejected, PAYMENT-SIGNATURE <= 65536 base64 chars; normalizeProof: closed keys, transaction <= 43692 chars / 32768 bytes, nonce via V1 schema, strings <= 256, terms checked against stored quote, before PaymentPayloadSchema.safeParse; inspectProof: same payload bounds before decodeCardanoTransaction; parsePaymentRequired: header <= 16384, closed keys, exactly one offer validated by V1 schema, before PaymentRequiredSchema.safeParse; remote responses <= 65536 bytes (declared and streamed). Negative tests cover oversized header, transaction, nonce, payTo, facilitator body and support document. Condition satisfied for E03-T02; upstream zod advisory remains open, recheck at G4, G5 and release.",
+  "scope": "Fixture-backed merchant/facilitator and scaffold devnet only. No script-funded x402 purchase, public facilitator probe, Preprod transaction, signer use or G4 claimed.",
+  "dependents": "Per plan 07: E03-P needs E03-T01, E03-T02 and E02-P (WAITING on E02-P); E03-T03 needs E03-T02, E03-P and G2 (WAITING). Nothing newly fully released."
+}
+```
+
+```json
+{
+  "id": "CI0-PR29-MERGED",
+  "revision": "WP-PLAN-R2",
+  "owner": "E07",
+  "gate": "CI0",
+  "state": "IN_PROGRESS",
+  "pr": "#29",
+  "supersedes": "#14",
+  "head": "94ee8bb7c9152f86ec131ce15baa9f19f9dd73ad",
+  "tree": "294e7f2851526a459bd64fc0d817753615d14ba8",
+  "base": "e2bbeddeba926dbd1f25a4664e49024930d46a5c",
+  "merged": "ed23984c6b75e6ebd493ab15f5197242af8d7524",
+  "mergedAtUTC": "2026-12-11T11:28:30Z",
+  "mergedTreeEqualsHead": true,
+  "evidence": [
+    "Lead strict on H1 (clean checkout, exclusive window, develop and head frozen): just build && CARDANO_INIT_REQUIRE_DEVNET=1 just test, 11:11:56Z-11:19:35Z, exit 0; log 90,819 bytes SHA-256 b2f8efdb393a36b91def7297296cd97b68d21c6ffe3aff21538bbb1637cb649b; Aiken 581/0, foundation 15/15, inventory 236, imports 57, artifacts 30 (manifest a6c6e417...), scaffold unit 9 + 1 deferred, workspace node:test 39/39 (now collected by strict), devnet height 36, integration 10/10, clean teardown.",
+    "Lead on same built tree: E07-T01 10/10 via symlinked TMPDIR (R6 test included); explicit commerce 39/39; ownership 12 E07 paths; diff check; gitleaks.",
+    "R6 RESOLVED: all four main guards compare realpathSync of import.meta.url and argv[1]; only planning/progress/E07.md changed after reviewed fix b22c755d.",
+    "Live PR runs 48766565433 (b22c755d+e2bbedd) and 48770580924 (94ee8bb7): classify, fast (238/238), strict success on Linux; ci-required failed closed on BOOTSTRAP_UNTRUSTED as designed (develop lacked trusted scripts)."
+  ],
+  "remaining": [
+    "Trusted push run on develop ed23984 green including ci-required",
+    "Positive canary PR passes ci-required",
+    "Negative canary PR fails ci-required",
+    "Technical lead configures ruleset requiring ci-required on develop; lead verifies enforcement",
+    "Then CI0 PASSED and E01-T03 released"
+  ],
+  "freeze": "develop frozen until CI0 bootstrap integration completes (technical lead instruction)."
+}
+```
+
+```json
+{
+  "id": "VERIFY-CONCERN-E04-ECONNRESET-LINUX",
+  "revision": "WP-PLAN-R2",
+  "owner": "E04",
+  "state": "PASSED",
+  "related": "PR #33",
+  "evidence": "GitHub Actions Linux runs 48766565433 and 48770580924 fast job: E04-T01 duplicate-intent, concurrent_limit and impostor-socket tests ok, 0 uncaught exceptions. Linux verification limitation recorded for PR #33 is cleared."
+}
+```
+
+```json
+{
+  "id": "HANDOFF-E06-H3-H4",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "RECORDED",
+  "approvedBy": "technical lead, 2026-12-11",
+  "change": "E06 writer moved from H3 to H4 (GP-07). Original H3 E06 writer confirmed stopped by the technical lead; exactly one E06 writer. E07 remains exclusively under Dimank92 on H3.",
+  "registry": "tools/ownership/registry.json: add verification/E06/E06-T02-gateway.test.mjs -> E06 (lead-owned registry change, approved by the technical lead).",
+  "reportedEvidence": "H4 reports 48/48 across the E06 and optional G3 gateway compatibility suites (operator report; not lead-verified).",
+  "writerIdentity": "tools/ownership/writers.json still lists E06 under fork Dimank92/warppact branch feat/e06-web-wallet. If H4 pushes from a different GitHub identity or fork, a separate lead-reviewed writers.json change is required before its PRs pass CI writer checks.",
+  "batch": "Held on foundation/f0 for the first lead batch after CI0 acceptance; not merged while develop is frozen for CI0 bootstrap.",
+  "openItems": "PR #26 (E06-T02 payment preview, head 213cc813): two outstanding findings requested from E06 for lead review."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
