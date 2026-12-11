@@ -1082,6 +1082,36 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
 }
 ```
 
+```json
+{
+  "id": "E05-T02",
+  "revision": "WP-PLAN-R2",
+  "owner": "E05",
+  "state": "PASSED",
+  "pr": "#31",
+  "head": "8b59565a615aab5d5c0cf9120632936972875505",
+  "tree": "f0d3d202faf033c90a45bbf8c1db1cfbe2392a23",
+  "base": "f1a302d42bc6444809149b7d99342360b7c8f709",
+  "merged": "1d0c07c814e6596ffdd34399f8fa7ebc9011bb55",
+  "mergedAtUTC": "2026-12-11T09:20:00Z",
+  "mergedTreeEqualsHead": true,
+  "evidence": [
+    "Commit-tier evidence reused: log commit-t02.log SHA-256 ed60758f7153bc79217a1eb5d426c97117fc796714840003163189ef35e4272a (hash verified by lead): just build, V1 11/11, E05-T01 20/20, E05-T02 25/25, 0 skipped, imports 52, inventory 222. Ran on code tree bd464ac (35e60a4); head differs only in planning/progress/E05.md (lead-verified).",
+    "Lead: ownership 7 E05 paths (base/head from E05 worktree), diff check, gitleaks over new commits.",
+    "Strict NOT_RUN: not required by D11 (no strict trigger path in diff; E05-T02 is not a strict task)."
+  ],
+  "scope": "Fixture-only stdio MCP server, tools and launcher example. No live gateway or chain claims.",
+  "dependents": "E05-T03 remains gated by G5 (E04-T03).",
+  "mcpDisposition": {
+    "advisory": "GHSA-22jm-h49p-29qw (experimental tasks not tied to the creating session), @modelcontextprotocol/sdk >=1.24.0 <1.32.0; installed 1.26.0",
+    "moduleLoading": "server/index.js imports ExperimentalServerTasks and experimental/tasks/helpers at module load; loading is confirmed.",
+    "behaviourReachability": "NOT REACHABLE under the implemented configuration: (1) Protocol registers tasks/get, tasks/result, tasks/list and tasks/cancel handlers only when a taskStore option is supplied; createAgentServer supplies none (shared/protocol.js ~37-150). (2) Server capabilities are exactly {tools:{}} with no tasks entry; no tool declares task execution. (3) For a request carrying params.task, Protocol calls assertTaskHandlerCapability before the handler (shared/protocol.js 357-363), which throws without capabilities.tasks.requests.tools.call, so a task-augmented wallet_pay never reaches the gateway. E05-T02 tests assert: task methods -> -32601; task-augmented wallet_pay rejected with 0 gateway requests; no HTTP, SSE, auth or task-store module loaded; server sources import only stdio, server and types modules.",
+    "otherMcpAdvisories": "HTTP transport, bearer-auth, HTTP-client/OAuth advisories require modules that are not loaded (asserted by the reachability test).",
+    "conditions": "Disposition holds only while: stdio transport only; no taskStore; no tasks capability; one server/transport per process; the reachability and import tests remain. Any change to these requires a new lead review. Recheck at G6 and release. No upgrade to 1.32.2 without a separate reviewed decision."
+  }
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
