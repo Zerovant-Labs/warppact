@@ -1654,6 +1654,95 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "LEDGER-PR48",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-11T20:12:00Z",
+  "approvedBy": "technical lead, directive D1 (2026-12-11)",
+  "pr": "#48",
+  "head": "c2f31308e497da926c0de2c9fc44dee800f6de97",
+  "base": "98a765f9616d8f01ae5f48b5d93adab27b23bb9e",
+  "merged": "dd3dc914f23e3f836d4e15cd2d7ea553599ee9bb",
+  "mergedAtUTC": "2026-12-11T19:56:57Z",
+  "mergeMethod": "ordinary merge commit, --match-head-commit c2f31308",
+  "tree": "a990a93cad6f678d99f7088391ed7f5071dcd4ec",
+  "mergedTreeEqualsHead": true,
+  "checks": "PR head: classify, fast, strict, ci-required SUCCESS on the latest base. develop CI run 48863585333 (push dd3dc914): classify, fast, strict, ci-required SUCCESS.",
+  "attribution": "Commit c2f3130 carries a Co-Authored-By trailer contrary to the lead's attribution preference; history is not rewritten."
+}
+```
+
+```json
+{
+  "id": "DIRECTIVE-TL-2026-12-11-D1-D7",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-11T20:12:00Z",
+  "approvedBy": "technical lead",
+  "decisions": [
+    "D1 merge PR #48 (done, LEDGER-PR48).",
+    "D2 schedule compression approved for execution overhead only: parallelize what plan 07 allows, prepare handoffs and operator prerequisites early, avoid repeated unchanged verification, prioritize critical-path reviews, drop optional and cosmetic work; D11, exclusive devnet windows and every acceptance criterion unchanged. H66/H76/H78 unchanged; the estimated H75 is not an approved schedule.",
+    "D3 signer decision pending: needs E04's answers (Q1–Q3, S1/S4/S5) and E02's revision (S2/S3), then explicit technical-lead approval. No implementation.",
+    "D4 E07-D highest priority; bring the deployment authorization request once R1/R2, required CI and sanitized dry-run evidence are ready. No public transaction authorized.",
+    "D5 continue hosted x402; no fallback solely for schedule; B03 conditions, the 4 h self-hosted budget and H42 cutoff unchanged; never claim fixture or direct ADA as x402 settlement.",
+    "D6 E07 E07-D; E06 #47 integration and #26 acceptance; E02/E04 design only; E03 gated on E02-P; E01/E05 stopped.",
+    "D7 reporting."
+  ]
+}
+```
+
+```json
+{
+  "id": "E07-D-REVIEW-R1R2",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "IN_PROGRESS",
+  "recordedAtUTC": "2026-12-11T20:12:00Z",
+  "pr": "#46",
+  "head": "20eaf9226c264bf7784d44f9a2a6ae61b8922864",
+  "tree": "1cd2a85f7137aad28b3eae54b4644690ae6e6ef9",
+  "r1": "Accepted in review, pending strict CI on the head: non-overridable Preprod genesis pin on all paths; exact /genesis era values; fixed checkpoint height 5215715 slot 134598619 hash a31c9616f0eb18b62f738b160c0bff1036f2713a7ca5ab00108773d995bcf5d4 matched against the provider; overrides refused. Lead cross-check 2026-12-11T20:0xZ: official peer snapshot (NetworkMagic 1, same slot and hash) and Koios (height 5215715, same slot and hash).",
+  "r2": "Placeholder refusal, unsigned bodies from actual UTxOs without key reads (skipOwnerKeyRead), owner-key and ADA-only collateral checks, full preview and pre-prompt digest stop reviewed. Open: (a) technical-lead decision on a review digest that excludes the validity interval (lead recommends acceptance with b); (b) required addition: live check of the Create interval against the current slot and ttl, with a negative test.",
+  "ci": "classify, fast SUCCESS; strict running at 20:11Z.",
+  "nextAction": "Strict green; (b); writer confirmation (WRITER-CONCERN-E07); operator dry run with the sanitized JSON; then the deployment authorization request to the technical lead."
+}
+```
+
+```json
+{
+  "id": "WRITER-CONCERN-E07",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "BLOCKED",
+  "recordedAtUTC": "2026-12-11T20:12:00Z",
+  "observation": "20eaf92 on feat/e07-verification-release was committed in a new H1 worktree (wt/E07, created 2026-12-11T19:42Z) and pushed at 19:54:08Z under the lead account. Earlier E07 commits and the recorded writer are Dimank92 on H3 (writers.json, HANDOFF-E06-H3-H4). No handoff entry records the change.",
+  "required": "The technical lead confirms the single current E07 writer and that the other has stopped; the lead records the handoff (and a writers.json change if fork pushes continue). Until then E07-D is not recorded as accepted; content review continues."
+}
+```
+
+```json
+{
+  "id": "DEC-E02-SIGNER-REVIEW-R2",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "WAITING",
+  "recordedAtUTC": "2026-12-11T20:12:00Z",
+  "subject": "E02 revised proposal at feat/e02-wallet-engine 8445a15 (pushed 19:33Z, before the 19:36Z lead review).",
+  "acceptedInReview": "Backend placement off-chain/engine/src/signer.ts (E02), no E04 file change; D1 no durable record with a monotonic-clock quarantine; quarantine-end promise for E04-T02 log lines; the two BUSY meanings; clearStaleSocket corrected to a liveness probe; per-input keying with the chained-body trade-off recorded as a limitation.",
+  "open": [
+    "S2 fixed 241 s quarantine (E02)",
+    "S3 refuse a body without ttl, with tests (E02)",
+    "S1 operator time-sync check (E02) and the E04-T02 skew refusal (E04)",
+    "E04's own record of agreement, S4 and S5 (E04)"
+  ],
+  "e04": "No E04 comment or commit as of 20:11Z; the agreement appears only as a cross-session note in E02's README."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
