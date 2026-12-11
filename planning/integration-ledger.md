@@ -1796,6 +1796,36 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "DEC-E02-SIGNER-PROPOSAL-FINAL",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "READY_FOR_REVIEW",
+  "recordedAtUTC": "2026-12-11T21:00:00Z",
+  "awaiting": "Explicit technical-lead approval (directive D3). No implementation before approval.",
+  "sources": [
+    "E02 design at feat/e02-wallet-engine 791a016 (off-chain/engine/README.md, 'Signer equivocation guard')",
+    "E04 answers by cross-session message to the lead (2026-12-11 ~20:55Z); E04's own GitHub/progress record is pending its operator's approval"
+  ],
+  "ownership": "Guard inside createDelegateSigner in off-chain/engine/src/signer.ts plus verification/E02 tests (E02). No E04 worker, store, socket or V1 change. E04-T02 (E04 paths) adds: the quarantine start/end log lines, the clock check below, and a gateway test that a backend BUSY gives a terminal failed operation and that a new intent key works after the guard clears.",
+  "rules": [
+    "Refuse a body without ttl, or with validToSlot different from the body's ttl (SIGN_DENIED).",
+    "Refuse unless slotTime(ttl) ≤ now + W, W = (ttlSlots+1) × slotLengthMs (31 s pinned; cap 121 s; slot length ≤ 1000 ms enforced).",
+    "One live body per (accountId, inputRef): same body re-signs to identical bytes; a different body gets BUSY until slotTime(ttl) + M (M 30 s default, max 120 s); at most 4 live records per account."
+  ],
+  "restart": "No durable record. A fixed 241 s quarantine on a monotonic clock after each signer start: every request gets BUSY, and the end is exposed as a promise. Covers any body signed by an earlier process under any configuration.",
+  "clock": "Assumption: the signer clock agrees with chain time within M/2. Controls: OS time sync plus the E02-P operator check (NTP within ±1 s, local clock no more than 2 s behind the tip, tip under 120 s old, at A3 and after any sleep or clock change). E04-T02 refuses with PROVIDER_UNAVAILABLE before signing when the local clock is more than 2 s behind preview.point's tip, or the tip is more than 120 s old (operations.ts between previewFor and authorizePay). A fast clock is bounded only by OS sync and the operator check: this is the recorded limitation.",
+  "idempotency": "Within the guard window the same body gives identical bytes. During quarantine it gives BUSY. The gateway never re-signs: authorizePay has one call site (operations.ts:85), rebroadcast uses only the stored signed_cbor and tx_id (reconcile.ts:117–125), and the bytes are dropped only at finality.",
+  "reconciliation": "A pipeline BUSY is thrown before the attempt commit (operations.ts:85 vs :88), so no signed attempt exists. terminate sets open=0 and settled=1, which releases the reservation; reconciliation reads only rows with a tx_id. The agent sees a failed operation with BUSY, retryable=false and the opId. The new-intent-key guidance stays in E05's wallet_pay text; no V1, E04 or E05 change.",
+  "limitations": [
+    "One signer process per delegate key is operational only (runbook); the later signer's quarantine covers the earlier one.",
+    "Per-input keying does not refuse a chained body that spends an earlier attempt's unconfirmed output. That is not equivocation: it stays bounded by the validator's budget and cap, and the honest gateway reads only depth ≥ 2.",
+    "241 s of BUSY after every signer start."
+  ]
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
