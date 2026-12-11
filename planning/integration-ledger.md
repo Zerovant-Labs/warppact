@@ -2125,6 +2125,59 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E07-D",
+  "revision": "WP-PLAN-R2",
+  "owner": "E07",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-11T22:49:37Z",
+  "acceptedBy": "technical lead (merge authorized after independent on-chain verification), lead review",
+  "pr": "#46",
+  "head": "309fd27041af170f954237a1bb9653f5ef496c78",
+  "merged": "b450fa6437a7f13867bbfded083bf95956949b3a",
+  "mergedAtUTC": "2026-12-11T22:48:52Z",
+  "tree": "e8be2c6dba9182153099f5c14aa99855e678241f",
+  "mergedTreeEqualsHead": true,
+  "artifact": {
+    "name": "deployment-v1",
+    "path": "release/preprod/manifest-v1.json",
+    "sha256": "3284048e4f3b18c55e8119329aa3dfffa909312da05b4c26dfdbb5cee91eb17c",
+    "manifestCommit": "46a40b609e95bd991c601352554103c979511d87"
+  },
+  "deployment": {
+    "network": "preprod",
+    "accountId": "preprod:0a58a5167aa073ddc95e619a546a18ea98754eeeb115de63cb6ea8c3.5750",
+    "scriptAddress": "addr_test1wq993fgk02s88hwftese54r2rr4fsa2wa6c3thnredh23sc68vqc3",
+    "referenceTxOutRef": "a1b7dc91f159a82a0f181e454b9317ed2e4f51ed1a73e99b4ffd1642678e2580#0",
+    "creationTxId": "cdc2593f8fc5ed8c9dc71cc0ad1db09b8c96ac32ad4c5f91d1fdabc163e40245",
+    "sourceSha": "5d904f350c40c84e5009faf27e5489039d4193a8"
+  },
+  "evidence": [
+    "CI run 48888599808 on the head: classify, fast, strict, ci-required SUCCESS (strict passed on rerun of failed jobs; first attempt failed on the devnet faucet 'Topup failed' in the untouched scaffold contract integration test)",
+    "Lead: E07-D + E07-T02 10/10 on the head; manifest unchanged by test runs",
+    "Operator independent read-only checker (sha256 3e05e61f…928d, ~/warppact-ops/manifest-verify.log): ALL CHECKS PASSED at tip 5518229 — reference depth 201, Create depth 109, canonical blocks, reference holds 0a58…c3 and unspent, holder not script/owner, seed spent by Create, one account output with exactly 30 tADA + 1 marker, unspent, marker minted once, datum 121[1,0,5000000,122[],0,0,122[],0,122[],0] (version 1, seq 0, reserve 5000000, empty mandate)",
+    "Offline: validateExpectedManifest, blueprint SHA, genesis pin and applied script re-derivation pass"
+  ],
+  "openFindings": "E07D-5 root cause not confirmed (sanitized diagnostics and bounded GET retries in place).",
+  "dependents": "E02-P RELEASED (A1–A3 retained); E07-Q RELEASED."
+}
+```
+
+```json
+{
+  "id": "RELEASE-E02-P-E07-Q",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "IN_PROGRESS",
+  "recordedAtUTC": "2026-12-11T22:49:37Z",
+  "approvedBy": "technical lead",
+  "E02-P": "Released to E02 (H1 session). Prerequisites E02-T02, E07-D, E04-T01 PASSED. A1 (before funding), A2 (before any Preprod transfer), A3 (before any engine Preprod read) each require posted evidence and explicit lead/TL approval; A4/A5 unchanged. DEC-E02-SIGNER implemented within E02-P with tests and green CI before any live Pay. No broadcast without TL authorization.",
+  "E07-Q": "Released to E07 (H1 wt/E07). Versioned system suite; no Preprod transactions; E07-T03 stays gated on E07-Q, G6, G7.",
+  "unchanged": "All WP-PLAN-R2 dependencies: E02-T03 (E02-P, G1), E03-P (E02-P, E03-T01, E03-T02), E03-T03, E04-T02, E05-T03, E06-T03, E07-T03, E07-R, LEAD-SUBMIT."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
