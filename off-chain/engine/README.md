@@ -74,6 +74,168 @@ The worker re-checks `inputRef` and `validToSlot`, and the engine's `authorizePa
 2. A loopback worker-and-client round trip with a synthetic key and account.
 3. The real seam, using the operator's key file, only on the authorized host after E07-D.
 
+## macOS A1 provisioning with existing identities
+
+Prepared on macOS 27.3 for the operator's admin terminal. The role names below are new OS service accounts. The owner, delegate and merchant remain the existing E07-D identities. The delegate key moves into signer custody. Stop all processes using that delegate key before the move and keep them stopped. The owner key stays in operator custody.
+
+Commands were checked against this host's `dscl(1)`, `dseditgroup(8)`, `install(1)` and the merged E04 preflight. The standalone preflight bundle built and imported successfully. Privileged provisioning and key transfer have not been executed. Directory-service creation can stop partway. If a command fails, inspect the records and completed paths before resuming at the failed step. The initial absence checks deliberately stop a full replay over existing records.
+
+Run the following blocks in one `/bin/bash` session from the E02 worktree. Choose unused numeric IDs automatically from the local user/group records. Provision during an exclusive administrator window so another administrator cannot allocate the same IDs concurrently. Each account uses the existing `staff` primary group and has a disabled password and login shell. Only the gateway is added to the dedicated IPC group. The signer owns the IPC directory and needs no supplementary IPC membership. Apple's directory-service examples describe these account attributes. [Apple Shell Scripting Primer](https://developer.apple.com/library/archive/documentation/OpenSource/Conceptual/ShellScripting/StartingPoints/StartingPoints.html)
+
+```bash
+set -euo pipefail
+set +x
+cd /Users/integral0830/warppact-work/wt/E02
+export WP_SIGNER_USER=warppactsigner
+export WP_GATEWAY_USER=warppactgateway
+export WP_AGENT_USER=warppactagent
+export WP_IPC_GROUP=warppactipc
+export WP_E02P_ROOT=/opt/warppact-e02p
+export WP_E02P_ALLOCATION=/Users/integral0830/warppact-ops/e02p-allocation.json
+export WP_DELEGATE_KEY_FILE="$WP_E02P_ROOT/key/delegate.skey"
+WP_SOURCE_NODE="$(command -v node)"
+test "$("$WP_SOURCE_NODE" --version)" = v22.22.0
+test ! -e "$WP_E02P_ROOT"
+test ! -L "$WP_E02P_ROOT"
+for role in "$WP_SIGNER_USER" "$WP_GATEWAY_USER" "$WP_AGENT_USER"; do
+  if dscl . -read "/Users/$role" >/dev/null 2>&1; then
+    echo "Role already exists. Inspect it before resuming." >&2
+    exit 1
+  fi
+done
+if dscl . -read "/Groups/$WP_IPC_GROUP" >/dev/null 2>&1; then
+  echo "IPC group already exists. Inspect it before resuming." >&2
+  exit 1
+fi
+WP_NEXT_ID="$(
+  { dscl . -list /Users UniqueID; dscl . -list /Groups PrimaryGroupID; } |
+    awk 'BEGIN {n=500} $2+0>n {n=$2} END {print n+1}'
+)"
+sudo -v
+for role in "$WP_SIGNER_USER" "$WP_GATEWAY_USER" "$WP_AGENT_USER"; do
+  sudo dscl . -create "/Users/$role"
+  sudo dscl . -create "/Users/$role" UniqueID "$WP_NEXT_ID"
+  sudo dscl . -create "/Users/$role" PrimaryGroupID 20
+  sudo dscl . -create "/Users/$role" GeneratedUID "$(uuidgen)"
+  sudo dscl . -create "/Users/$role" RealName "$role"
+  sudo dscl . -create "/Users/$role" NFSHomeDirectory /var/empty
+  sudo dscl . -create "/Users/$role" UserShell /usr/bin/false
+  sudo dscl . -create "/Users/$role" Password '*'
+  sudo dscl . -create "/Users/$role" IsHidden 1
+  WP_NEXT_ID=$((WP_NEXT_ID + 1))
+done
+sudo dseditgroup -o create -i "$WP_NEXT_ID" "$WP_IPC_GROUP"
+sudo dseditgroup -o edit -a "$WP_GATEWAY_USER" -t user "$WP_IPC_GROUP"
+
+sudo install -d -o root -g wheel -m 0755 "$WP_E02P_ROOT"
+sudo install -d -o root -g wheel -m 0755 "$WP_E02P_ROOT/tools"
+sudo install -d -o "$WP_SIGNER_USER" -g "$WP_IPC_GROUP" -m 02750 "$WP_E02P_ROOT/signer"
+sudo install -d -o "$WP_SIGNER_USER" -g staff -m 0700 "$WP_E02P_ROOT/key"
+sudo install -d -o "$WP_GATEWAY_USER" -g staff -m 0700 "$WP_E02P_ROOT/gateway"
+sudo install -d -o "$WP_AGENT_USER" -g staff -m 0700 "$WP_E02P_ROOT/agent"
+sudo chmod -N "$WP_E02P_ROOT" "$WP_E02P_ROOT/tools" "$WP_E02P_ROOT/signer" \
+  "$WP_E02P_ROOT/key" "$WP_E02P_ROOT/gateway" "$WP_E02P_ROOT/agent"
+
+WP_BUILD_DIR="$(mktemp -d /private/tmp/e02p-a1-tools.XXXXXX)"
+node_modules/.bin/esbuild off-chain/gateway/src/signer-ipc.ts \
+  --bundle --platform=node --format=esm --outfile="$WP_BUILD_DIR/signer-tools.mjs"
+sudo install -o root -g wheel -m 0755 "$WP_SOURCE_NODE" "$WP_E02P_ROOT/tools/node"
+sudo install -o root -g wheel -m 0644 "$WP_BUILD_DIR/signer-tools.mjs" "$WP_E02P_ROOT/tools/signer-tools.mjs"
+sudo install -o root -g wheel -m 0644 "$WP_E02P_ALLOCATION" "$WP_E02P_ROOT/tools/allocation.json"
+export WP_NODE="$WP_E02P_ROOT/tools/node"
+sudo -u "$WP_SIGNER_USER" env -i PATH=/usr/bin:/bin \
+  "$WP_NODE" --disable-sigusr1 --version
+```
+
+The root-owned Node copy removes the signer's dependency on the operator's nvm home. On this host, `otool -L` showed only Apple system libraries for the Node binary. The bundled tool exposes E04's existing `createIpcSecret` and `prepareSignerEnvironment` without requiring access to the operator's checkout. Generate the IPC authentication secret as the signer. It authenticates IPC and creates no blockchain identity.
+
+```bash
+sudo -u "$WP_SIGNER_USER" env -i PATH=/usr/bin:/bin \
+  "$WP_NODE" --disable-sigusr1 --input-type=module - \
+  "$WP_E02P_ROOT/tools/signer-tools.mjs" "$WP_E02P_ROOT/signer/ipc.key" <<'JS'
+import {pathToFileURL} from 'node:url';
+const {createIpcSecret}=await import(pathToFileURL(process.argv[2]).href);
+createIpcSecret(process.argv[3]);
+console.log('IPC secret created with the merged E04 implementation');
+JS
+```
+
+Enter the existing delegate key's local path privately at the prompt. Transfer only that delegate key. The file must already be a regular, single-link file at mode 0600. The move preserves its restrictive mode. The original path disappears on success. This transfers the local copy's custody. The operator must confirm that other copies and previous processes cannot sign concurrently. Run the key self-check immediately after the move. A failed check leaves the key in the protected destination for operator investigation.
+
+```bash
+read -r -p 'Existing E07-D delegate key path (local path only): ' WP_EXISTING_DELEGATE_KEY
+sudo test -f "$WP_EXISTING_DELEGATE_KEY"
+sudo test ! -L "$WP_EXISTING_DELEGATE_KEY"
+test "$(sudo stat -f '%Lp' "$WP_EXISTING_DELEGATE_KEY")" = 600
+test "$(sudo stat -f '%l' "$WP_EXISTING_DELEGATE_KEY")" = 1
+sudo test ! -e "$WP_DELEGATE_KEY_FILE"
+sudo test ! -L "$WP_DELEGATE_KEY_FILE"
+sudo env -i PATH=/usr/bin:/bin "$WP_NODE" --input-type=module - \
+  "$WP_EXISTING_DELEGATE_KEY" "$WP_E02P_ROOT/tools/allocation.json" <<'JS'
+import {createPrivateKey,createPublicKey} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+const e=JSON.parse(readFileSync(process.argv[2],'utf8'));
+if(e.type!=='PaymentSigningKeyShelley_ed25519'||!/^5820[0-9a-f]{64}$/.test(e.cborHex??''))throw new Error('Source key format refused');
+const key=createPrivateKey({key:Buffer.from('302e020100300506032b657004220420'+e.cborHex.slice(4),'hex'),format:'der',type:'pkcs8'});
+const actual='5820'+Buffer.from(createPublicKey(key).export({format:'jwk'}).x,'base64url').toString('hex');
+if(actual!==JSON.parse(readFileSync(process.argv[3],'utf8')).delegateVkeyCborHex)throw new Error('Source is not the allocated delegate key');
+console.log('Source delegate public identity matched before custody transfer');
+JS
+sudo mv -n "$WP_EXISTING_DELEGATE_KEY" "$WP_DELEGATE_KEY_FILE"
+sudo test ! -e "$WP_EXISTING_DELEGATE_KEY"
+sudo chown "$WP_SIGNER_USER":staff "$WP_DELEGATE_KEY_FILE"
+sudo chmod -N "$WP_DELEGATE_KEY_FILE"
+unset WP_EXISTING_DELEGATE_KEY
+
+sudo -u "$WP_SIGNER_USER" env -i PATH=/usr/bin:/bin \
+  "$WP_NODE" --disable-sigusr1 --input-type=module - \
+  "$WP_DELEGATE_KEY_FILE" "$WP_E02P_ROOT/tools/allocation.json" <<'JS'
+import {createPrivateKey,createPublicKey} from 'node:crypto';
+import {readFileSync,lstatSync} from 'node:fs';
+const s=lstatSync(process.argv[2]);
+if(!s.isFile()||s.nlink!==1||(s.mode&0o777)!==0o600||s.uid!==process.getuid())throw new Error('Key metadata refused');
+const e=JSON.parse(readFileSync(process.argv[2],'utf8'));
+if(e.type!=='PaymentSigningKeyShelley_ed25519'||!/^5820[0-9a-f]{64}$/.test(e.cborHex??''))throw new Error('Key format refused');
+const key=createPrivateKey({key:Buffer.from('302e020100300506032b657004220420'+e.cborHex.slice(4),'hex'),format:'der',type:'pkcs8'});
+const actual='5820'+Buffer.from(createPublicKey(key).export({format:'jwk'}).x,'base64url').toString('hex');
+const expected=JSON.parse(readFileSync(process.argv[3],'utf8')).delegateVkeyCborHex;
+if(actual!==expected)throw new Error('Delegate public identity mismatch');
+console.log(JSON.stringify({delegateVkeyCborHex:actual,keySelfCheck:'passed as signer user'}));
+JS
+```
+
+Collect the public A1 layout evidence. Numeric group checks must show gateway membership and agent exclusion. Directory-service or identity-query errors stop the commands. Inspect `ls -lde` output for unexpected ACL entries on parents, directories and files. The E04 preflight does not detect ACLs.
+
+```bash
+id "$WP_SIGNER_USER"
+id "$WP_GATEWAY_USER"
+id "$WP_AGENT_USER"
+WP_IPC_GID="$(dscl . -read "/Groups/$WP_IPC_GROUP" PrimaryGroupID | awk '{print $2}')"
+WP_GATEWAY_GROUPS="$(id -G "$WP_GATEWAY_USER")"
+WP_AGENT_GROUPS="$(id -G "$WP_AGENT_USER")"
+case " $WP_GATEWAY_GROUPS " in
+  *" $WP_IPC_GID "*) echo gateway-in-ipc ;;
+  *) exit 1 ;;
+esac
+case " $WP_AGENT_GROUPS " in
+  *" $WP_IPC_GID "*) exit 1 ;;
+  *) echo agent-outside-ipc ;;
+esac
+WP_PRIMARY_MEMBERS="$(dscl . -search /Users PrimaryGroupID "$WP_IPC_GID")"
+test -z "$WP_PRIMARY_MEMBERS"
+sudo stat -f '%Su:%Sg %Mp%Lp %N' "$WP_E02P_ROOT" "$WP_E02P_ROOT/signer" \
+  "$WP_E02P_ROOT/signer/ipc.key" "$WP_E02P_ROOT/key" "$WP_DELEGATE_KEY_FILE" \
+  "$WP_E02P_ROOT/gateway" "$WP_E02P_ROOT/agent"
+sudo ls -lde /opt "$WP_E02P_ROOT" "$WP_E02P_ROOT/signer" \
+  "$WP_E02P_ROOT/signer/ipc.key" "$WP_E02P_ROOT/key" "$WP_DELEGATE_KEY_FILE"
+sudo -u "$WP_GATEWAY_USER" test -r "$WP_E02P_ROOT/signer/ipc.key"
+if sudo -u "$WP_AGENT_USER" test -r "$WP_E02P_ROOT/signer/ipc.key"; then exit 1; fi
+if sudo -u "$WP_GATEWAY_USER" test -r "$WP_DELEGATE_KEY_FILE"; then exit 1; fi
+if sudo -u "$WP_AGENT_USER" test -r "$WP_DELEGATE_KEY_FILE"; then exit 1; fi
+```
+
+Post only the identity-only DR-1 output, layout/membership output and signer-user self-check result for A1 approval. Record the operator's confirmation of exclusive delegate custody. A1 stays pending until the lead approves the complete packet. A2–A5 and the later real-key/Pay checkpoints retain their individual approvals. The signer process starts only after the approved A3 time-sync checks and implementation prerequisites.
+
 ## E02-P Preprod account provisioning on H1: operator runbook
 
 For the human operator. Prepared before E07-D; **nothing here has run against Preprod**. E02 does not create, read or export the operator's keys, does not submit transactions and starts no real E02-P integration until the lead formally accepts E07-D. Each checkpoint below names who approves it. A step is not done until its approval is recorded on PR #21 or in the ledger.
@@ -82,11 +244,13 @@ Run every command from the E02 worktree root (`$HOME/warppact-work/wt/E02`) afte
 
 ### Identities
 
+For macOS role provisioning and transfer of the existing delegate key, use [the A1 commands](#macos-a1-provisioning-with-existing-identities). The lead approved an E02-P-only extension of the E07-D owner key-file exception in the 2026-12-12 H1 session. The existing owner key stays under human operator control with all DEC-E07D-3 safeguards, including exact owner-hash verification, protected custody and individual transaction approvals. This approval resolves owner custody for E02-P. CIP-30 owner and recovery acceptance still requires its own evidence. Each live transaction requires separate authorization.
+
 All identities are disposable, Preprod-only and used for nothing else. The owner, delegate and merchant payment keys must all be different. The validator's Set refuses a delegate equal to the owner, or a merchant equal to either.
 
 |Identity|What it is|Provided by|Public values E02 needs|
 |---|---|---|---|
-|Owner|A CIP-30 browser wallet on Preprod in single-address mode, so seed, fee inputs, collateral and change share one payment key|Operator|Change address (`ownerAddress`); its key hash is derived|
+|Owner|Existing E07-D owner key under operator custody for E02-P, using the lead-approved task-only exception. The normal CIP-30 flow uses single-address mode so seed, fee inputs, collateral and change share one payment key|Operator|Change address (`ownerAddress`); its key hash is derived|
 |Delegate|One Ed25519 payment key held only in the signer's key file|Operator, privately|Public key (`delegateVkeyCborHex`); key hash and enterprise address are derived|
 |Merchant|A key-controlled enterprise address (`addr_test1v…`) for the approved quote|E03|`merchantAddress`|
 |Signer, gateway, agent|Three different non-root OS users, plus one dedicated IPC group (E04 layout below)|Operator|None|
