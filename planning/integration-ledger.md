@@ -1338,6 +1338,24 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
 }
 ```
 
+```json
+{
+  "id": "DEC-G1-CONSUMERS",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "approvedBy": "technical lead, 2026-12-11",
+  "source": "E02 G1 compatibility report on PR #21 (planning/progress/E02.md at f7e2780)",
+  "decisions": [
+    "D1 Inline script for V1: E02 builders keep attaching the applied account script inline and do not consume reference inputs (plan 12 permits inlining). E07-D still publishes the reference output as deployment evidence per 12. No E02 code change.",
+    "D2 Recovery prerequisite: pinned Aiken 1.1.24 is a documented prerequisite for owner recovery and for E07-D reconstruction, because the engine derives applied scripts with `aiken blueprint apply`. E07 documents it in README and recovery instructions. Hash-checked published applied bytes are not added in V1.",
+    "D3 E02-P delegate payer: the human operator creates and funds a disposable Preprod delegate key (distinct from owner and merchant keys), at most 10 tADA including one ADA-only collateral UTxO, stored in a protected signer-only file referenced by WP_DELEGATE_KEY_FILE; never committed or given to an agent. Confirmed together with the E07-D account approvals."
+  ],
+  "notice": "Mesh 2.0.1 applyParamsToScript does not reproduce G1 identities (26c490a7... vs ffc7accf...); E07-D must reconstruct with Aiken or published applied bytes. Only the scaffold GiftCard off-chain/src/contract.ts uses applyParamsToScript; no WarpPact path does (lead scan of develop and open branches).",
+  "e02Compatibility": "Blueprint digest match; engine aiken apply reproduces ffc7accf.../531b96b3...; vectors byte-equal; 7 builders accepted by aiken 1.1.24 tx simulate (fees 0.453-0.494 ADA, collateral at risk 0.680-0.741 ADA), 3 negative controls refused; E02 suites 34/34. Local fixtures only; ledger phase-1 acceptance not claimed."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
