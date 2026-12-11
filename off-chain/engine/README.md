@@ -180,6 +180,20 @@ To pass:
 
 Record both outputs (public) with the A3 evidence.
 
+**Mandatory, fail closed (DEC-E02-SIGNER condition).** If time sync can't be established, the signer is not started and nothing is signed. That covers any of these:
+- `sntp` or `timedatectl` fails or reports no sync;
+- the offset is beyond ±1 s;
+- the tip check exits non-zero or can't reach Blockfrost.
+
+The signer has no provider and cannot read chain time itself. So this operator check gates every signer start, and E04-T02's proposed skew refusal is meant to gate each sign request. Rerun the check after any sleep, resume or clock change; if the signer is already running, stop it until the check passes again.
+
+### Residual limitations of the signer guard (accepted for the hackathon, DEC-E02-SIGNER)
+
+- **One signer per key is operational only.** It is enforced by this runbook and E04's socket liveness check, not by code; there is no instance lock. Never start the same key file under a second signer or at another socket path.
+- **Chained unconfirmed inputs are not refused.** The signer does not refuse a body that spends an earlier attempt's unconfirmed output. That is not double-signing: each such body is an authorized payment bounded by the validator's budget and cap, and the honest gateway only builds from state at depth 2 or more. The provider-free signer cannot tell whether an input is current.
+- **241 s of `BUSY` after every signer start.** For the fixed 241 s quarantine, every sign request (even a repeat of the same body) gets `BUSY`. A payment the gateway pipeline started in that window ends `failed` with `BUSY`, nothing paid; the agent retries with a new intent key afterwards. Plan restarts outside demo runs.
+- **A fast clock is bounded only by OS time sync and the operator check.** The guard assumes the signer's clock is within M/2 (15 s) of chain time. A clock running more than M ahead could release a record while the earlier body is still valid. Only OS time sync, the mandatory check above and E04-T02's proposed skew refusal limit this; the signer itself cannot detect it.
+
 ### Protected signer environment
 
 This follows E04's merged layout (`off-chain/gateway/README.md`, "Signer environment"); `prepareSignerEnvironment` enforces it at start.
@@ -397,9 +411,13 @@ With these values, one 2 tADA purchase leaves 8 tADA of lifetime authority. Rema
 - **DEC-E02-SIGNER:** refuse a conflicting body for the same account input, keep identical-attempt idempotency, and fail closed across restarts. Placement and durability must be agreed with E04 and approved by the lead before implementation (below).
 - **Key hand-off:** the backend takes the key material that E04's `prepareSignerEnvironment` returns, and never reopens the key file.
 
-## Signer equivocation guard: proposal agreed with E04, for lead approval
+## Signer equivocation guard: approved design (DEC-E02-SIGNER), not yet implemented
 
-**Review status (`DEC-E02-SIGNER-REVIEW`, PR #21, 2026-12-11 20:09Z).**
+**Approved by the technical lead (DEC-E02-SIGNER) for the hackathon, as designed at `791a016`:** per-input keying, a fixed 241 s monotonic quarantine, no durable record, and existing reconciliation.
+- **Conditions:** the time-sync check is mandatory and fails closed, the residual limitations are documented in the runbook, and V1 interfaces and financial invariants stay unchanged.
+- **Implementation:** part of E02-P (`off-chain/engine/src/signer.ts`, `verification/E02`). It starts only when E02-P is released, which needs E07-D acceptance and A1–A3.
+
+Review history (`DEC-E02-SIGNER-REVIEW`, PR #21, 2026-12-11 20:09Z):
 - **Accepted:**
   - backend placement in `off-chain/engine/src/signer.ts`, with tests in `verification/E02` and no worker or E04 file change;
   - D1, a quarantine on a monotonic clock with an end promise for E04-T02's fixed log lines;
@@ -408,7 +426,7 @@ With these values, one 2 tADA purchase leaves 8 tADA of lifetime authority. Rema
   - per-input keying, with the chained-body trade-off recorded as a limitation.
 - **Revised here:** S2 (a fixed 241 s quarantine), S3 (a body with no upper bound, and mismatched metadata) and S1 (the operator time-sync check, in "Time sync" in the runbook).
 - **Recorded limitation S7:** "one signer process per key" is operational only, enforced by the runbook and the socket check, not by code.
-- **Still open:** the technical lead's explicit approval, and E04's answers on S1, S4 and S5. No implementation before then.
+- **Closed:** S1–S3 were accepted in review at `791a016`, and the technical lead then approved the design.
 
 Prepared, **not implemented**. E02 changes no E04 file, no V1 interface and nothing in the gateway's reconciliation.
 
