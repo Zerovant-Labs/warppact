@@ -1943,6 +1943,44 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E07-D-DRYRUN-2",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-11T21:45:00Z",
+  "head": "1c1e67309dab7f941a312224771cbbddb1fa7a20",
+  "evidence": "Operator unsigned dry run ~/warppact-ops/dryrun-2.json (written 21:28:09Z): exit 0, TRANSACTIONS_BUILT, complete, only blocker SCOPE_DENIED; clock offset -0.004711 s; project-ID check 0; 5 gitleaks hits are the public key-hash fields.",
+  "leadVerified": [
+    "reviewedDigests identical to the first dry run: reference a1b7dc91f159a82a0f181e454b9317ed2e4f51ed1a73e99b4ffd1642678e2580 (= its txId), Create e103e35855820b0ecb19c61a7c5ef64e95d7d38c81563f19e18abcdfe63ce743",
+    "Both txIds and digests recomputed from the bodies at 1c1e673; value conserved",
+    "Candidate, creation bounds and every non-interval field of both previews identical to the first dry run",
+    "Create interval now reported and equal to raw body keys 8/3: invalid_before 141341285 (21:28:05Z), invalid_hereafter 141341405 (21:30:05Z), width 120 slots; tip 141341269 ≤ start",
+    "Applied script 0a58a516…6ea8c3 re-derived with pinned Aiken from the G1 blueprint",
+    "Ledger gates CI0, E02-T02, G1, E07-T02 PASSED; provider probe ready; checkpoint matched"
+  ],
+  "nextAction": "Deployment authorization request to the technical lead (DEPLOY-AUTH-REQUEST-E07-D)."
+}
+```
+
+```json
+{
+  "id": "DEPLOY-AUTH-REQUEST-E07-D",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "READY_FOR_REVIEW",
+  "recordedAtUTC": "2026-12-11T21:45:00Z",
+  "request": "Authorize the H3 operator to run the E07-D live Preprod deployment once at 1c1e673 with WP_SMOKE_MODE=authorized and --confirm-submit, signing the reference publish and the account Create with the disposable owner key (DEC-E07D-3), bound to the reviewed digests a1b7dc91…2580 and e103e358…e743.",
+  "transactions": {
+    "publishReference": "spends split #3 (30 tADA); 26.03671 tADA plus the V3 script 0a58a516…6ea8c3 to the reference holder; change 3.538937 tADA; fee 0.424353 tADA",
+    "createAccount": "spends split #0 (35) and #1 (5); 30 tADA (principal 25, reserve 5) plus marker 0a58a516…6ea8c3.5750 to addr_test1wq993f…; change 9.545004 tADA; fee 0.454996 tADA; collateral split #2 (5 tADA), at most 0.682494 tADA forfeitable only on script failure"
+  },
+  "maxOutlay": "Fees 0.879349 tADA; 26.03671 tADA held at the reference holder (recoverable only with its key); 30 tADA locked in the account (owner-recoverable through the protocol); all on Preprod only.",
+  "afterwards": "Depth ≥ 2 verification writes release/preprod/manifest-v1.json in the operator checkout. The operator posts it on PR #46; E07 (released for this step only) verifies it independently, commits it, syncs develop and gets green CI; the lead reviews and merges; then E07-D is accepted and E02-P released (still subject to A1–A3)."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
