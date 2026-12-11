@@ -1007,6 +1007,56 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
 }
 ```
 
+```json
+{
+  "id": "CI0-R5-CHROMIUM-INTEGRITY",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead (evidence); E07 (implementation)",
+  "state": "WAITING",
+  "checkedAtUTC": "2026-12-11",
+  "finding": "PR #14 fast job runs 'playwright install --with-deps chromium' without hash verification (conflicts with the verified-downloads requirement).",
+  "publisherDigest": "Playwright publishes no browser digests (browsers.json has revision/version only; Chrome for Testing JSON index has url/platform only). For Playwright 1.58.2 / revision 1208 / Chrome for Testing 145.0.7632.6, cdn.playwright.dev/builds/cft/145.0.7632.6/linux64/* 307-redirects to Google's storage.googleapis.com/chrome-for-testing-public bucket. Google Cloud Storage object metadata (independent of Playwright) publishes size, MD5 and CRC32C, not SHA-256 and not signed.",
+  "leadVerification": {
+    "chrome-linux64.zip": {
+      "googleSize": 175440843,
+      "googleMd5": "LA7HK/xlhLVUAoauiyGBcg==",
+      "googleCrc32c": "TdQRLw==",
+      "generation": "1768358510410016",
+      "downloadedSize": 175440843,
+      "downloadedMd5": "LA7HK/xlhLVUAoauiyGBcg==",
+      "sha256": "b5e3195041af345a668d110f5daf5581961fa3608626ea588c97dd0fe81c4e38"
+    },
+    "chrome-headless-shell-linux64.zip": {
+      "googleSize": 116288461,
+      "googleMd5": "4krD50Uqqx5NuHHxwVMYDg==",
+      "googleCrc32c": "1Gb17w==",
+      "generation": "1768358543170116",
+      "downloadedSize": 116288461,
+      "downloadedMd5": "4krD50Uqqx5NuHHxwVMYDg==",
+      "sha256": "2536e97d8f410df0394b3e7c4252e88ce9f239f04f3af4e247a26caf45baf49e"
+    }
+  },
+  "limitation": "The only independent publisher digest is GCS MD5/CRC32C metadata (MD5 is not collision resistant; metadata is not a signature). The SHA-256 pins are lead-derived from bytes whose size and MD5 match Google's metadata.",
+  "approach": "Bounded reviewed alternative: E07 downloads the needed archive(s) from the fixed storage.googleapis.com/chrome-for-testing-public/145.0.7632.6/linux64/ URL, verifies the pinned SHA-256 with sha256sum -c, unpacks into PLAYWRIGHT_BROWSERS_PATH in Playwright's expected layout, asserts the executable path, and installs OS packages via signed apt (playwright install-deps chromium or explicit list). A test asserts no unverified 'playwright install <browser>' remains. Any Playwright upgrade requires new pins and lead review."
+}
+```
+
+```json
+{
+  "id": "VERIFY-CONCERN-E04-ECONNRESET",
+  "revision": "WP-PLAN-R2",
+  "owner": "E04",
+  "state": "WAITING",
+  "reportedBy": "E07 on PR #14 (2026-12-11)",
+  "concern": "verification/E04/E04-T01.test.mjs:542-553: asynchronous 'read ECONNRESET' race on the rogue client socket after its subtest resolves; may surface as a flaky failure on Linux CI.",
+  "impact": "E04-T01 acceptance (PR #22, 41/41 strict on H1) is not reopened. Blocks CI0 only if it makes the live ci-required run flaky; then E04 fixes it in its own branch (handle the socket error/close before the subtest resolves) under D11.",
+  "consumers": [
+    "CI0",
+    "E04-T02"
+  ]
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
