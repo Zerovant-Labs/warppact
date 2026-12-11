@@ -686,6 +686,151 @@ function createProviderGetter(endpoint) {
   };
 }
 
+const PROVIDER_RETRY_DEFAULTS = Object.freeze({ attempts: 4, backoffMs: Object.freeze([400, 1200, 2800]) });
+const BLOCK_LOOKUP_RE = /^\/blocks\/(?:[0-9]+|[0-9a-f]{64})$/;
+const PROVIDER_LOG_LIMIT = 24;
+
+function describeFetchFailure(err) {
+  const name = err instanceof Error ? err.name : 'Error';
+  const code = err?.cause?.code ?? err?.code;
+  return typeof code === 'string' && /^[A-Z0-9_]{2,40}$/.test(code) ? `${name}/${code}` : name;
+}
+
+/** Field-type summary of a block-like JSON row (no values), to expose payload-shape rejections. */
+function summarizeBlockShape(text) {
+  try {
+    const row = JSON.parse(text);
+    if (row === null || typeof row !== 'object' || Array.isArray(row)) return 'not-an-object';
+    return ['hash', 'height', 'slot', 'epoch']
+      .map((k) => `${k}:${row[k] === null ? 'null' : Array.isArray(row[k]) ? 'array' : typeof row[k]}`)
+      .join(',');
+  } catch {
+    return 'invalid-json';
+  }
+}
+
+async function providerErrorMessage(response, redact) {
+  try {
+    const text = (await response.clone().text()).slice(0, 2048);
+    let message = JSON.parse(text)?.message;
+    if (typeof message !== 'string') return null;
+    for (const secret of redact) if (secret) message = message.split(secret).join('[REDACTED]');
+    return message.replace(/\s+/g, ' ').slice(0, 120);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Release-side wrapper for every provider request of a deployment run (engine provider and getJson).
+ * Records sanitized request lines (method, path with the base stripped, status, duration, error name or
+ * cause code; never headers or bodies beyond Blockfrost's short JSON error message) and retries only
+ * idempotent reads: GET on 404 for /blocks/{number|hash} (newest-block lag), 429, 5xx, and network errors.
+ * POST (including /tx/submit and evaluate) is never retried, and optional-404 reads (/txs/{id}, address
+ * listings, /blocks/latest) are never retried on 404. A caller-aborted signal ends retrying.
+ */
+export function createProviderDiagnostics(options = {}) {
+  const underlying = options.fetchImpl ?? globalThis.fetch;
+  const base = String(options.baseUrl ?? '').replace(/\/$/, '');
+  const attempts = Number.isInteger(options.attempts) && options.attempts >= 1 ? options.attempts : PROVIDER_RETRY_DEFAULTS.attempts;
+  const backoffMs = Array.isArray(options.backoffMs) ? options.backoffMs : PROVIDER_RETRY_DEFAULTS.backoffMs;
+  const sleep = options.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+  const redact = (options.redact ?? []).filter((v) => typeof v === 'string' && v.length > 0);
+  const onEvent = typeof options.onEvent === 'function' ? options.onEvent : null;
+  const entries = [];
+  let counter = 0;
+
+  const record = (entry) => {
+    entries.push(entry);
+    if (entries.length > PROVIDER_LOG_LIMIT) entries.shift();
+    return entry;
+  };
+  const format = (e) =>
+    `${e.method} ${e.path} -> ${e.error ?? e.status}` +
+    ` (attempt ${e.attempt}/${e.attempts}, ${e.ms}ms${e.message ? `, "${e.message}"` : ''}${e.shape ? `, fields ${e.shape}` : ''})`;
+  const pathOf = (url) => {
+    const full = String(url);
+    return base && full.startsWith(base) ? full.slice(base.length) || '/' : '/[outside-base]';
+  };
+
+  async function providerFetch(url, init = {}) {
+    const method = String(init.method ?? 'GET').toUpperCase();
+    const path = pathOf(url);
+    const pathOnly = path.split('?')[0];
+    const maxAttempts = method === 'GET' ? attempts : 1;
+    const id = (counter += 1);
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      const started = performance.now();
+      let response = null;
+      let failure = null;
+      try {
+        response = await underlying(url, init);
+      } catch (err) {
+        failure = err;
+      }
+      const ms = Math.round(performance.now() - started);
+      const entry = { id, method, path, attempt, attempts: maxAttempts, ms, status: response?.status ?? null, error: null, message: null, shape: null };
+      if (failure) entry.error = describeFetchFailure(failure);
+      else if (!response.ok) entry.message = await providerErrorMessage(response, redact);
+      else if (method === 'GET' && /^\/blocks\//.test(pathOnly)) {
+        try {
+          entry.shape = summarizeBlockShape((await response.clone().text()).slice(0, 4096));
+        } catch {
+          entry.shape = 'unreadable';
+        }
+      }
+      record(entry);
+
+      const status = response?.status ?? 0;
+      const retryable =
+        method === 'GET' &&
+        (failure !== null ||
+          status === 429 ||
+          status >= 500 ||
+          (status === 404 && BLOCK_LOOKUP_RE.test(pathOnly)));
+      const aborted = Boolean(init.signal?.aborted);
+      if (!retryable || aborted || attempt === maxAttempts) {
+        if (failure) throw failure;
+        return response;
+      }
+      const delay = backoffMs[Math.min(attempt - 1, backoffMs.length - 1)] ?? 0;
+      onEvent?.(`[provider] ${format(entry)}; retrying in ${delay}ms`);
+      try {
+        await response?.body?.cancel();
+      } catch {
+        /* body already closed */
+      }
+      await sleep(delay);
+      if (init.signal?.aborted) {
+        if (failure) throw failure;
+        return response;
+      }
+    }
+    throw new ContractError('PROVIDER_UNAVAILABLE', 'Provider request loop ended unexpectedly');
+  }
+
+  return {
+    fetch: providerFetch,
+    entries: () => entries.map((e) => ({ ...e })),
+    lastLines: (count = 3) => entries.slice(-count).map(format),
+  };
+}
+
+/** Run an operation and, if it fails with a provider-class ContractError, append the last sanitized request lines. */
+export async function withProviderDiagnostics(diagnostics, operation) {
+  try {
+    return await operation();
+  } catch (err) {
+    if (err instanceof ContractError && ['PROVIDER_UNAVAILABLE', 'STALE_STATE'].includes(err.code)) {
+      const lines = diagnostics.lastLines(3);
+      if (lines.length > 0) {
+        throw new ContractError(err.code, `${err.message} | last provider requests: ${lines.join(' ; ')}`);
+      }
+    }
+    throw err;
+  }
+}
+
 /** Probe a configured Cardano Blockfrost-compatible endpoint for readiness and network identity. */
 export async function probeProviderReadiness(options) {
   const endpoint = normalizeProviderEndpoint(options);
@@ -2076,6 +2221,18 @@ export async function verifyPreprodDeployment(options) {
  * independent confirmation check (depth >= 2), and release manifest emission.
  */
 export async function runPreprodDeployment(options) {
+  const providerUrl = (String(options.env?.WP_PROVIDER_URL ?? '').trim() || PREPROD_DEFAULTS.providerUrl).replace(/\/$/, '');
+  const diagnostics = createProviderDiagnostics({
+    fetchImpl: options.fetchImpl,
+    baseUrl: providerUrl,
+    redact: [String(options.env?.BLOCKFROST_PROJECT_ID ?? '').trim()],
+    onEvent: options.onProviderEvent,
+    ...(options.providerRetry ?? {}),
+  });
+  return withProviderDiagnostics(diagnostics, () => runPreprodDeploymentCore(options, diagnostics.fetch));
+}
+
+async function runPreprodDeploymentCore(options, providerFetch) {
   const { engine, cst } = await loadDeployModules();
   const repoRoot = options.repoRoot ?? process.cwd();
   const env = { ...(options.env ?? {}) };
@@ -2135,14 +2292,14 @@ export async function runPreprodDeployment(options) {
     projectId,
     genesisHash,
     checkpointHeight: options.checkpointHeight,
-    fetchImpl: options.fetchImpl,
+    fetchImpl: providerFetch,
   });
   const provider = engine.createBlockfrostProvider({
     ...profile,
     ...(projectId ? { projectId } : {}),
-    fetch: options.fetchImpl,
+    fetch: providerFetch,
   });
-  const endpoint = normalizeProviderEndpoint({ network, providerUrl, projectId, fetchImpl: options.fetchImpl });
+  const endpoint = normalizeProviderEndpoint({ network, providerUrl, projectId, fetchImpl: providerFetch });
   const getJson = createProviderGetter(endpoint);
 
   // Step 1: Publish or reconcile the reference script output before creating the account.
@@ -2271,7 +2428,7 @@ export async function runPreprodDeployment(options) {
     network,
     providerUrl,
     projectId,
-    fetchImpl: options.fetchImpl,
+    fetchImpl: providerFetch,
     descriptor,
     referenceTxOutRef,
     referenceHolderAddress: options.referenceHolderAddress,
@@ -2774,6 +2931,7 @@ async function runDeployPreprodCli(argv = process.argv, rawEnv = process.env, re
       referenceChangeAddress: ownerEnterprise,
       ownerChangeAddress: ownerEnterprise,
       writeManifest: true,
+      onProviderEvent: (line) => console.error(line),
       minConfirmations: (env.WP_DEPLOYMENT_CONFIRMATIONS ?? '').trim() || '2',
       approveSubmit: async (stage, detail) => {
         await verifySignerMatchesKeyHash(

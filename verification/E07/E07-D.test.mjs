@@ -1418,4 +1418,213 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
     assert.deepEqual(deployRes.manifest.parameters, { ownerKeyHash, seedRef: `${seedTx}#0` });
     assert.equal(existsSync(resolve(ROOT, 'release/preprod/manifest-v1.json')), false);
   });
+
+  await t.test('E07D-5 provider diagnostics: sanitized request lines and bounded read-only retries', async () => {
+    const BASE = deploy.PREPROD_DEFAULTS.providerUrl;
+    const noSleep = async () => {};
+    const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
+    const scripted = (steps) => {
+      const calls = [];
+      const fn = async (url, init = {}) => {
+        const call = { path: String(url).slice(BASE.length), method: init.method ?? 'GET' };
+        calls.push(call);
+        const step = steps.shift() ?? { status: 200 };
+        if (step.throws) throw step.throws;
+        return json(step.body ?? {}, step.status ?? 200);
+      };
+      return { fn, calls };
+    };
+    const run = async (steps, path, init = {}, extra = {}) => {
+      const stub = scripted(steps);
+      const events = [];
+      const diag = deploy.createProviderDiagnostics({
+        fetchImpl: stub.fn, baseUrl: BASE, sleep: noSleep, onEvent: (l) => events.push(l), ...extra,
+      });
+      let response = null;
+      let error = null;
+      try { response = await diag.fetch(`${BASE}${path}`, init); } catch (e) { error = e; }
+      return { stub, events, diag, response, error };
+    };
+    const hash64 = 'ab'.repeat(32);
+
+    // Newest-block lag: 404 on /blocks/{number|hash} is retried and then succeeds.
+    for (const path of ['/blocks/5518029', `/blocks/${hash64}`]) {
+      const r = await run([{ status: 404 }, { status: 404 }, { status: 200 }], path);
+      assert.equal(r.response.status, 200);
+      assert.equal(r.stub.calls.length, 3);
+      assert.equal(r.events.length, 2);
+      assert.match(r.events[0], /^\[provider\] GET \/blocks\/\S+ -> 404 \(attempt 1\/4, \d+ms\); retrying in 400ms$/);
+    }
+    // Bounded: exhausted after the fixed attempt count, last response returned unchanged.
+    const exhausted = await run(Array(10).fill({ status: 404 }), '/blocks/5518029');
+    assert.equal(exhausted.stub.calls.length, 4);
+    assert.equal(exhausted.response.status, 404);
+    // 429, 5xx and network errors on GET are retried.
+    for (const first of [{ status: 429 }, { status: 503 }, { status: 500 }, { throws: new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } }) }]) {
+      const r = await run([first, { status: 200 }], '/addresses/addr_test1x/utxos');
+      assert.equal(r.response?.status, 200);
+      assert.equal(r.stub.calls.length, 2);
+    }
+    const dead = await run(Array(4).fill({ throws: new TypeError('fetch failed', { cause: { code: 'ETIMEDOUT' } }) }), '/genesis');
+    assert.equal(dead.stub.calls.length, 4);
+    assert.ok(dead.error instanceof TypeError);
+    assert.match(dead.diag.lastLines(1)[0], /^GET \/genesis -> TypeError\/ETIMEDOUT \(attempt 4\/4, \d+ms\)$/);
+    // Optional-404 semantics are untouched: these 404s are returned at once, never retried.
+    for (const path of [`/txs/${hash64}`, '/addresses/addr_test1x/utxos', '/blocks/latest', `/blocks/${hash64}/previous`, '/txs/x/utxos']) {
+      const r = await run([{ status: 404 }, { status: 200 }], path);
+      assert.equal(r.response.status, 404, path);
+      assert.equal(r.stub.calls.length, 1, path);
+    }
+    // Other 4xx are not retried.
+    assert.equal((await run([{ status: 403 }, { status: 200 }], '/blocks/5')).stub.calls.length, 1);
+    // POST is never retried (submit and evaluate), even on 5xx or network errors.
+    for (const path of ['/tx/submit', '/utils/txs/evaluate']) {
+      for (const first of [{ status: 500 }, { status: 429 }, { throws: new TypeError('fetch failed') }]) {
+        const r = await run([first, { status: 200 }], path, { method: 'POST', body: '00' });
+        assert.equal(r.stub.calls.length, 1, `${path} ${JSON.stringify(first.status)}`);
+        assert.equal(r.stub.calls[0].method, 'POST');
+      }
+    }
+    // A caller-aborted signal ends retrying.
+    const ac = new AbortController();
+    ac.abort();
+    assert.equal((await run([{ status: 503 }, { status: 200 }], '/genesis', { signal: ac.signal })).stub.calls.length, 1);
+
+    // Redaction: no header, key or body text beyond Blockfrost's short message ever appears in lines.
+    const secret = 'preprodSECRETproject1234';
+    const red = await run(
+      [{ status: 500, body: { message: `invalid project token ${secret}` } }],
+      '/genesis',
+      { headers: { project_id: secret } },
+      { attempts: 1, redact: [secret] },
+    );
+    const lines = red.diag.lastLines(5).join('\n');
+    assert.ok(!lines.includes(secret) && !/project_id/i.test(lines));
+    assert.match(lines, /GET \/genesis -> 500 \(attempt 1\/1, \d+ms, "invalid project token \[REDACTED\]"\)/);
+    // Payload-shape rejections on HTTP 200 become visible as a value-free field-type summary.
+    const shape = await run([{ status: 200, body: { hash: hash64, height: 5518029, slot: 1, epoch: null, secret } }], '/blocks/5518029');
+    assert.match(shape.diag.lastLines(1)[0], /-> 200 .*fields hash:string,height:number,slot:number,epoch:null/);
+    assert.ok(!shape.diag.lastLines(1)[0].includes(secret));
+
+    // ---- Integration against the fake Preprod chain -------------------------------------------------
+    const common = await import('@meshsdk/common');
+    const cst = await import('@meshsdk/core-cst');
+    const tx = await import('@meshsdk/transaction');
+    const genesisHash = deploy.PREPROD_DEFAULTS.shelleyGenesisHash;
+
+    async function fixture(name) {
+      const ownerKey = await createOwnerWebCryptoKey();
+      const ownerAddress = v1.enterpriseAddress(ownerKey.keyHash);
+      const chain = createPreprodFakeChain({ genesisHash });
+      configureFakePreprodChain(chain, common, cst);
+      const fund = randomHex(32);
+      chain.addTx({
+        hash: fund,
+        outputs: [110_000_000, 10_000_000, 5_000_000, 45_000_000].map((q) => ({
+          address: ownerAddress, amount: [{ unit: 'lovelace', quantity: String(q) }],
+        })),
+      });
+      chain.addBlock(chain.tip().slot + 20);
+      const accounts = {
+        ownerKeyHash: ownerKey.keyHash,
+        delegateKeyHash: randomHex(28),
+        merchantAddress: v1.enterpriseAddress(randomHex(28)),
+        sponsorChangeAddress: v1.enterpriseAddress(randomHex(28)),
+        seedRef: `${fund}#0`, feeUtxoRef: `${fund}#1`, collateralUtxoRef: `${fund}#2`, referenceFeeUtxoRef: `${fund}#3`,
+        principal: '100000000', reserve: '5000000', sponsorFloatLovelace: '10000000',
+      };
+      const referenceHolderAddress = v1.enterpriseAddress(randomHex(28));
+      const dir = mkdtempSync(join(tmpdir(), `wp-e07-d-${name}-`));
+      const env = { WP_NETWORK: 'preprod', WP_SMOKE_MODE: 'authorized', WP_PROVIDER_URL: BASE, BLOCKFROST_PROJECT_ID: 'preprod_mock_key_sentinel' };
+      const clock = () => BigInt(1655769600000) + BigInt(chain.tip().slot - 86400) * 1000n;
+      const dry = await deploy.computeDeploymentDryRun({
+        repoRoot: ROOT, env: { ...env, WP_SMOKE_MODE: '' }, accounts, referenceHolderAddress,
+        referenceChangeAddress: ownerAddress, ownerChangeAddress: ownerAddress, probeProvider: true, fetchImpl: chain.fetch, clock,
+      });
+      assert.equal(dry.status, 'TRANSACTIONS_BUILT');
+      return {
+        chain, accounts, ownerKey, ownerAddress, referenceHolderAddress, dir, env, clock,
+        statePath: join(dir, 'deploy-state.json'),
+        reviewedDigests: { publishReference: dry.reviewedDigests.WP_REVIEWED_REFERENCE_DIGEST, createAccount: dry.reviewedDigests.WP_REVIEWED_CREATE_DIGEST },
+        deploy(fetchImpl, extra = {}) {
+          return deploy.runPreprodDeployment({
+            repoRoot: ROOT, env, accounts, referenceHolderAddress, referenceChangeAddress: ownerAddress, ownerChangeAddress: ownerAddress,
+            deployStatePath: join(dir, 'deploy-state.json'), reviewedDigests: this.reviewedDigests, fetchImpl, clock,
+            minConfirmations: '2', pollIntervalMs: 0, onWaitConfirmation: async () => { chain.addBlock(chain.tip().slot + 20); },
+            providerRetry: { sleep: noSleep },
+            approveSubmit: async () => true,
+            signReferenceTx: async (b) => tx.addWitnesses(b.unsignedTxCborHex, await ownerKey.witnessSet(b.bodyCborHex)),
+            signCreationTx: async (c) => c.assemble(await ownerKey.witnessSet(c.draft.bodyCborHex)),
+            sourceSha: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim(),
+            tooling: { node: process.version, npm: '10.9.4', aiken: 'v1.1.24' },
+            ...extra,
+          });
+        },
+      };
+    }
+    const counting = (chain, rule) => {
+      const log = [];
+      const fetchImpl = async (url, init = {}) => {
+        const path = new URL(url).pathname.replace(/^\/api\/v0/, '');
+        const method = init.method ?? 'GET';
+        log.push(`${method} ${path}`);
+        const injected = rule?.({ path, method, log });
+        return injected ?? chain.fetch(url, init);
+      };
+      return { fetchImpl, log, count: (m, p) => log.filter((l) => l === `${m} ${p}`).length };
+    };
+
+    // (1) Persistent failure at the Create build: evaluate is POST, so it is called exactly once, and the
+    //     operator-visible error names method, path and status. The reference is already published.
+    const f = await fixture('resilience');
+    t.after(() => rmSync(f.dir, { recursive: true, force: true }));
+    const evalFail = counting(f.chain, ({ path, method }) =>
+      method === 'POST' && path === '/utils/txs/evaluate' ? new Response('{"message":"evaluation backend down"}', { status: 500 }) : undefined);
+    const failure = await f.deploy(evalFail.fetchImpl).catch((e) => e);
+    assert.equal(failure.code, 'PROVIDER_UNAVAILABLE', String(failure.message));
+    assert.match(failure.message, /is unavailable \| last provider requests: /);
+    assert.match(failure.message, /POST \/utils\/txs\/evaluate -> 500 \(attempt 1\/1, \d+ms, "evaluation backend down"\)/);
+    assert.ok(!failure.message.includes('preprod_mock_key_sentinel'));
+    assert.equal(evalFail.count('POST', '/utils/txs/evaluate'), 1, 'evaluate is never retried');
+    assert.equal(evalFail.count('POST', '/tx/submit'), 1, 'only the reference publish was submitted');
+    const partial = JSON.parse(readFileSync(f.statePath, 'utf8'));
+    assert.ok(partial.referenceTxOutRef && partial.prospectiveReferenceTxId);
+    assert.ok(!partial.prospectiveCreationTxId && !partial.descriptor, 'Create was not prepared');
+    assert.equal(f.chain.submittedHexes.length, 1);
+
+    // (2) Partial-deployment resume with a transient 404 on the first lookup of every block (including the
+    //     newest block during the engine's begin/finish and during confirmation-depth checks): it completes,
+    //     the reference is not republished, and there is exactly one Create submission.
+    const seen = new Set();
+    const events = [];
+    const lag = counting(f.chain, ({ path }) => {
+      if (/^\/blocks\/[0-9]+$/.test(path) && !seen.has(path)) {
+        seen.add(path);
+        return new Response('{"message":"The requested component has not been found."}', { status: 404 });
+      }
+      return undefined;
+    });
+    const tipPathAtStart = `/blocks/${f.chain.tip().height}`;
+    const resumed = await f.deploy(lag.fetchImpl, { onProviderEvent: (l) => events.push(l) });
+    assert.equal(resumed.manifest.network, 'preprod');
+    assert.equal(lag.count('POST', '/tx/submit'), 1, 'exactly one Create submission');
+    assert.equal(f.chain.submittedHexes.length, 2, 'reference was not republished');
+    assert.equal(resumed.referenceTxOutRef, partial.referenceTxOutRef);
+    assert.ok(events.some((l) => l.includes(`GET ${tipPathAtStart} -> 404`)), 'newest-block 404 was retried');
+    assert.ok(events.every((l) => l.startsWith('[provider] GET /blocks/')), 'only block lookups were retried');
+    assert.ok(lag.count('GET', tipPathAtStart) >= 2);
+
+    // (3) Submission failure: /tx/submit is called exactly once and the error names it. Nothing is retried,
+    //     and the prospective transaction was persisted before the call.
+    const g = await fixture('submit');
+    t.after(() => rmSync(g.dir, { recursive: true, force: true }));
+    const submitFail = counting(g.chain, ({ path, method }) =>
+      method === 'POST' && path === '/tx/submit' ? new Response('{"message":"mempool full"}', { status: 500 }) : undefined);
+    const submitError = await g.deploy(submitFail.fetchImpl).catch((e) => e);
+    assert.equal(submitError.code, 'PROVIDER_UNAVAILABLE', String(submitError.message));
+    assert.match(submitError.message, /POST \/tx\/submit -> 500 \(attempt 1\/1, \d+ms, "mempool full"\)/);
+    assert.equal(submitFail.count('POST', '/tx/submit'), 1, 'submit is never retried');
+    assert.equal(g.chain.submittedHexes.length, 0);
+    assert.ok(JSON.parse(readFileSync(g.statePath, 'utf8')).prospectiveReferenceTxId);
+  });
 });
