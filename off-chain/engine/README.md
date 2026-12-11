@@ -28,9 +28,9 @@ Prepared, **not implemented**. Real E02-P work waits for E07-D acceptance. Nothi
 - The IPC secret and the pool references reach both processes out of band, never through an agent route.
 
 **Configuration** (signer process only):
-- `keyFile`: the path in `WP_DELEGATE_KEY_FILE`, read only inside the signer.
+- `delegateKey`: the file bytes that E04's merged `prepareSignerEnvironment('signer', layout)` returns. That preflight has already read `WP_DELEGATE_KEY_FILE` and refused a wrong owner, any group or other permission bit, a non-regular file, a symbolic link, a replaceable parent directory, an empty file and inherited variables. The backend parses those bytes and never reads the path again.
   - Format: a cardano-cli TextEnvelope of type `PaymentSigningKeyShelley_ed25519`, whose `cborHex` is `5820` followed by a 32-byte seed.
-  - Refuse to start unless the file is a regular file owned by the process user with mode 0600, and blake2b-224 of the derived verification key equals each configured account's delegate key hash.
+  - Refuse to start unless blake2b-224 of the derived verification key equals each configured account's delegate key hash. A parse failure reports only that the format is unsupported, never file content.
   - Neither the key nor its path ever appears in output, errors, logs or the agent context.
 - `accounts`: per account ID, the script hash and enterprise script address, delegate key hash, granted merchant address and policy expiry. They come from the deployment manifest descriptor and the owner's Set grant. This is the same set as the worker's `accounts`.
 - `pool`: the same `feeRefs` and `collateralRef` as the gateway's `delegateFunds`. The operator funds the pool with at most 10 ADA in total and no automatic refill.
@@ -73,3 +73,298 @@ The worker re-checks `inputRef` and `validToSlot`, and the engine's `authorizePa
 1. Synthetic-key unit cases, where each mutated check is refused.
 2. A loopback worker-and-client round trip with a synthetic key and account.
 3. The real seam, using the operator's key file, only on the authorized host after E07-D.
+
+## E02-P Preprod account provisioning on H1: operator runbook
+
+For the human operator. Prepared before E07-D; **nothing here has run against Preprod**. E02 does not create, read or export the operator's keys, does not submit transactions and starts no real E02-P integration until the lead formally accepts E07-D. Each checkpoint below names who approves it. A step is not done until its approval is recorded on PR #21 or in the ledger.
+
+Run every command from the E02 worktree root (`$HOME/warppact-work/wt/E02`) after `npm ci`, `node_modules/typescript/bin/tsc -p shared/v1` and `npm run build -w @warppact/engine` succeed. The commands use only the pinned toolchain: Node 22.22.0, npm 10.9.4, Aiken 1.1.24+bacbeb3 and the locked repository packages. cardano-cli is not installed on H1 and is not needed. `node --test verification/E02/E02-P.test.mjs` (DR-0) reruns the synthetic unsigned Pay checks with no network and no key.
+
+### Identities
+
+All identities are disposable, Preprod-only and used for nothing else. The owner, delegate and merchant payment keys must all be different. The validator's Set refuses a delegate equal to the owner, or a merchant equal to either.
+
+|Identity|What it is|Provided by|Public values E02 needs|
+|---|---|---|---|
+|Owner|A CIP-30 browser wallet on Preprod in single-address mode, so seed, fee inputs, collateral and change share one payment key|Operator|Change address (`ownerAddress`); its key hash is derived|
+|Delegate|One Ed25519 payment key held only in the signer's key file|Operator, privately|Public key (`delegateVkeyCborHex`); key hash and enterprise address are derived|
+|Merchant|A key-controlled enterprise address (`addr_test1v…`) for the approved quote|E03|`merchantAddress`|
+|Signer, gateway, agent|Three different non-root OS users, plus one dedicated IPC group (E04 layout below)|Operator|None|
+|Provider|One Blockfrost project for the Cardano preprod network|Operator|None. The project ID is a secret|
+
+Owner payouts (Withdraw, Close) go to the owner's **enterprise** address `ownerPayoutAddress`, which DR-1 prints. It uses the same key, but a wallet that only tracks base addresses may not show it.
+
+### Delegate key file
+
+- **Supported format:** a cardano-cli TextEnvelope, JSON `{"type":"PaymentSigningKeyShelley_ed25519","description":…,"cborHex":"5820<64 hex>"}`, which holds the 32-byte Ed25519 seed.
+- **Not supported:** extended or HD keys (`PaymentExtendedSigningKeyShelley_ed25519_bip32`), mnemonics, wallet exports, encrypted or bech32 `ed25519_sk` keys, and any key that has been used anywhere else.
+- **File rules:** a regular file, not a link, owned by the signer user, mode 0600, created under `umask 077` and never `chmod`-ed afterwards. It sits in a directory owned by the signer user with mode 0700, outside every git checkout, and the signer process alone reaches it through `WP_DELEGATE_KEY_FILE`.
+- **Never:** paste it, print it, put it in an operator env file, send it to an agent or committing executor, or back it up into the repository.
+
+`WP_NODE` is the absolute path of a Node 22.22.0 binary that the signer user can execute. An nvm install inside the operator's home usually is not. To generate a key with the pinned Node, run this as the signer user. It writes the key file and prints **only** the public key:
+
+```sh
+sudo -u "$WP_SIGNER_USER" sh -c 'umask 077; "$1" --input-type=module - "$0"' "$WP_DELEGATE_KEY_FILE" "$WP_NODE" <<'JS'
+// Operator only, run as the signer user under umask 077. Writes a new key file; prints only the public key.
+import {generateKeyPairSync} from 'node:crypto';
+import {writeFileSync} from 'node:fs';
+const {privateKey,publicKey}=generateKeyPairSync('ed25519'),raw=(k,f)=>Buffer.from(k.export({format:'jwk'})[f],'base64url').toString('hex');
+writeFileSync(process.argv[2],JSON.stringify({type:'PaymentSigningKeyShelley_ed25519',description:'Payment Signing Key',
+  cborHex:'5820'+raw(privateKey,'d')},null,4)+'\n',{flag:'wx',mode:0o600});
+console.log(JSON.stringify({delegateVkeyCborHex:'5820'+raw(publicKey,'x')}));
+JS
+```
+
+To check a key file made elsewhere (for example by cardano-cli on another machine) and get its public key, run this as the signer user. It refuses a wrong mode, owner or format, and never echoes file content:
+
+```sh
+sudo -u "$WP_SIGNER_USER" "$WP_NODE" --input-type=module - "$WP_DELEGATE_KEY_FILE" <<'JS'
+// Operator only, run as the signer user: prints the public key of the delegate key file, never the key.
+import {createPrivateKey,createPublicKey} from 'node:crypto';
+import {readFileSync,statSync} from 'node:fs';
+const file=process.argv[2],s=statSync(file),fail=m=>{throw new Error('Key check refused: '+m);};
+if(!s.isFile()||(s.mode&0o777)!==0o600||s.uid!==process.getuid())fail('the key file must be a regular file, mode 0600, owned by this user');
+let e;try{e=JSON.parse(readFileSync(file,'utf8'));}catch{fail('not a JSON text envelope');}
+if(e?.type!=='PaymentSigningKeyShelley_ed25519'||!/^5820[0-9a-f]{64}$/.test(e.cborHex??''))fail('unsupported key type or encoding');
+const key=createPrivateKey({key:Buffer.from('302e020100300506032b657004220420'+e.cborHex.slice(4),'hex'),format:'der',type:'pkcs8'});
+console.log(JSON.stringify({delegateVkeyCborHex:'5820'+Buffer.from(createPublicKey(key).export({format:'jwk'}).x,'base64url').toString('hex')}));
+JS
+```
+
+Copy the printed `delegateVkeyCborHex` into the allocation file. It is public.
+
+### UTxO allocation (approved: 25 tADA principal, 5 tADA reserve, at most 10 tADA delegate pool)
+
+|Where|UTxO|Exact amount|Rules|
+|---|---|---|---|
+|Owner wallet|Create seed (`seedRef`)|At least 35 tADA, plain ADA|A plain ADA UTxO under the owner key. The owner builder spends it first. Create moves 30,000,000 lovelace (principal 25,000,000 + reserve 5,000,000) into the account, with the fee and change on top|
+|Owner wallet|Owner fee headroom|At least 5 tADA, plain ADA|Pays the later owner fees: Set, Revoke, Withdraw, Close|
+|Owner wallet|Owner collateral|5 tADA, ADA-only|Set as the wallet's collateral. Separate from the seed|
+|Delegate enterprise address|Fee UTxO (`feeRef`)|5,000,000 lovelace, ADA-only|Covers a fee of at most 2 tADA plus ADA-only change back to the delegate|
+|Delegate enterprise address|Collateral UTxO (`collateralRef`)|5,000,000 lovelace, ADA-only|Separate from the fee UTxO. At most 5 tADA is at risk per attempt; the return goes to the delegate|
+
+Rules for the delegate pool:
+- The fee and collateral UTxOs sum to exactly 10,000,000 lovelace. This is the inclusive cap the engine enforces (`mesh.ts` refuses more), and the same 5 + 5 shape the synthetic E02-P preparation cases test. Each must be at least 3 tADA.
+- The delegate address holds **nothing else**, and DR-3 checks this. Never send faucet funds straight to it: fund it from the owner wallet with exactly these two outputs.
+- There is no automatic refill.
+- After a confirmed Pay, the fee UTxO is spent and its change becomes a new delegate UTxO. If phase 2 fails, the collateral is spent and its return becomes a new UTxO. Either way the pool references change. A human records the new references and reruns DR-3 before the next attempt (open item 2).
+
+### Blockfrost
+
+- **Endpoint:** `WP_PROVIDER_URL=https://cardano-preprod.blockfrost.io/api/v0` and `WP_NETWORK=preprod`.
+- **Project ID:** goes in `BLOCKFROST_PROJECT_ID` in `$WP_RUNTIME_DIR/operator.env` (mode 0600, outside the checkout). Give it to the owner-service and gateway processes and to the dry-run shell only. E04's signer preflight refuses any variable outside its allowlist, so the signer never gets it. It must never reach an agent, a log, a manifest or a commit.
+- **Loading it into a dry-run shell** without echoing it:
+  ```sh
+  export BLOCKFROST_PROJECT_ID="$(sed -n 's/^BLOCKFROST_PROJECT_ID=//p' "$WP_RUNTIME_DIR/operator.env")"
+  ```
+- **The engine's Preprod profile is fixed:** magic 1, system start 1654041600000 ms, epoch 432,000 slots, 1,000 ms slots, Shelley era zero slot 86,400 at 1655769600000 ms, and a TTL of 30 slots. The engine refuses any other era or magic. It checks `/genesis` and a checkpoint block on every read.
+- **Two values the operator supplies** in the allocation file:
+  - `genesisHash`: copied from the accepted E07-D manifest. Descriptors and recovery must share it.
+  - `checkpoint {height, hash}`: one Preprod block at least 2,160 blocks deep, read from an explorer **other than Blockfrost**.
+- **Also available:** E07's `node release/frontend.mjs --deploy-preflight --json --probe` checks the same key and network.
+
+### Protected signer environment
+
+This follows E04's merged layout (`off-chain/gateway/README.md`, "Signer environment"); `prepareSignerEnvironment` enforces it at start.
+
+|Path or setting|Owner:group|Mode|
+|---|---|---|
+|`$WP_E02P_ROOT` (for example `/opt/warppact-e02p`)|root:wheel|0755|
+|`$WP_E02P_ROOT/signer`, holding `signer.sock` and `ipc.key`|signer:IPC group|02750|
+|`ipc.key`, created by `node off-chain/gateway/dist/main.js create-ipc-secret <path>` as the signer user, after `npm run build -w @warppact/gateway`|signer:IPC group|0640|
+|`$WP_E02P_ROOT/key`|signer|0700|
+|`$WP_E02P_ROOT/key/delegate.skey` (`WP_DELEGATE_KEY_FILE`)|signer|0600|
+
+- The gateway user is the only added member of the IPC group. The IPC group is nobody's primary group, and the agent user is not in it.
+- Start the signer with `env -i` plus only `HOME LANG LOGNAME PATH TMPDIR USER WP_DELEGATE_KEY_FILE WP_MANIFEST WP_MODE WP_NETWORK WP_RUNTIME_DIR WP_SIGNER_SOCKET`, and with `node --disable-sigusr1`.
+- The gateway must not inherit `WP_DELEGATE_KEY_FILE`, `WP_AGENT_TOKEN_FILE`, `WP_PAIRING_FILE`, `NODE_OPTIONS`, `NODE_PATH` or any `DYLD_*`/`LD_*` variable.
+- Live start-up of the signer and gateway is E04-T02's wiring.
+
+To check the layout on macOS (on Linux, use `stat -c '%U:%G %a %n'`):
+
+```sh
+id "$WP_SIGNER_USER"; id "$WP_GATEWAY_USER"; id "$WP_AGENT_USER"      # three different non-root uids
+id -Gn "$WP_GATEWAY_USER" | tr ' ' '\n' | grep -qx "$WP_IPC_GROUP" && echo gateway-in-ipc
+id -Gn "$WP_AGENT_USER" | tr ' ' '\n' | grep -qx "$WP_IPC_GROUP" || echo agent-outside-ipc
+sudo stat -f '%Su:%Sg %Mp%Lp %N' "$WP_E02P_ROOT" "$WP_E02P_ROOT/signer" "$WP_E02P_ROOT/signer/ipc.key" "$WP_E02P_ROOT/key" "$WP_DELEGATE_KEY_FILE"
+```
+
+### Allocation file (public values only)
+
+Keep `$WP_RUNTIME_DIR/e02p-allocation.json` outside the checkout and point `WP_E02P_ALLOCATION` at it. It is the single input to every dry run, and it holds no secret. Fields are added at the checkpoint shown:
+
+```json
+{"ownerAddress":"addr_test1…","delegateVkeyCborHex":"5820…","merchantAddress":"addr_test1v…",
+ "seedRef":"<txid>#<i>","feeRef":"<txid>#<i>","collateralRef":"<txid>#<i>",
+ "principal":"25000000","reserve":"5000000","feeLovelace":"5000000","collateralLovelace":"5000000",
+ "genesisHash":"<from E07-D manifest>","checkpoint":{"height":"<n>","hash":"<64 hex>"},"payAmount":"<lovelace from the E03 quote>"}
+```
+
+### Unsigned dry runs
+
+None of these can sign or submit: none loads a key, and DR-5 attaches no signer.
+
+|Dry run|Network|Needs|Proves|
+|---|---|---|---|
+|DR-0|none|nothing|The synthetic unsigned Pay is accepted by Aiken, and changed states are refused|
+|DR-1|none|identities; refs and amounts optional|Testnet addresses, distinct keys, approved amounts, and pool ≤ 10 tADA. Prints the derived key hashes and addresses|
+|DR-2|none, pinned Aiken|owner, seed, genesisHash|The expected account identity (script hash, script address, accountId) before Create, derived from the published G1 blueprint|
+|DR-3|Blockfrost, read-only|key, checkpoint|The seed, fee and collateral UTxOs exist unspent, plain ADA, with the declared amounts and keys, and the delegate address holds only the pool|
+|DR-4|Blockfrost, read-only|key, operator code|The loopback owner service at `http://127.0.0.1:8522`. It builds unsigned Create, Set and other owner drafts for review. Declining in the wallet is the dry run; only the wallet can sign|
+|DR-5|Blockfrost, read-only|confirmed account with Set grant, descriptor|An unsigned Pay draft from the delegate pool, with fee, collateral at risk, validity, inputs, required signer, script and outputs|
+
+DR-1:
+```sh
+node --input-type=module - <<'JS'
+// DR-1 public identities and allocation. No key, no network. Refs and amounts are optional until funding.
+import {readFileSync} from 'node:fs';
+import blake from 'blakejs';
+import {addressBytes,addressKeyHash,enterpriseAddress} from '@warppact/v1';
+const a=JSON.parse(readFileSync(process.env.WP_E02P_ALLOCATION,'utf8')),fail=m=>{throw new Error('DR-1 refused: '+m);};
+const hex=b=>Buffer.from(b).toString('hex'),lovelace=s=>/^[1-9][0-9]{0,18}$/.test(s??'')?BigInt(s):fail('amounts are positive integer lovelace strings');
+if(!/^5820[0-9a-f]{64}$/.test(a.delegateVkeyCborHex??''))fail('delegateVkeyCborHex must be 5820 + 32-byte public key');
+const delegateKeyHash=hex(blake.blake2b(Buffer.from(a.delegateVkeyCborHex.slice(4),'hex'),undefined,28));
+const owner=addressBytes(a.ownerAddress);
+if(![0,2,6].includes(owner[0]>>4)||(owner[0]&15)!==0)fail('ownerAddress must be a testnet address with a payment key');
+const ownerKeyHash=hex(owner.slice(1,29)),merchantKeyHash=addressKeyHash(a.merchantAddress);
+if(new Set([ownerKeyHash,delegateKeyHash,merchantKeyHash]).size!==3)fail('owner, delegate and merchant keys must be distinct');
+const out={ownerKeyHash,ownerPayoutAddress:enterpriseAddress(ownerKeyHash),delegateKeyHash,delegateAddress:enterpriseAddress(delegateKeyHash),merchantKeyHash};
+const refs=[a.seedRef,a.feeRef,a.collateralRef];
+if(refs.some(r=>r!==undefined)) {
+  if(!refs.every(r=>/^[0-9a-f]{64}#(0|[1-9][0-9]{0,3})$/.test(r??''))||new Set(refs).size!==3)fail('seedRef, feeRef and collateralRef must be distinct txid#index');
+  const [principal,reserve,fee,collateral]=[a.principal,a.reserve,a.feeLovelace,a.collateralLovelace].map(lovelace);
+  if(principal!==25000000n||reserve!==5000000n)fail('approved principal 25000000 and reserve 5000000');
+  if(fee<3000000n||collateral<3000000n||fee+collateral>10000000n)fail('pool: fee and collateral UTxOs each at least 3 tADA, together at most 10 tADA');
+  out.pool=(fee+collateral).toString();
+}
+console.log(JSON.stringify({...out,checks:out.pool?'identities and allocation passed':'identities passed; allocation not yet supplied'},null,1));
+JS
+```
+
+DR-2:
+```sh
+node --input-type=module - <<'JS'
+// DR-2 expected account identity from the published G1 blueprint with pinned Aiken: no network.
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {addressBytes} from '@warppact/v1';
+import {createScriptSource} from '@warppact/engine';
+const a=JSON.parse(readFileSync(process.env.WP_E02P_ALLOCATION,'utf8')),blueprint=readFileSync('blueprint/warppact-v1.json','utf8');
+const blueprintHash=createHash('sha256').update(blueprint).digest('hex');
+if(blueprintHash!=='ed71b822a6778832aaa1dbe95a6d38e5b43389b22aa72ad796065201b199baae')throw new Error('DR-2 refused: blueprint is not the G1 publication');
+const ownerKeyHash=Buffer.from(addressBytes(a.ownerAddress).slice(1,29)).toString('hex');
+const scripts=await createScriptSource({blueprint,blueprintHash,network:'preprod',genesisHash:a.genesisHash});
+const i=await scripts.derive(ownerKeyHash,a.seedRef);
+console.log(JSON.stringify({accountId:'preprod:'+i.scriptHash+'.5750',scriptHash:i.scriptHash,scriptAddress:i.address,ownerKeyHash,seedRef:i.seedRef},null,1));
+JS
+```
+
+DR-3:
+```sh
+node --input-type=module - <<'JS'
+// DR-3 read-only Preprod check of the allocated UTxOs through the engine's Blockfrost provider.
+import {readFileSync} from 'node:fs';
+import {addressBytes,enterpriseAddress} from '@warppact/v1';
+import blake from 'blakejs';
+import {createBlockfrostProvider} from '@warppact/engine';
+const a=JSON.parse(readFileSync(process.env.WP_E02P_ALLOCATION,'utf8')),projectId=process.env.BLOCKFROST_PROJECT_ID;
+if(!projectId)throw new Error('refused: BLOCKFROST_PROJECT_ID is not set in this shell');
+if(!/^[0-9a-f]{64}$/.test(a.genesisHash??'')||!/^[0-9]+$/.test(a.checkpoint?.height??'')||!/^[0-9a-f]{64}$/.test(a.checkpoint?.hash??''))throw new Error('refused: genesisHash and checkpoint {height, hash} come from the accepted E07-D manifest and an independent explorer');
+const profile={network:'preprod',baseUrl:'https://cardano-preprod.blockfrost.io/api/v0',genesisHash:a.genesisHash,checkpoint:a.checkpoint,projectId,
+  genesis:{networkMagic:1,systemStartMs:'1654041600000',epochLength:432000,slotLengthMs:'1000'},era:{zeroTimeMs:'1655769600000',zeroSlot:'86400',slotLengthMs:'1000',ttlSlots:'30'}};
+const fail=m=>{throw new Error('DR-3 refused: '+m);},key=address=>Buffer.from(addressBytes(address).slice(1,29)).toString('hex');
+const provider=createBlockfrostProvider(profile);
+if((await provider.health()).ready!==true)fail('provider not ready (key, network, checkpoint or genesis)');
+const [seed,fee,collateral]=await provider.resolve([a.seedRef,a.feeRef,a.collateralRef]);
+const plain=(u,address,amount)=>!u.datum&&Object.keys(u.value).length===1&&u.address===address&&(amount===undefined||u.value.lovelace===BigInt(amount));
+const ownerKeyHash=key(a.ownerAddress),delegate=enterpriseAddress(Buffer.from(blake.blake2b(Buffer.from(a.delegateVkeyCborHex.slice(4),'hex'),undefined,28)).toString('hex'));
+if(!plain(seed,seed.address)||key(seed.address)!==ownerKeyHash)fail('seed must be a plain ADA UTxO under the owner payment key');
+if(!plain(fee,delegate,a.feeLovelace)||!plain(collateral,delegate,a.collateralLovelace))fail('fee and collateral must be plain ADA of the declared amounts at one delegate enterprise address');
+const listed=await fetch(profile.baseUrl+'/addresses/'+delegate+'/utxos',{headers:{project_id:projectId}}).then(r=>r.ok?r.json():fail('address listing HTTP '+r.status));
+const held=listed.map(u=>u.tx_hash+'#'+u.output_index).sort();
+if(JSON.stringify(held)!==JSON.stringify([a.feeRef,a.collateralRef].sort()))fail('delegate address must hold exactly the fee and collateral UTxOs, found '+held.length);
+console.log(JSON.stringify({ownerKeyHash,seedLovelace:seed.value.lovelace.toString(),delegateAddress:delegate,pool:(fee.value.lovelace+collateral.value.lovelace).toString(),checks:'passed'},null,1));
+JS
+```
+
+DR-4: start it with `WP_E02P_OPERATOR_CODE="$(openssl rand -hex 32)"` and `WP_OWNER_PORT=8522`, open the printed origin, and enter the code. After Create is submitted, the page offers the public descriptor as a JSON download. Save it as `$WP_RUNTIME_DIR/e02p-descriptor.json`, and set `WP_OWNER_DESCRIPTOR` to that path for later runs.
+```sh
+node --input-type=module - <<'JS'
+// DR-4 loopback owner service for unsigned owner drafts. Signing happens only in the CIP-30 wallet.
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {addressBytes} from '@warppact/v1';
+import {startRecovery} from '@warppact/engine';
+const a=JSON.parse(readFileSync(process.env.WP_E02P_ALLOCATION,'utf8')),projectId=process.env.BLOCKFROST_PROJECT_ID;
+if(!projectId)throw new Error('refused: BLOCKFROST_PROJECT_ID is not set in this shell');
+if(!/^[0-9a-f]{64}$/.test(a.genesisHash??'')||!/^[0-9]+$/.test(a.checkpoint?.height??'')||!/^[0-9a-f]{64}$/.test(a.checkpoint?.hash??''))throw new Error('refused: genesisHash and checkpoint {height, hash} come from the accepted E07-D manifest and an independent explorer');
+const profile={network:'preprod',baseUrl:'https://cardano-preprod.blockfrost.io/api/v0',genesisHash:a.genesisHash,checkpoint:a.checkpoint,projectId,
+  genesis:{networkMagic:1,systemStartMs:'1654041600000',epochLength:432000,slotLengthMs:'1000'},era:{zeroTimeMs:'1655769600000',zeroSlot:'86400',slotLengthMs:'1000',ttlSlots:'30'}};
+const blueprint=readFileSync('blueprint/warppact-v1.json','utf8'),blueprintHash=createHash('sha256').update(blueprint).digest('hex');
+const descriptors=process.env.WP_OWNER_DESCRIPTOR?[JSON.parse(readFileSync(process.env.WP_OWNER_DESCRIPTOR,'utf8'))]:[];
+const service=await startRecovery({provider:profile,blueprint,blueprintHash,ownerKeyHash:Buffer.from(addressBytes(a.ownerAddress).slice(1,29)).toString('hex'),
+  descriptors,operatorCode:process.env.WP_E02P_OPERATOR_CODE,port:Number(process.env.WP_OWNER_PORT||8522)});
+console.log('owner service',service.origin,'(Ctrl-C stops it)');
+process.once('SIGINT',()=>service.close().then(()=>process.exit(0)));
+JS
+```
+
+DR-5:
+```sh
+node --input-type=module - <<'JS'
+// DR-5 unsigned Pay draft from the delegate pool. No signer is attached, so nothing can be signed or submitted.
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {createBlockfrostProvider,createScriptSource,createEngineRuntime} from '@warppact/engine';
+import {payDraftFacts} from './verification/E02/fixtures.mjs';
+const a=JSON.parse(readFileSync(process.env.WP_E02P_ALLOCATION,'utf8')),projectId=process.env.BLOCKFROST_PROJECT_ID;
+if(!projectId)throw new Error('refused: BLOCKFROST_PROJECT_ID is not set in this shell');
+if(!/^[0-9a-f]{64}$/.test(a.genesisHash??'')||!/^[0-9]+$/.test(a.checkpoint?.height??'')||!/^[0-9a-f]{64}$/.test(a.checkpoint?.hash??''))throw new Error('refused: genesisHash and checkpoint {height, hash} come from the accepted E07-D manifest and an independent explorer');
+const profile={network:'preprod',baseUrl:'https://cardano-preprod.blockfrost.io/api/v0',genesisHash:a.genesisHash,checkpoint:a.checkpoint,projectId,
+  genesis:{networkMagic:1,systemStartMs:'1654041600000',epochLength:432000,slotLengthMs:'1000'},era:{zeroTimeMs:'1655769600000',zeroSlot:'86400',slotLengthMs:'1000',ttlSlots:'30'}};
+const blueprint=readFileSync('blueprint/warppact-v1.json','utf8'),blueprintHash=createHash('sha256').update(blueprint).digest('hex');
+const d=JSON.parse(readFileSync(process.env.WP_OWNER_DESCRIPTOR,'utf8')),provider=createBlockfrostProvider(profile);
+const scripts=await createScriptSource({blueprint,blueprintHash,network:'preprod',genesisHash:provider.genesisHash});
+const runtime=createEngineRuntime({ownerKeyHash:d.ownerKeyHash,provider,scripts,descriptors:[d],clock:()=>BigInt(Date.now()),signer:null,
+  delegateFunds:{feeRefs:[a.feeRef],collateralRef:a.collateralRef}});
+const account=await runtime.wallet.read(d.accountId);
+const preview=await runtime.wallet.preview(d.accountId,{kind:'direct',amount:a.payAmount,payTo:a.merchantAddress,asset:'lovelace'},null);
+const draft=await runtime.wallet.buildPay(preview,account.stateRef),facts=await payDraftFacts(draft);
+console.log(JSON.stringify({txId:facts.txId,fee:draft.fee,collateralAtRisk:draft.collateralAtRisk,validToSlot:draft.validToSlot,inputs:facts.inputs,
+  collateral:facts.collateral,requiredSigners:facts.requiredSigners,scriptHashes:facts.scriptHashes,vkeyWitnesses:facts.vkeyWitnesses,
+  outputs:facts.outputs.map(o=>({address:o.address,lovelace:String(o.coin),assets:o.assets}))},null,1));
+JS
+```
+
+**What each dry run should show:**
+- **DR-2:** the account ID `preprod:<scriptHash>.5750` that the Create preview must also show. As a check, the G1 fixture owner `11…` with seed `44…#0` gives `ffc7accf…`.
+- **DR-5:**
+  - fee ≤ 2,000,000;
+  - collateral at risk ≤ 5,000,000;
+  - inputs are the account state and `feeRef` only, and collateral is `[collateralRef]`;
+  - required signers are exactly the delegate key hash;
+  - one script, equal to the account's script hash;
+  - 0 vkey witnesses;
+  - outputs, in order: the account successor, the merchant at exactly `payAmount` with no assets, and ADA-only change to the delegate.
+
+### Approval checkpoints
+
+|ID|Before|Evidence the operator posts (public values only)|Approver|
+|---|---|---|---|
+|A1|Any funding|DR-1 output in identity-only mode; layout check output; confirmation that the key file passed the self-check as the signer user|Lead|
+|A2|Any Preprod transfer|The exact transfers: faucet to the owner wallet, then owner to delegate as two 5 tADA outputs. Plan 12 lets faucet funds be provisioned in advance; this happens only with the lead's approval|Lead|
+|A3|Any engine read of Preprod for E02-P|E07-D formally accepted and recorded in the ledger; the manifest's `genesisHash` copied; the checkpoint's independent source named; full DR-1 and DR-3 output|Lead|
+|A4|Signing Create in the wallet|DR-2 output; the Create preview from DR-4 (network, seed, 30 tADA to the DR-2 script address with the marker, fee, collateral). Then wait for at least 2 confirmations and save the descriptor|Lead and operator|
+|A5|Signing Set in the wallet|Exact grant: limit, cap, delegate key hash, merchant, expiry. Requirements: `0 < cap ≤ limit`, payAmount ≤ cap, and a future expiry|Lead|
+|A6|E02-P implementation uses the real key|DR-5 output reviewed. E02-P then adds its signer backend with synthetic-key tests first|Lead|
+|A7|The first signed Pay is submitted|Separate authorization with `WP_SMOKE_MODE=authorized`. Outside this runbook|Lead|
+
+At any time, the owner can Revoke, Withdraw or Close through DR-4 without the gateway, the delegate or E02.
+
+### Open items for the lead
+
+1. **Sponsor change identity.** E07's `checkDedicatedAccounts` requires a sponsor change address distinct from the delegate. E02's Pay sends change to the delegate's own enterprise address, as plan 04 and `mesh.ts` require. This runbook therefore gives E02-P's H1 account no separate sponsor identity, and applies E07's check only to E07-D's own allocation. Please confirm.
+2. **Pool reference rotation.** `delegateFunds` is static configuration. After each confirmed Pay, someone has to supply the new fee reference: a human, or bounded discovery of the delegate address in E02-P or E04-T02. Which one?
+3. **Signer backend input.** The signer backend takes the key bytes from E04's preflight (updated above) instead of a path.
+4. **Grant values.** The limit, cap, expiry and `payAmount` values need A5 approval and the E03 quote.
+5. **Equivocation guard.** The signer-side equivocation guard is still awaiting a decision.
