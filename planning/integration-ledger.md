@@ -1875,6 +1875,24 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "DEC-E07D-4-RELEASE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-11T21:30:00Z",
+  "approvedBy": "technical lead, 2026-12-11",
+  "scope": "Release E07 (H1, wt/E07) only for the E07D-4 field-name fix in describeUnsignedTransaction (validity_start_interval) and a regression test on a real built Create body. No other change.",
+  "requirements": [
+    "Green CI (classify, fast, strict, ci-required) and lead review of the new head",
+    "Transaction construction, review fingerprints, authorization safeguards and financial invariants unchanged",
+    "After acceptance the operator reruns the unsigned dry run; no signing or deployment authorized",
+    "E02-P stays gated until E07-D acceptance"
+  ]
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
