@@ -240,7 +240,7 @@ Post only the identity-only DR-1 output, layout/membership output and signer-use
 
 After explicit A1 approval, `verification/E02/prepare-funding.mjs` builds the A2 review artifact from the public allocation and public operator snapshot. It uses the pinned Mesh 2.0.1 offline builder and E07's existing transaction-preview decoder. It reads public files and emits unsigned CBOR plus the complete decoded preview in a new JSON file. The snapshot supplies Preprod genesis data, matching collection tips, owner/delegate UTxOs and protocol parameters. Its owner and delegate addresses must match the allocation, and the delegate pool must be empty before the initial funding draft.
 
-The user approved exactly two separate 5 tADA outputs to the existing delegate enterprise address. Select a single owner funding input while preserving distinct owner collateral and fee-headroom UTxOs of at least 5 tADA each. The draft returns all remaining input value after the pool and bounded fee to the owner. The helper checks output minima, value conservation, required owner signer, signed-size allowance and fee of at most 2 tADA against the decoded CBOR. The draft uses a 120-slot validity interval for operator review.
+The user approved exactly two separate 5 tADA outputs to the existing delegate enterprise address. Select a single owner funding input while preserving distinct owner collateral and fee-headroom UTxOs of at least 5 tADA each. The draft returns all remaining input value after the pool and bounded fee to the owner. The helper checks output minima, value conservation, required owner signer, signed-size allowance and fee of at most 2 tADA against the decoded CBOR. The owner-funding draft uses a 600-slot validity interval for operator review and transaction-specific authorization.
 
 From the E02 root, using the supplied 2026-12-11 23:19 UTC snapshot, the selected references are the owner change from the earlier funding split, its separate collateral output, and owner change from the accepted account Create. The destination must be a new file in an operator-selected writable directory.
 
@@ -259,6 +259,147 @@ node --test verification/E02/prepare-funding.test.mjs
 The JSON records the source allocation/snapshot hashes, capture time, draft time, chain tip, preserved owner references, planned delegate references, full inputs/outputs, fee, change, required signer, validity bounds, body hash and unsigned CBOR. Current unspent status relies on the supplied snapshot. Before any later signing request, refresh and revalidate the funding input, preserved operating UTxOs, empty delegate pool, protocol parameters and validity interval. Expired bytes require a new unsigned draft and review of its exact transaction identity. A2 approval and each later transaction authorization remain explicit operator decisions. A3 engine integration retains its own checkpoint.
 
 The builder APIs were checked against the installed `node_modules/@meshsdk/transaction/README.md`, TypeScript declarations and the official Mesh source documentation. [Mesh transaction builder](https://github.com/MeshJS/mesh/blob/main/packages/mesh-transaction/README.md)
+
+### A2 operator signing and single submission after transaction-specific authorization
+
+The acting lead approved the allocation and structure. Signing and broadcast each require the later transaction-specific authorization. The following commands are for the human operator after that authorization, bound to the exact body hash in the refreshed review. They have not been executed. If the validity window expires, return for a fresh snapshot, unsigned draft and authorization of its resulting body hash. Keep A3–A5 approvals in place.
+
+Run in the E02 root with the pinned Node version. Set `WP_A2_APPROVED_TXID` only to the body hash explicitly authorized by the lead. The paths below name the refreshed review and its preserved public source snapshot. The owner key remains in operator custody.
+
+```bash
+set -euo pipefail
+set +x
+cd /Users/integral0830/warppact-work/wt/E02
+export WP_A2_UNSIGNED=/private/tmp/e02p-a2-review/funding-authorization.unsigned.json
+export WP_A2_SNAPSHOT=/private/tmp/e02p-a2-review/a2-refreshed-source.json
+export WP_E02P_ALLOCATION=/Users/integral0830/warppact-ops/e02p-allocation.json
+read -r -p 'Transaction-specific authorized body hash: ' WP_A2_APPROVED_TXID
+export WP_A2_APPROVED_TXID
+export WP_A2_SIGNED="/private/tmp/e02p-a2-review/$WP_A2_APPROVED_TXID.signed.cbor"
+chmod 0700 /private/tmp/e02p-a2-review
+read -r -p 'Existing operator-controlled owner key path: ' WP_OWNER_KEY_FILE
+export WP_OWNER_KEY_FILE
+read -r -s -p 'Existing Blockfrost Preprod project ID: ' BLOCKFROST_PROJECT_ID
+echo
+export BLOCKFROST_PROJECT_ID
+
+node --input-type=module - <<'JS'
+import {readFileSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {buildFundingDraft} from './verification/E02/prepare-funding.mjs';
+import {loadExternalSigningKey,verifyExternalKeyHash,buildPreprodProfile,PREPROD_DEFAULTS} from './release/frontend.mjs';
+import {keySigner,signWitnesses,addWitnesses,signedKeyHashes} from '@meshsdk/transaction';
+import {deserializeTx,readTransactionItems} from '@meshsdk/core-cst';
+const env=process.env,approved=env.WP_A2_APPROVED_TXID;
+if(!/^[0-9a-f]{64}$/.test(approved??''))throw new Error('Explicit authorized body hash required');
+const draft=JSON.parse(readFileSync(env.WP_A2_UNSIGNED,'utf8'));
+const allocationBytes=readFileSync(env.WP_E02P_ALLOCATION),snapshotBytes=readFileSync(env.WP_A2_SNAPSHOT);
+const sha=b=>createHash('sha256').update(b).digest('hex');
+if(sha(allocationBytes)!==draft.sourceHashes.allocationSha256||sha(snapshotBytes)!==draft.sourceHashes.snapshotSha256)throw new Error('Reviewed public inputs changed');
+const rebuilt=await buildFundingDraft({allocation:JSON.parse(allocationBytes),snapshot:JSON.parse(snapshotBytes),
+  inputRef:draft.preview.inputs[0].ref,collateralRef:draft.preservedOwnerOutputs[0].ref,
+  feeHeadroomRef:draft.preservedOwnerOutputs[1].ref,nowMs:Date.parse(draft.draftedAt)});
+if(rebuilt.unsignedTxCborHex!==draft.unsignedTxCborHex||rebuilt.preview.txId!==approved)throw new Error('Unsigned bytes differ from the authorized body');
+if(Date.now()<Date.parse(rebuilt.validityTimes.from)||Date.now()+15000>=Date.parse(rebuilt.validityTimes.until))throw new Error('Validity requires refreshed review');
+if(!env.BLOCKFROST_PROJECT_ID)throw new Error('Read-only Preprod revalidation credential required');
+await buildPreprodProfile({network:'preprod',projectId:env.BLOCKFROST_PROJECT_ID});
+const get=async(path,optional=false)=>{
+  const response=await fetch(PREPROD_DEFAULTS.providerUrl+path,{method:'GET',redirect:'error',credentials:'omit',
+    headers:{project_id:env.BLOCKFROST_PROJECT_ID,accept:'application/json'},signal:AbortSignal.timeout(10000)});
+  if(optional&&response.status===404)return null;
+  if(response.status!==200)throw new Error('Read-only pre-signing revalidation failed');
+  return response.json();
+};
+const rows=await get('/addresses/'+rebuilt.preview.inputs[0].address+'/utxos?count=100&page=1');
+const expected=[{ref:rebuilt.preview.inputs[0].ref,lovelace:rebuilt.preview.inputs[0].value.lovelace},...rebuilt.preservedOwnerOutputs];
+for(const item of expected){
+  const row=rows.find(r=>r.tx_hash+'#'+r.output_index===item.ref);
+  if(!row||row.address!==rebuilt.preview.inputs[0].address||row.amount.length!==1||row.amount[0].unit!=='lovelace'||row.amount[0].quantity!==item.lovelace||
+    row.data_hash||row.inline_datum||row.reference_script_hash)throw new Error('Funding or preserved owner UTxO changed before signing');
+}
+const delegate=await get('/addresses/'+rebuilt.preview.outputs[0].address+'/utxos?count=100&page=1',true);
+if(delegate!==null&&(!Array.isArray(delegate)||delegate.length))throw new Error('Delegate state requires reconciliation before signing');
+const liveParams=await get('/epochs/latest/parameters');
+const source=JSON.parse(snapshotBytes);
+for(const field of ['epoch','min_fee_a','min_fee_b','coins_per_utxo_size','max_tx_size','max_val_size']){
+  if(String(liveParams[field])!==String(source.protocolParameters[field]))throw new Error('Protocol parameters require refreshed review');
+}
+const tip=await get('/blocks/latest');
+if(BigInt(tip.slot)>=BigInt(rebuilt.preview.validityInterval.invalidHereafter)||Date.now()+15000>=Date.parse(rebuilt.validityTimes.until))throw new Error('Validity requires refreshed review before key loading');
+const owner=rebuilt.preview.requiredSigners[0];
+const key=loadExternalSigningKey(env.WP_OWNER_KEY_FILE,process.cwd(),owner);
+if(verifyExternalKeyHash(key,owner)!==owner)throw new Error('Owner key hash must be verified before signing');
+const witness=await signWitnesses(keySigner(key),draft.unsignedTxCborHex);
+const signed=await addWitnesses(draft.unsignedTxCborHex,witness);
+const hashes=await signedKeyHashes(signed);
+const original=readTransactionItems(draft.unsignedTxCborHex),result=readTransactionItems(signed);
+if(String(deserializeTx(signed).getId())!==approved||hashes.length!==1||hashes[0]!==owner||
+  !Buffer.from(original.top.items[0]).equals(Buffer.from(result.top.items[0])))throw new Error('Signed body or owner witness mismatch');
+writeFileSync(env.WP_A2_SIGNED,Buffer.from(signed,'hex'),{flag:'wx',mode:0o600});
+console.log(JSON.stringify({txId:approved,signedFile:env.WP_A2_SIGNED,submitted:false}));
+JS
+```
+
+After the separate submission authorization, use the existing Blockfrost credential privately in the operator shell. The next command verifies network identity, current funding/collateral/headroom UTxOs, an empty delegate address, protocol parameters, signature and remaining validity. It makes one POST. A durable exclusive marker is created before that POST. Any failed or ambiguous result requires read-only reconciliation of the same transaction ID. Preserve the marker and signed bytes. Concurrent or repeated invocations stop on the existing marker.
+
+```bash
+node --input-type=module - <<'JS'
+import {readFileSync,openSync,writeSync,fsyncSync,closeSync} from 'node:fs';
+import {dirname,join} from 'node:path';
+import {buildPreprodProfile,PREPROD_DEFAULTS} from './release/frontend.mjs';
+import {deserializeTx,transactionPrototypeFromHex} from '@meshsdk/core-cst';
+import {signedKeyHashes} from '@meshsdk/transaction';
+const env=process.env,approved=env.WP_A2_APPROVED_TXID;
+if(!/^[0-9a-f]{64}$/.test(approved??'')||!env.BLOCKFROST_PROJECT_ID)throw new Error('Transaction-specific approval and provider credential required');
+const draft=JSON.parse(readFileSync(env.WP_A2_UNSIGNED,'utf8'));
+const source=JSON.parse(readFileSync(env.WP_A2_SNAPSHOT,'utf8'));
+const signed=readFileSync(env.WP_A2_SIGNED),signedHex=signed.toString('hex');
+const keys=await signedKeyHashes(signedHex);
+const owner='d565800ae0dac7b5ff425a68a06603c9250395806f03fd60b5e7b09a';
+if(String(deserializeTx(signedHex).getId())!==approved||String(deserializeTx(draft.unsignedTxCborHex).getId())!==approved||!deserializeTx(signedHex).isValid()||keys.length!==1||keys[0]!==owner)throw new Error('Signed transaction differs from authorized owner body');
+await buildPreprodProfile({network:'preprod',projectId:env.BLOCKFROST_PROJECT_ID});
+const get=async(path,optional=false)=>{
+  const response=await fetch(PREPROD_DEFAULTS.providerUrl+path,{method:'GET',redirect:'error',credentials:'omit',
+    headers:{project_id:env.BLOCKFROST_PROJECT_ID,accept:'application/json'},signal:AbortSignal.timeout(10000)});
+  if(optional&&response.status===404)return null;
+  if(response.status!==200)throw new Error('Read-only revalidation failed');
+  return response.json();
+};
+const ownerAddress='addr_test1vr2ktqq2urdv0d0lgfdx3grxq0yj2qu4sphs8ltqkhnmpxsk4wyuc';
+const delegateAddress='addr_test1vpqtk7lj34cfks93axca6nk5qgngs0rzv238w2c4yj29mysy498h4';
+const rows=await get('/addresses/'+ownerAddress+'/utxos?count=100&page=1');
+const expected=[{ref:draft.preview.inputs[0].ref,lovelace:'9924827723'},...draft.preservedOwnerOutputs];
+for(const item of expected){
+  const row=rows.find(r=>r.tx_hash+'#'+r.output_index===item.ref);
+  if(!row||row.address!==ownerAddress||row.amount.length!==1||row.amount[0].unit!=='lovelace'||row.amount[0].quantity!==item.lovelace||
+    row.data_hash||row.inline_datum||row.reference_script_hash)throw new Error('Funding or preserved owner UTxO changed');
+}
+const delegate=await get('/addresses/'+delegateAddress+'/utxos?count=100&page=1',true);
+if(delegate!==null&&(!Array.isArray(delegate)||delegate.length))throw new Error('Delegate state requires reconciliation');
+const params=await get('/epochs/latest/parameters');
+for(const field of ['epoch','min_fee_a','min_fee_b','coins_per_utxo_size','max_tx_size','max_val_size']){
+  if(String(params[field])!==String(source.protocolParameters[field]))throw new Error('Protocol parameters require refreshed review');
+}
+if(await get('/txs/'+approved,true)!==null)throw new Error('Transaction already observed. Reconcile without submission');
+const tip=await get('/blocks/latest');
+if(BigInt(tip.slot)>=BigInt(draft.preview.validityInterval.invalidHereafter)||
+  Date.now()<Date.parse(draft.validityTimes.from)||Date.now()+10000>=Date.parse(draft.validityTimes.until))throw new Error('Validity requires refreshed review');
+if(signed.length>Number(params.max_tx_size))throw new Error('Signed size exceeds protocol limit');
+if(BigInt(transactionPrototypeFromHex(signedHex).body.fee)<BigInt(params.min_fee_a)*BigInt(signed.length)+BigInt(params.min_fee_b))throw new Error('Signed fee is below the current minimum');
+const marker=join(dirname(env.WP_A2_UNSIGNED),approved+'.submit-attempt.json');
+const fd=openSync(marker,'wx',0o600);
+try{writeSync(fd,JSON.stringify({txId:approved,state:'reconciliation_required',attemptedAt:new Date().toISOString()})+'\n');fsyncSync(fd);}finally{closeSync(fd);}
+const dir=openSync(dirname(marker),'r');try{fsyncSync(dir);}finally{closeSync(dir);}
+const response=await fetch(PREPROD_DEFAULTS.providerUrl+'/tx/submit',{method:'POST',redirect:'error',credentials:'omit',
+  headers:{project_id:env.BLOCKFROST_PROJECT_ID,'content-type':'application/cbor'},body:signed,signal:AbortSignal.timeout(15000)});
+if(response.status!==200)throw new Error('Submission outcome requires reconciliation. Preserve marker and signed bytes');
+if(await response.json()!==approved)throw new Error('Submission identity requires reconciliation');
+console.log(JSON.stringify({txId:approved,status:'submitted_pending',marker}));
+JS
+unset BLOCKFROST_PROJECT_ID WP_OWNER_KEY_FILE
+```
+
+Read-only reconciliation queries `/txs/<approved body hash>` and checks its `block_height` against `/blocks/latest`, then verifies `/blocks/<block_height>` matches the transaction's block hash. Inclusion plus one newer canonical block meets depth 2. Save the confirmed outputs and explicitly rotate the public allocation references to the two delegate outputs. A timeout, 404 or uncertain submission response keeps reconciliation required. The marker prevents another POST and remains in the private operator directory. A new transaction after an ambiguous outcome requires an explicit resolution and authorization.
 
 ## E02-P Preprod account provisioning on H1: operator runbook
 

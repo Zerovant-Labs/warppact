@@ -34,7 +34,7 @@ test('A2 offline funding preserves owner operating inputs and creates exactly tw
   assert.equal(p.outputs[0].address,p.outputs[1].address);
   assert.equal(p.outputs[2].address,input.allocation.ownerAddress);
   assert.equal(p.requiredSigners[0],'11'.repeat(28));
-  assert.equal(BigInt(p.validityInterval.invalidHereafter)-BigInt(p.validityInterval.invalidBefore),120n);
+  assert.equal(BigInt(p.validityInterval.invalidHereafter)-BigInt(p.validityInterval.invalidBefore),600n);
   assert.deepEqual(p.collateral,[]);
   assert.deepEqual(p.referenceInputs,[]);
   assert.equal(p.mint,null);

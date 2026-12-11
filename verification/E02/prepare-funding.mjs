@@ -72,7 +72,7 @@ export async function buildFundingDraft({allocation,snapshot,inputRef,collateral
   if(['minFeeA','minFeeB','maxTxSize','maxValSize','coinsPerUtxoSize'].some(key=>params[key]<=0))refuse('nonpositive key-payment protocol parameter');
   const network=networkConfig('preprod');
   const builder=new TxBuilder({network,params});
-  const from=BigInt(builder.slotAt(nowMs)),until=from+120n;
+  const from=BigInt(builder.slotAt(nowMs)),until=from+600n;
   if(from<BigInt(after.slot))refuse('draft clock precedes the snapshot tip');
   const parts=[spend.pubKey({utxo:input}),
     output({address:delegateAddress,value:{lovelace:poolOutput},label:'delegate-fee'}),
