@@ -1149,6 +1149,32 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
 }
 ```
 
+```json
+{
+  "id": "E03-T02",
+  "revision": "WP-PLAN-R2",
+  "owner": "E03",
+  "host": "H1 (Claude Code writer, B09 handoff)",
+  "state": "PASSED",
+  "pr": "#34",
+  "head": "d5529c23f62c79c0c6f1b15fdfb94e02b6f2658f",
+  "tree": "f5f7e4d94f36cab4f48bf0c226c14507a4d11662",
+  "base": "5974d7455fa0d310d9b7afb8d46af449f9fa1cf2",
+  "merged": "e2bbeddeba926dbd1f25a4664e49024930d46a5c",
+  "mergedAtUTC": "2026-12-11T10:43:05Z",
+  "mergedTreeEqualsHead": true,
+  "evidence": [
+    "Strict on exact head in lead-released exclusive H1 window (10:30:35Z-10:37:53Z, exit 0, develop frozen): log 70,423 bytes SHA-256 bc133965df988d2d50282b60073f3f1e40dbafb7e81fac93e63fff9c708230ce (verified by lead); Aiken 581/0, inventory 230, imports 57, artifacts 30, devnet smoke height 35, scaffold integration 10/10; clean teardown.",
+    "Explicit commerce node:test (LEAD-RUNNER-SCOPE requirement): npm test --workspace @warppact/commerce 39/39, log 69b0669629c014438391104294df4aa49e21930fb6fd854f93e5eb672eb5702d; V1 + E03-T01 + E03-T02 50/50, log dca292c20f5e507d31b4e8e3968ed341e85c9c9dd7fec9290d7901174319b90c (hashes verified by lead, same head).",
+    "Earlier failed strict on 4f7685a (log 25e145e9…) preserved; cause fixed by LEAD-RUNNER-SCOPE (PR #35).",
+    "Lead: ownership 14 E03 paths, diff check, gitleaks."
+  ],
+  "dep_e03_bounds": "Lead verified all x402/zod entry points in off-chain/commerce/src receive bounded input: merchant HTTP GET-only, no body, duplicate payment headers rejected, PAYMENT-SIGNATURE <= 65536 base64 chars; normalizeProof: closed keys, transaction <= 43692 chars / 32768 bytes, nonce via V1 schema, strings <= 256, terms checked against stored quote, before PaymentPayloadSchema.safeParse; inspectProof: same payload bounds before decodeCardanoTransaction; parsePaymentRequired: header <= 16384, closed keys, exactly one offer validated by V1 schema, before PaymentRequiredSchema.safeParse; remote responses <= 65536 bytes (declared and streamed). Negative tests cover oversized header, transaction, nonce, payTo, facilitator body and support document. Condition satisfied for E03-T02; upstream zod advisory remains open, recheck at G4, G5 and release.",
+  "scope": "Fixture-backed merchant/facilitator and scaffold devnet only. No script-funded x402 purchase, public facilitator probe, Preprod transaction, signer use or G4 claimed.",
+  "dependents": "Per plan 07: E03-P needs E03-T01, E03-T02 and E02-P (WAITING on E02-P); E03-T03 needs E03-T02, E03-P and G2 (WAITING). Nothing newly fully released."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
