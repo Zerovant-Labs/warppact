@@ -1136,6 +1136,19 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
 }
 ```
 
+```json
+{
+  "id": "H1-WINDOW-POLICY-2026-12-11",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "approvedBy": "technical lead, 2026-12-11",
+  "state": "PASSED",
+  "policy": "Exclusive H1 strict windows for E03-T02 (PR #34) and CI0 (PR #29) are serialized. If both final synced heads are ready at the same time, CI0 goes first (it unlocks E01-T03 -> G1 -> E07-D -> E02-P). If E03 is ready first, it is granted its window without waiting for E07. develop is frozen for the duration of each strict run; evidence is reused where D11 permits and only mandatory or affected checks are rerun.",
+  "commerceRequirement": "Explicit 'npm test --workspace @warppact/commerce' remains mandatory in every acceptance and lead PR check until PR #29's aggregate test orchestration is merged and its live CI run is verified.",
+  "h4": "H4 is being provisioned as an independent verification support host. No capacity allocated until its eligibility and readiness are confirmed; E06/E07 ownership unchanged."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
