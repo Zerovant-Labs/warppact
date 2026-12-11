@@ -401,6 +401,106 @@ unset BLOCKFROST_PROJECT_ID WP_OWNER_KEY_FILE
 
 Read-only reconciliation queries `/txs/<approved body hash>` and checks its `block_height` against `/blocks/latest`, then verifies `/blocks/<block_height>` matches the transaction's block hash. Inclusion plus one newer canonical block meets depth 2. Save the confirmed outputs and explicitly rotate the public allocation references to the two delegate outputs. A timeout, 404 or uncertain submission response keeps reconciliation required. The marker prevents another POST and remains in the private operator directory. A new transaction after an ambiguous outcome requires an explicit resolution and authorization.
 
+## A3 operator evidence collection after confirmed A2
+
+A2 is accepted by the acting lead with transaction `554d0e6e8473fa586290d0a7ba2d9aab891fbc3150fcca4bcfcafb8c3220ef5e` at depth 3. The public allocation now names delegate fee output `#0`, collateral output `#1` and proposed owner Create seed `#2`. The seed choice is subject to the A3 read and A4 preview. Owner collateral and fee headroom have their own preserved references in the allocation.
+
+Run these blocks in one Bash operator shell from E02. They collect public evidence through read-only commands. The provider credential remains in the operator shell. The scripts load no signing key and start no signer, gateway or owner service. A3 requires evidence review and explicit lead approval afterward. Retain A4 Create and A5 Set approvals, the signer implementation requirements and strict CI.
+
+```bash
+set -euo pipefail
+set +x
+cd /Users/integral0830/warppact-work/wt/E02
+test "$(node --version)" = v22.22.0
+test "$(npm --version)" = 10.9.4
+npm run build --workspace @warppact/v1
+npm run build --workspace @warppact/engine
+export WP_RUNTIME_DIR=/Users/integral0830/warppact-ops
+export WP_E02P_ALLOCATION="$WP_RUNTIME_DIR/e02p-allocation.json"
+export WP_MANIFEST="$PWD/release/preprod/manifest-v1.json"
+export WP_A3_EVIDENCE="$(mktemp -d "$WP_RUNTIME_DIR/a3-evidence.XXXXXX")"
+cp "$WP_E02P_ALLOCATION" "$WP_A3_EVIDENCE/allocation.json"
+cp "$WP_MANIFEST" "$WP_A3_EVIDENCE/manifest-v1.json"
+date -u '+%Y-%m-%d %H:%M:%S UTC' | tee "$WP_A3_EVIDENCE/started-at.txt"
+shasum -a 256 "$WP_E02P_ALLOCATION" "$WP_MANIFEST" | tee "$WP_A3_EVIDENCE/source-hashes.txt"
+read -r -s -p 'Existing Blockfrost Preprod project ID: ' BLOCKFROST_PROJECT_ID
+echo
+export BLOCKFROST_PROJECT_ID
+```
+
+The next block performs the mandatory time checks. The macOS `sntp -t 5` invocation queries time without changing the clock. Its reported offset must be within ±1 s. Unrecognized output, failed NTP access or failed provider/skew checks stop evidence collection. The tip check permits local clock minus latest block time from −2 through 120 seconds. Repeat these checks after sleep, resume or a clock change before any later signer start.
+
+```bash
+/usr/bin/sntp -t 5 time.apple.com 2>&1 | tee "$WP_A3_EVIDENCE/ntp.txt"
+python3 - <<'PY'
+import json,os,re
+from pathlib import Path
+text=(Path(os.environ['WP_A3_EVIDENCE'])/'ntp.txt').read_text()
+matches=re.findall(r'([+-]\d+(?:\.\d+)?)\s+\+/-\s+(\d+(?:\.\d+)?)',text)
+if not matches or any(abs(float(offset))>1 for offset,_ in matches):
+    raise SystemExit('A3 stopped. NTP offset must be recognized and within +/-1 second.')
+result={'ntpOffsetSeconds':[float(offset) for offset,_ in matches],'checks':'passed'}
+(Path(os.environ['WP_A3_EVIDENCE'])/'ntp-check.json').write_text(json.dumps(result,indent=2)+'\n')
+print(json.dumps(result))
+PY
+printf 'project_id: %s\n' "$BLOCKFROST_PROJECT_ID" |
+  curl --fail --silent --show-error --retry 0 --connect-timeout 5 --max-time 15 \
+    -H @- https://cardano-preprod.blockfrost.io/api/v0/blocks/latest > "$WP_A3_EVIDENCE/tip.json"
+node --input-type=module - <<'JS'
+import {readFileSync,writeFileSync} from 'node:fs';
+const dir=process.env.WP_A3_EVIDENCE,tip=JSON.parse(readFileSync(dir+'/tip.json','utf8'));
+if(!Number.isSafeInteger(tip.time)||!Number.isSafeInteger(tip.height)||!Number.isSafeInteger(tip.slot)||!Number.isSafeInteger(tip.epoch)||!Number.isSafeInteger(Date.now()))throw new Error('Invalid tip/time evidence');
+const delta=Math.round(Date.now()/1000)-tip.time;
+if(delta < -2||delta > 120)throw new Error('A3 stopped. Clock skew or stale tip');
+const result={localMinusTipSeconds:delta,height:tip.height,slot:tip.slot,blockHash:tip.hash,epoch:tip.epoch,checks:'passed'};
+writeFileSync(dir+'/tip-time-check.json',JSON.stringify(result,null,2)+'\n');
+console.log(JSON.stringify(result,null,2));
+JS
+```
+
+The final block verifies manifest/checkpoint provenance and invokes the exact DR-1 and DR-3 snippets below, saving their public output. DR-3 checks the live seed, delegate fee/collateral, owner collateral/headroom, complete delegate holdings and live construction parameters. The accepted checkpoint hash and slot are independently published in the official Preprod peer snapshot. Its accepted height mapping is recorded in E07-D. [Official peer snapshot](https://book.world.dev.cardano.org/environments/preprod/peer-snapshot.json)
+
+```bash
+node --input-type=module - <<'JS'
+import {readFileSync,writeFileSync} from 'node:fs';
+import {PREPROD_DEFAULTS} from './release/frontend.mjs';
+const a=JSON.parse(readFileSync(process.env.WP_E02P_ALLOCATION,'utf8'));
+const m=JSON.parse(readFileSync(process.env.WP_MANIFEST,'utf8'));
+if(m.network!=='preprod'||a.genesisHash!==m.genesisHash||a.genesisHash!==PREPROD_DEFAULTS.shelleyGenesisHash||
+  a.checkpoint.height!==PREPROD_DEFAULTS.checkpoint.height||a.checkpoint.hash!==PREPROD_DEFAULTS.checkpoint.hash)throw new Error('Manifest or checkpoint mismatch');
+const refs=[a.seedRef,a.feeRef,a.collateralRef,a.ownerCollateralRef,a.ownerFeeHeadroomRef];
+if(refs.some(r=>typeof r!=='string')||new Set(refs).size!==5)throw new Error('Five distinct allocated owner/delegate references required');
+const result={genesisHash:a.genesisHash,checkpoint:a.checkpoint,checkpointSources:PREPROD_DEFAULTS.checkpoint.sources,
+  deploymentApproval:'E07-D / PR #46 / b450fa6, accepted by the acting technical lead',checks:'passed'};
+writeFileSync(process.env.WP_A3_EVIDENCE+'/provenance.json',JSON.stringify(result,null,2)+'\n');
+console.log(JSON.stringify(result,null,2));
+JS
+python3 - <<'PY'
+import os,re,subprocess
+from pathlib import Path
+text=Path('off-chain/engine/README.md').read_text()
+out=Path(os.environ['WP_A3_EVIDENCE'])
+secret=os.environ.get('BLOCKFROST_PROJECT_ID','')
+if not secret:
+    raise SystemExit('A3 stopped. Operator provider credential is absent.')
+for name in ['DR-1','DR-3']:
+    match=re.search(r'^'+name+r":\n```sh\nnode --input-type=module - <<'JS'\n(.*?)\nJS\n```",text,re.S|re.M)
+    if not match:
+        raise SystemExit('A3 stopped. Runbook snippet missing.')
+    result=subprocess.run(['node','--input-type=module','-'],input=match.group(1),text=True,capture_output=True)
+    public=(result.stdout+result.stderr).replace(secret,'[redacted]')
+    (out/(name.lower()+'.txt')).write_text(public)
+    print(public,end='')
+    if result.returncode:
+        raise SystemExit('A3 stopped. '+name+' failed. Preserve evidence and report the failure.')
+print('A3 read-only evidence collected at '+str(out))
+PY
+unset BLOCKFROST_PROJECT_ID
+printf 'Public A3 evidence directory: %s\n' "$WP_A3_EVIDENCE"
+```
+
+Return the public evidence directory path or its source hashes, provenance, NTP/time checks and full DR-1/DR-3 output. A failed check leaves A3 pending. The live commands have not been run by the executor. The accepted signer design still requires per-input equivocation protection, decoded body TTL validation, fixed 241 s monotonic quarantine, bounded fee/collateral, protected key use and fail-closed time sync. E02-P acceptance retains strict CI and its real script-payer evidence. A4–A5 require their own reviewed previews and approvals.
+
 ## E02-P Preprod account provisioning on H1: operator runbook
 
 For the human operator. Prepared before E07-D; **nothing here has run against Preprod**. E02 does not create, read or export the operator's keys, does not submit transactions and starts no real E02-P integration until the lead formally accepts E07-D. Each checkpoint below names who approves it. A step is not done until its approval is recorded on PR #21 or in the ledger.
@@ -635,15 +735,28 @@ const profile={network:'preprod',baseUrl:'https://cardano-preprod.blockfrost.io/
 const fail=m=>{throw new Error('DR-3 refused: '+m);},key=address=>Buffer.from(addressBytes(address).slice(1,29)).toString('hex');
 const provider=createBlockfrostProvider(profile);
 if((await provider.health()).ready!==true)fail('provider not ready (key, network, checkpoint or genesis)');
+const context=await provider.context();
 const [seed,fee,collateral]=await provider.resolve([a.seedRef,a.feeRef,a.collateralRef]);
-const plain=(u,address,amount)=>!u.datum&&Object.keys(u.value).length===1&&u.address===address&&(amount===undefined||u.value.lovelace===BigInt(amount));
+const plain=(u,address,amount)=>!u.datum&&!u.script&&Object.keys(u.value).length===1&&u.address===address&&(amount===undefined||u.value.lovelace===BigInt(amount));
 const ownerKeyHash=key(a.ownerAddress),delegate=enterpriseAddress(Buffer.from(blake.blake2b(Buffer.from(a.delegateVkeyCborHex.slice(4),'hex'),undefined,28)).toString('hex'));
 if(!plain(seed,seed.address)||key(seed.address)!==ownerKeyHash)fail('seed must be a plain ADA UTxO under the owner payment key');
+if(seed.value.lovelace<35000000n)fail('owner Create seed must hold at least 35 tADA');
 if(!plain(fee,delegate,a.feeLovelace)||!plain(collateral,delegate,a.collateralLovelace))fail('fee and collateral must be plain ADA of the declared amounts at one delegate enterprise address');
-const listed=await fetch(profile.baseUrl+'/addresses/'+delegate+'/utxos',{headers:{project_id:projectId}}).then(r=>r.ok?r.json():fail('address listing HTTP '+r.status));
+let ownerOperating=null;
+if(a.ownerCollateralRef!==undefined||a.ownerFeeHeadroomRef!==undefined){
+  if(!a.ownerCollateralRef||!a.ownerFeeHeadroomRef||new Set([a.seedRef,a.feeRef,a.collateralRef,a.ownerCollateralRef,a.ownerFeeHeadroomRef]).size!==5)fail('owner operating references must be distinct from funding and delegate references');
+  const [ownerCollateral,ownerHeadroom]=await provider.resolve([a.ownerCollateralRef,a.ownerFeeHeadroomRef]);
+  if(!plain(ownerCollateral,ownerCollateral.address)||!plain(ownerHeadroom,ownerHeadroom.address)||
+    key(ownerCollateral.address)!==ownerKeyHash||key(ownerHeadroom.address)!==ownerKeyHash||
+    ownerCollateral.value.lovelace<5000000n||ownerHeadroom.value.lovelace<5000000n)fail('owner collateral and fee headroom must each preserve at least 5 tADA under the owner key');
+  ownerOperating={collateralRef:a.ownerCollateralRef,collateralLovelace:ownerCollateral.value.lovelace.toString(),feeHeadroomRef:a.ownerFeeHeadroomRef,feeHeadroomLovelace:ownerHeadroom.value.lovelace.toString()};
+}
+const listed=await fetch(profile.baseUrl+'/addresses/'+delegate+'/utxos',{redirect:'error',credentials:'omit',signal:AbortSignal.timeout(10000),headers:{project_id:projectId}}).then(r=>r.ok?r.json():fail('address listing HTTP '+r.status));
 const held=listed.map(u=>u.tx_hash+'#'+u.output_index).sort();
 if(JSON.stringify(held)!==JSON.stringify([a.feeRef,a.collateralRef].sort()))fail('delegate address must hold exactly the fee and collateral UTxOs, found '+held.length);
-console.log(JSON.stringify({ownerKeyHash,seedLovelace:seed.value.lovelace.toString(),delegateAddress:delegate,pool:(fee.value.lovelace+collateral.value.lovelace).toString(),checks:'passed'},null,1));
+console.log(JSON.stringify({ownerKeyHash,seedRef:a.seedRef,seedLovelace:seed.value.lovelace.toString(),delegateAddress:delegate,
+  feeRef:a.feeRef,collateralRef:a.collateralRef,pool:(fee.value.lovelace+collateral.value.lovelace).toString(),ownerOperating,
+  chainPoint:context.point,protocolEpoch:context.environment.params.epoch,genesisHash:a.genesisHash,checkpoint:a.checkpoint,checks:'passed'},null,1));
 JS
 ```
 
