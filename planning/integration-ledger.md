@@ -1743,6 +1743,59 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "HANDOFF-E07-H3-H1",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "RECORDED",
+  "recordedAtUTC": "2026-12-11T20:20:00Z",
+  "approvedBy": "technical lead, 2026-12-11 ('confirm sole E07 writer')",
+  "supersedes": "WRITER-CONCERN-E07 (resolved)",
+  "change": "The sole E07 writer for feat/e07-verification-release is now the H1 session in worktree wt/E07, pushing to the canonical repository under the lead account.",
+  "evidence": "Dimank92's last push to the canonical E07 branch was 04ee336 at 2026-12-11T17:10:07Z; the fork's E07 branch was last updated 07:30Z (98068993). Since 19:54Z only H1 has pushed (20eaf92, 7c9305e).",
+  "notified": "Dimank92 on PR #46 (stop pushing; earlier commits stay). writers.json is unchanged: the fork entry is not used for this branch, and canonical-branch ownership comes from policy BRANCHES."
+}
+```
+
+```json
+{
+  "id": "DEC-E07D-REVIEW-DIGEST",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-11T20:20:00Z",
+  "approvedBy": "technical lead, 2026-12-11 (in principle, conditional)",
+  "decision": "The E07-D review digest (Blake2b-256 of the unsigned body with only keys 3 and 8 removed; the reference publish binds to its exact body hash) replaces strict body-hash equality for the Create transaction.",
+  "conditions": [
+    "Before the approval prompt, the live path checks the Create body's interval against the current slot from the approved endpoint: invalid_before ≤ current slot if present, and invalid_hereafter present and ≤ current slot + ttlSlots + 1.",
+    "Negative tests: an out-of-window interval with an otherwise identical digest is refused before the prompt, and a Create body without ttl is refused.",
+    "The full preview, including the actual interval, is printed at the prompt."
+  ],
+  "status": "Conditions not yet implemented at 7c9305e; requested from E07 at 20:17Z. Not E07-D acceptance and no broadcast authorization."
+}
+```
+
+```json
+{
+  "id": "E07-D-STATUS-2026-12-11T20:20Z",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "IN_PROGRESS",
+  "recordedAtUTC": "2026-12-11T20:20:00Z",
+  "pr": "#46",
+  "head": "7c9305e488",
+  "base": "98a765f (BEHIND develop dd3dc914)",
+  "ci": "20eaf92: classify, fast, strict, ci-required SUCCESS (strict passed on a rerun after a scaffold Yaci faucet 'Topup failed' in off-chain/src/contract.integration.test.ts, outside this PR). 7c9305e is docs-only.",
+  "remaining": [
+    "interval safeguard and tests",
+    "ordinary merge of develop and green latest-base CI",
+    "sanitized operator --dry-run --probe --json with both review digests",
+    "deployment authorization request to the technical lead"
+  ]
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
