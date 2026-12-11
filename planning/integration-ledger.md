@@ -8,6 +8,8 @@ Origin https://github.com/Zerovant-Labs/warppact.git, public from 2026-12-10T12:
 
 F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, verified on that exact commit and accepted by the technical lead. CI0 and G1–G9 are NOT_STARTED, waiting for their producers in plan 07. The seven feature origins were created at exactly F0_SHA and are recorded, PASSED, in the BRANCH-ORIGINS entry below. The technical lead has authorized each executor to commit, push and open pull requests from its assigned branch only. No executor has been launched.
 
+Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-DEMETER. Keep the legacy Blockfrost Preprod endpoint and existing private credentials through deployment, integration, G8, submission and judging. Demeter is deferred; no migration, dual-provider, failover or dependency changes are authorized. See the appended decision and [deployment guidance](12-DEPLOYMENT-AND-SUBMISSION.md).
+
 ## Recorded gate entries
 
 ```json
@@ -1459,6 +1461,40 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
     "DEC-E02-KEY-HANDOFF: E02's signer backend consumes the validated key material returned by E04's prepareSignerEnvironment startup checks and does not reopen the key file."
   ],
   "gate": "E02-P remains gated by E07-D acceptance and the operator approval checkpoints."
+}
+```
+
+```json
+{
+  "id": "DEC-PROVIDER-FINAL",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "approvedBy": "technical lead (DEC-PROVIDER-FINAL directive)",
+  "recordedAtUTC": "2026-12-11T19:00:39.480748+00:00",
+  "supersedes": [
+    "DEC-PROVIDER-DEMETER"
+  ],
+  "decision": "Use the legacy Blockfrost Preprod endpoint https://cardano-preprod.blockfrost.io/api/v0 with the existing valid private credentials throughout E07-D deployment, integration, G8, submission and judging.",
+  "supersession": "The earlier mandatory G8 Demeter compatibility requirement and Demeter migration, allowlist and probe implementation instructions are superseded. The DEC-PROVIDER-DEMETER entry is retained as history, not current release guidance.",
+  "source": {
+    "url": "https://blog.blockfrost.io/blockfrost-is-shutting-down/",
+    "checkedUTC": "2026-12-11T19:00:39.480959+00:00",
+    "verified": "The official announcement states that Preprod closes on 2026-12-30 and existing API keys work until the network closes. This source check does not authenticate the project credentials or verify its selected network."
+  },
+  "credentials": "Existing credentials remain private and externally provisioned to the authorized operator processes. No credential was read, copied, committed or tested by this documentation update.",
+  "deferred": "Demeter is deferred to the post-hackathon roadmap. No provider migration, dual-provider support, failover or dependency/lockfile change is authorized by this decision; Demeter compatibility is not a G8 prerequisite for this event.",
+  "e07DDisposition": "Provider selection is resolved subject to authenticated Preprod network verification. This is not E07-D acceptance or authorization to sign or submit a transaction.",
+  "safeguards": "R1/R2, authenticated network/genesis/checkpoint verification, unsigned transaction previews, operator approval checkpoints, signer isolation, financial bounds, reconciliation, file ownership and all existing task/gate requirements remain in force.",
+  "priority": "E07-D → E02-P → E02-T03/E03-P, then the existing plan 07 DAG. Existing predecessor sets are unchanged; this priority does not permit a task or live gate to bypass its prerequisites.",
+  "schedule": {
+    "H78": "2026-12-13T18:00:00Z",
+    "presentationDate": "2026-12-15"
+  },
+  "documents": [
+    "planning/12-DEPLOYMENT-AND-SUBMISSION.md",
+    "planning/16-FUTURE-ROADMAP.md"
+  ]
 }
 ```
 
