@@ -437,6 +437,12 @@ async function refusesPaymentForStaleAccount(){
  assert.match(check.reason,/reload/i);
 }
 
+async function refusesPaymentForUnrecognizedConfidence(){
+ const check=await checkPaymentWithConfidence('confirmed-later');
+ assert.equal(check.ok,false,'a confidence value other than confirmed must fail closed');
+ assert.match(check.reason,/not confirmed/i);
+}
+
 function advanceFixtureClock(milliseconds){window.wpAdvanceClock(milliseconds);}
 
 async function refusesPaymentCheckedAfterExpiry(){
@@ -457,4 +463,5 @@ async function refusesPaymentCheckedAfterExpiry(){
 
 test('unit_payment_pending: no permission while the account is unconfirmed',refusesPaymentForPendingAccount);
 test('unit_payment_stale: no permission on a view that could not be refreshed',refusesPaymentForStaleAccount);
+test('unit_payment_unrecognized_confidence: anything other than confirmed is refused',refusesPaymentForUnrecognizedConfidence);
 test('payment_preview_expiry: the clock is read when the payment is checked',refusesPaymentCheckedAfterExpiry);
