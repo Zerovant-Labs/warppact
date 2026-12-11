@@ -236,6 +236,30 @@ if sudo -u "$WP_AGENT_USER" test -r "$WP_DELEGATE_KEY_FILE"; then exit 1; fi
 
 Post only the identity-only DR-1 output, layout/membership output and signer-user self-check result for A1 approval. Record the operator's confirmation of exclusive delegate custody. A1 stays pending until the lead approves the complete packet. A2–A5 and the later real-key/Pay checkpoints retain their individual approvals. The signer process starts only after the approved A3 time-sync checks and implementation prerequisites.
 
+## A2 unsigned funding preparation from an operator snapshot
+
+After explicit A1 approval, `verification/E02/prepare-funding.mjs` builds the A2 review artifact from the public allocation and public operator snapshot. It uses the pinned Mesh 2.0.1 offline builder and E07's existing transaction-preview decoder. It reads public files and emits unsigned CBOR plus the complete decoded preview in a new JSON file. The snapshot supplies Preprod genesis data, matching collection tips, owner/delegate UTxOs and protocol parameters. Its owner and delegate addresses must match the allocation, and the delegate pool must be empty before the initial funding draft.
+
+The user approved exactly two separate 5 tADA outputs to the existing delegate enterprise address. Select a single owner funding input while preserving distinct owner collateral and fee-headroom UTxOs of at least 5 tADA each. The draft returns all remaining input value after the pool and bounded fee to the owner. The helper checks output minima, value conservation, required owner signer, signed-size allowance and fee of at most 2 tADA against the decoded CBOR. The draft uses a 120-slot validity interval for operator review.
+
+From the E02 root, using the supplied 2026-12-11 23:19 UTC snapshot, the selected references are the owner change from the earlier funding split, its separate collateral output, and owner change from the accepted account Create. The destination must be a new file in an operator-selected writable directory.
+
+```bash
+node verification/E02/prepare-funding.mjs \
+  /Users/integral0830/warppact-ops/e02p-allocation.json \
+  /Users/integral0830/warppact-ops/a2-preprod-snapshot.json \
+  '41eaf9ff13c48ea87cdd8739a256e6b1b92a68f503f665dab325ae84f04320b8#4' \
+  '41eaf9ff13c48ea87cdd8739a256e6b1b92a68f503f665dab325ae84f04320b8#2' \
+  'cdc2593f8fc5ed8c9dc71cc0ad1db09b8c96ac32ad4c5f91d1fdabc163e40245#1' \
+  /private/tmp/e02p-a2-review/funding-review.unsigned.json
+
+node --test verification/E02/prepare-funding.test.mjs
+```
+
+The JSON records the source allocation/snapshot hashes, capture time, draft time, chain tip, preserved owner references, planned delegate references, full inputs/outputs, fee, change, required signer, validity bounds, body hash and unsigned CBOR. Current unspent status relies on the supplied snapshot. Before any later signing request, refresh and revalidate the funding input, preserved operating UTxOs, empty delegate pool, protocol parameters and validity interval. Expired bytes require a new unsigned draft and review of its exact transaction identity. A2 approval and each later transaction authorization remain explicit operator decisions. A3 engine integration retains its own checkpoint.
+
+The builder APIs were checked against the installed `node_modules/@meshsdk/transaction/README.md`, TypeScript declarations and the official Mesh source documentation. [Mesh transaction builder](https://github.com/MeshJS/mesh/blob/main/packages/mesh-transaction/README.md)
+
 ## E02-P Preprod account provisioning on H1: operator runbook
 
 For the human operator. Prepared before E07-D; **nothing here has run against Preprod**. E02 does not create, read or export the operator's keys, does not submit transactions and starts no real E02-P integration until the lead formally accepts E07-D. Each checkpoint below names who approves it. A step is not done until its approval is recorded on PR #21 or in the ledger.
