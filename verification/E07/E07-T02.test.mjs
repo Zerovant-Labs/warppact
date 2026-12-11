@@ -1266,14 +1266,58 @@ if (isMainExecution()) {
     const dir = mkdtempSync(join(tmpdir(), 'wp-e07-t02-preflight-'));
     t.after(() => rmSync(dir, { recursive: true, force: true }));
 
-    // 1. Repo baseline reports exact real blockers (G1 missing blueprint/warppact-v1.json, auth, provider, accounts)
+    // 1. Repo baseline verifies published G1 blueprint + vectors read-only and reports remaining E07-D blockers
     const repoPreflight = await preflight.resolveDeploymentPreflight({ repoRoot: ROOT, env: {} });
     assert.equal(repoPreflight.ready, false);
     assert.equal(repoPreflight.ledgerStates.CI0, 'PASSED');
     assert.equal(repoPreflight.ledgerStates.E02T02, 'PASSED');
-    assert.ok(repoPreflight.blockers.some((b) => b.area === 'ledger' && b.detail.includes('G1')));
-    assert.ok(repoPreflight.blockers.some((b) => b.area === 'blueprint'));
+    assert.equal(repoPreflight.blockers.some((b) => b.area === 'blueprint'), false);
+    assert.ok(repoPreflight.blueprint);
+    const expectedBpSha = readFileSync(resolve(ROOT, 'blueprint/warppact-v1.sha256'), 'utf8').trim().split(/\s+/)[0];
+    assert.equal(repoPreflight.blueprint.blueprintSha256, expectedBpSha);
+    assert.equal(
+      repoPreflight.blueprint.unappliedScriptHash,
+      '3bbd037136e1af0fbd0030e893fdfc4836196711f30d0f472f835ba1',
+    );
+    assert.deepEqual(repoPreflight.blueprint.parameterOrder, ['owner', 'seed']);
+
+    // Verify published G1 vectors consistency against blueprint and frozen V1 ABI without regenerating them
+    const g1Blueprint = JSON.parse(readFileSync(resolve(ROOT, 'blueprint/warppact-v1.json'), 'utf8'));
+    const g1Vectors = JSON.parse(readFileSync(resolve(ROOT, 'blueprint/vectors-v1.json'), 'utf8'));
+    const g1AccountMint = g1Blueprint.validators.find((v) => v.title === 'account.account.mint');
+    assert.ok(g1AccountMint);
+    assert.equal(g1Vectors.gate, 'G1');
+    assert.equal(g1Vectors.producer, 'E01-T03');
+    assert.equal(g1Vectors.blueprint.sha256, expectedBpSha);
+    assert.equal(g1Vectors.unapplied.scriptHash, repoPreflight.blueprint.unappliedScriptHash);
+    assert.equal(
+      g1Vectors.unapplied.compiledCodeSha256,
+      createHash('sha256').update(Buffer.from(g1AccountMint.compiledCode, 'hex')).digest('hex'),
+    );
+    assert.equal(g1Vectors.unapplied.sizeBytes, g1AccountMint.compiledCode.length / 2);
+    assert.equal(
+      g1Vectors.abi.sha256,
+      createHash('sha256').update(readFileSync(resolve(ROOT, 'shared/v1/fixtures/abi-v1.json'))).digest('hex'),
+    );
+    assert.equal(g1Vectors.instances.length >= 2, true);
+    assert.equal(
+      g1Vectors.instances[0].appliedCompiledCodeSha256,
+      createHash('sha256').update(Buffer.from(g1Vectors.instances[0].appliedCompiledCode, 'hex')).digest('hex'),
+    );
+    assert.notEqual(g1Vectors.instances[0].scriptHash, g1Vectors.instances[1].scriptHash);
+    for (const inst of g1Vectors.instances) {
+      assert.equal(inst.testnetEnterpriseAddressHex, `70${inst.scriptHash}`);
+      assert.equal(inst.accountId, `preprod:${inst.markerPolicyId}.5750`);
+    }
+    assert.ok(g1Vectors.vectors?.datum && g1Vectors.vectors?.spend && g1Vectors.vectors?.mint);
+
+    if (repoPreflight.ledgerStates.G1 !== 'PASSED') {
+      assert.ok(repoPreflight.blockers.some((b) => b.area === 'ledger' && b.detail.includes('G1')));
+    }
     assert.ok(repoPreflight.blockers.some((b) => b.area === 'authorization'));
+    assert.ok(repoPreflight.blockers.some((b) => b.area === 'network'));
+    assert.ok(repoPreflight.blockers.some((b) => b.area === 'provider'));
+    assert.ok(repoPreflight.blockers.some((b) => b.area === 'accounts'));
 
     // 2. CLI --deploy-preflight fails closed and never leaks secret sentinels
     const secretSentinel = 'preprod_secret_do_not_expose_12345';
@@ -1362,7 +1406,15 @@ if (isMainExecution()) {
     assert.equal(readyReport.providerProbe.networkMagic, 1);
     assert.equal(readyReport.manifestSummary.accountId, `preprod:${appliedHash}.5750`);
 
-    // 4. Negative preflight rejections: tampered blueprint, key reuse, excess float, mainnet, wrong magic, secret in manifest
+    // 4. Negative preflight rejections: missing blueprint, tampered blueprint, key reuse, excess float, mainnet, wrong magic, secret in manifest
+    const missingDir = mkdtempSync(join(tmpdir(), 'wp-e07-t02-missing-bp-'));
+    t.after(() => rmSync(missingDir, { recursive: true, force: true }));
+    assert.throws(() => preflight.validateBlueprintArtifact({ repoRoot: missingDir }), {
+      code: 'PROVIDER_UNAVAILABLE',
+    });
+    const missingBpReport = await preflight.resolveDeploymentPreflight({ repoRoot: missingDir, env: {} });
+    assert.ok(missingBpReport.blockers.some((b) => b.area === 'blueprint'));
+
     writeFileSync(join(dir, 'blueprint/warppact-v1.sha256'), `${'00'.repeat(32)}\n`);
     assert.throws(() => preflight.validateBlueprintArtifact({ repoRoot: dir }), { code: 'INVALID_INPUT' });
 
