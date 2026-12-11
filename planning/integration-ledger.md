@@ -1498,6 +1498,162 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "LEDGER-PR43-PR44",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "acceptedBy": "technical lead (DEC-PROVIDER-FINAL coordination directive), recorded by LEAD-FOUNDATION",
+  "recordedAtUTC": "2026-12-11T19:40:00Z",
+  "prs": [
+    {
+      "pr": "#43",
+      "executor": "E05",
+      "task": "E05-T02 follow-up (wallet_pay result phase, gateway compatibility record)",
+      "head": "8724f74611e5d75124f1a8b2451dd8fa7e531aeb",
+      "base": "bf969d137a3990dba305d2ef0e807bdb77195f95",
+      "merged": "c9d469ba399ef6e8b5e5bc4e2415d043a04285e3",
+      "mergedAtUTC": "2026-12-11T16:21:52Z",
+      "mergedTreeEqualsHead": true,
+      "tree": "99df0a37407343ac494a9d5ceae5b512c9194357",
+      "checks": "classify, fast, strict, ci-required SUCCESS on the head"
+    },
+    {
+      "pr": "#44",
+      "executor": "E04",
+      "task": "E04-T01 G3 L1 correction and signer environment preflight",
+      "head": "8ac8e97e1249030ae5d21eb97d6c8d9d0f77cf65",
+      "base": "c9d469ba399ef6e8b5e5bc4e2415d043a04285e3",
+      "merged": "98a765f9616d8f01ae5f48b5d93adab27b23bb9e",
+      "mergedAtUTC": "2026-12-11T16:44:20Z",
+      "mergedTreeEqualsHead": true,
+      "tree": "bd92185375220d93eabacac1c55cca954971fc15",
+      "checks": "classify, fast, strict, ci-required SUCCESS on the head"
+    }
+  ],
+  "developCI": "Run 48828347048 (push, develop 98a765f) attempt 2: classify, fast, strict, ci-required SUCCESS, completed 2026-12-11T17:40:49Z.",
+  "unchanged": "G3 is not reopened; E04-T02 stays gated by G2 and G3; E05-T03 stays gated by G5. No live gate passes from these merges."
+}
+```
+
+```json
+{
+  "id": "DEC-PROVIDER-FINAL-DISPOSITION",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "RECORDED",
+  "recordedAtUTC": "2026-12-11T19:40:00Z",
+  "implements": "DEC-PROVIDER-FINAL",
+  "cancelled": [
+    "DEC-PROVIDER-DEMETER D2 (Demeter as a G8 requirement)",
+    "D3 E02 Demeter increment: the read-only probe script (step 1) and the blockfrost.ts second-base, no-mempool, cache-margin and Demeter-fixture work (step 2), including the 17:05Z observation rules that were scoped to that increment",
+    "D4 E07 two-base allowlist"
+  ],
+  "branchAudit": "origin fetched 19:30Z. No Demeter endpoint, provider base, probe or fixture exists on any unmerged branch (E02 c746d1d, E03 6e0c6c8, E04 8ac8e97, E05 8724f74, E06 53ac97f/334687e: none). E07 PR #46 head 04ee336 adds only 'DEMETER_API_KEY' to the SECRET_ENV_KEYS redaction list in release/frontend.mjs; it is not a provider path. E07 removes it in the R1/R2 increment so that no Demeter-specific configuration remains. No other work is stopped and no unrelated implementation or security fix is reverted.",
+  "retained": "DEC-PROVIDER-DEMETER D1 (legacy Blockfrost key for E07-D and the demo) is retained under DEC-PROVIDER-FINAL. Existing reconciliation rules (identical signed bytes only, fail-closed, release only on canonical evidence at the required depth) are unchanged.",
+  "e03": "The E03 read-only facilitator investigation on PR #42 (17:36Z) is acknowledged as history. Hosted script-funded compatibility remains UNKNOWN (B03 REQUIRES_PROBE). PR #42 stays draft; the readiness record does not need a separate merge.",
+  "provenance": "Historical DEC-PROVIDER-DEMETER and PR comments are not rewritten."
+}
+```
+
+```json
+{
+  "id": "DEC-E02-SIGNER-REVIEW",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "WAITING",
+  "recordedAtUTC": "2026-12-11T19:40:00Z",
+  "subject": "E02 'Signer equivocation guard: design for review with E04' (off-chain/engine/README.md at feat/e02-wallet-engine c746d1d, PR #21 comment 17:11:55Z)",
+  "e04Response": "NOT RECEIVED. No reply on PR #21 or #44 and no new commit on feat/e04-agent-gateway (8ac8e97) as of 19:30Z. Approval cannot be recorded before E04 answers.",
+  "proposedPlacement": "Guard inside E02 createDelegateSigner, off-chain/engine/src/signer.ts, with tests in verification/E02 (E02-owned: plan 07 'signer validation library'). No E04 file, V1 schema, validator, blueprint or financial semantics change. Any start-up quarantine log line is E04-owned E04-T02 work.",
+  "leadFindings": [
+    "S1 BLOCKING: The restart and release rules rely on the signer's wall clock agreeing with chain slot time within M. If the signer clock runs ahead by more than M, a different body could be signed while an earlier one is still valid. Required: a bounded clock check by a component that reads the chain (proposal: E04-T02 compares the provider tip time with the local clock before each sign request and refuses with an existing V1 code when skew exceeds M/2), plus an operator time-sync check in the E02-P runbook. E04 must accept this.",
+    "S2 BLOCKING: The quarantine must cover the largest window any earlier process could have used, not the current configuration: use the profile cap (121 s) plus the maximum M (120 s), a fixed 241 s, unless E02 shows that W and M cannot change between restarts.",
+    "S3 BLOCKING: Rule 1 must use the validity upper bound decoded from the body being signed. Refuse a body without an upper bound and refuse metadata that disagrees with the body (SIGN_DENIED). Add both tests.",
+    "S4 E04 CONFIRMATION: During quarantine the same body returns BUSY, not identical bytes. This keeps identical-attempt idempotency only if no gateway recovery path needs a re-signature; rebroadcast must use the durably stored signed bytes.",
+    "S5 E04 CONFIRMATION: BUSY may be terminal for the intent key only if a BUSY operation never recorded a signed attempt, its reservation is released on that basis alone, and the agent sees a retryable error naming a new intent key.",
+    "S6 ACCEPTED: per-account scope (stricter than per-input).",
+    "S7 RECORDED LIMITATION: 'one signer process per delegate key' is operational (runbook plus E04 socket check) and is not enforceable in code; it goes into the plan 06 limitations at release."
+  ],
+  "nextAction": "E04 answers Q1–Q3 and S1/S4/S5 on PR #21. E02 revises the design for S2/S3 (docs only). The lead then requests technical-lead approval of placement and file ownership. No implementation until approved; E02-P remains gated by E07-D."
+}
+```
+
+```json
+{
+  "id": "E06-PR47-REVIEW",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "READY_FOR_REVIEW",
+  "recordedAtUTC": "2026-12-11T19:40:00Z",
+  "pr": "#47",
+  "head": "334687efa46903aa79fef2aa7ac3466f40517412",
+  "target": "feat/e06-web-wallet (53ac97f), not develop",
+  "author": "GP-07 (Guido Pallas), the approved sole E06 writer under HANDOFF-E06-H3-H4; one commit, authored and committed by GP-07",
+  "ancestry": "feat/e06-web-wallet 53ac97f is an ancestor of the head. 53ac97f merged d524582 (PR #38), not develop 98a765f, so PR #26 is BEHIND.",
+  "paths": [
+    "off-chain/web/src/app.ts",
+    "off-chain/web/src/owner.ts",
+    "off-chain/web/src/policy.ts",
+    "off-chain/web/tests/fixture-entry.ts",
+    "planning/progress/E06.md",
+    "verification/E06/E06-T02.test.mjs"
+  ],
+  "leadVerification": "Throwaway clone: head merged with develop 98a765f (no conflict), tree 1c8b132f7a5512135beefb1b6047c368b2812761. npm ci, V1 and package build, node --test E06-T01 + E06-T02: 43/43, 0 skipped (log SHA-256 2f629498373a738b38ffbe9e3916668c5ac43fcadce3aa4057a6ad0592cb59e8). Ownership base develop: 11 paths accepted for E06.",
+  "reportedVsVerified": "The reported 51/51 includes verification/E06/E06-T02-gateway.test.mjs, which is local and not in this PR. The pushed scope reproduces as 43/43.",
+  "review": "Fixes both PR #26 findings: pending and stale accounts are refused, and the clock is read at submit. The wording no longer promises a payment can be made now. The test clock exists only in the fixture entry. No dependency, shared or strict-trigger path.",
+  "findings": [
+    "Low: checkPayment refuses 'pending' and 'stale' by name; the engine uses confidence !== 'confirmed'. Prefer the allow-list so any future value fails closed.",
+    "Low: the 53ac97f merge message names a local 'feat/e05-web-wallet' branch; use the canonical branch name locally.",
+    "Process: feat/e06-web-wallet-payment-preview is outside the canonical branch list. It must not target develop and is deleted after integration."
+  ],
+  "devnetObservations": "GP-07's strict report (PR #47, 19:10Z): Yaci writes to the real ~/.yaci-cli and listens on all interfaces. Tracked for the devnet owner; not an E06 finding.",
+  "integration": "The E06 writer alone integrates #47 into feat/e06-web-wallet with an ordinary merge (no force), then merges current origin/develop with an ordinary merge, runs the E06 suites and pushes. PR #26 is then reviewed only on that latest-base head after CI. The gateway test stays a separate increment."
+}
+```
+
+```json
+{
+  "id": "ASSIGNMENTS-2026-12-11T19:40Z",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "RECORDED",
+  "recordedAtUTC": "2026-12-11T19:40:00Z",
+  "active": {
+    "E07 (Dimank92, H3)": "E07-D R1/R2 on PR #46, plus the provider-record and DEMETER_API_KEY cleanup",
+    "E06 (GP-07, H4)": "Integrate #47, sync develop, PR #26 on the latest base"
+  },
+  "coordinationOnly": {
+    "E02 (H1)": "Signer design revision S2/S3 (docs only); E02-P waits for E07-D",
+    "E04 (H1)": "Reply on PR #21; no implementation; E04-T02 waits for G2"
+  },
+  "waiting": {
+    "E03 (H2)": "E03-P waits for E02-P; PR #42 stays draft"
+  },
+  "stopped": [
+    "E01",
+    "E05"
+  ],
+  "priority": "E07-D → E02-P → E02-T03/E03-P, then plan 07 DAG unchanged (verified against the 13 rows in planning/07-DEPENDENCIES-AND-OWNERSHIP.md)."
+}
+```
+
+```json
+{
+  "id": "SCHEDULE-RISK-2026-12-11T19:34Z",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "RECORDED",
+  "recordedAtUTC": "2026-12-11T19:40:00Z",
+  "clock": "2026-12-11T19:34Z = H31.6 elapsed. H42 = 2026-12-12T06:00Z, H66 freeze = 2026-12-13T06:00Z, H76 = 2026-12-13T16:00Z, H78 = 2026-12-13T18:00Z (unchanged).",
+  "slip": "E07-D was planned for H24–H26 and is open with R1/R2 blocking: about 6 h behind.",
+  "criticalPath": "Plan 07 windows after E07-D: E02-P 3 h → E02-T03 7 h → E03-T03 6 h → E04-T03 5 h → E05-T03/E06-T03 7 h → E07-T03 6 h → E07-R 6 h = about 40 h. If E07-D is accepted by about H35, G8 lands about H75, after the H66 freeze and inside the H76 buffer.",
+  "h42": "B03 deadline H42: E03-P needs E02-P, which needs E07-D. The x402 probe can finish by H42 only if E07-D is accepted and deployed within about 4 h.",
+  "unchanged": "Deadline, P0 scope and gate acceptance criteria are unchanged. Compression or fallback is a technical-lead decision."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
