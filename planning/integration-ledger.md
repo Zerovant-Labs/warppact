@@ -1175,6 +1175,49 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
 }
 ```
 
+```json
+{
+  "id": "CI0-PR29-MERGED",
+  "revision": "WP-PLAN-R2",
+  "owner": "E07",
+  "gate": "CI0",
+  "state": "IN_PROGRESS",
+  "pr": "#29",
+  "supersedes": "#14",
+  "head": "94ee8bb7c9152f86ec131ce15baa9f19f9dd73ad",
+  "tree": "294e7f2851526a459bd64fc0d817753615d14ba8",
+  "base": "e2bbeddeba926dbd1f25a4664e49024930d46a5c",
+  "merged": "ed23984c6b75e6ebd493ab15f5197242af8d7524",
+  "mergedAtUTC": "2026-12-11T11:28:30Z",
+  "mergedTreeEqualsHead": true,
+  "evidence": [
+    "Lead strict on H1 (clean checkout, exclusive window, develop and head frozen): just build && CARDANO_INIT_REQUIRE_DEVNET=1 just test, 11:11:56Z-11:19:35Z, exit 0; log 90,819 bytes SHA-256 b2f8efdb393a36b91def7297296cd97b68d21c6ffe3aff21538bbb1637cb649b; Aiken 581/0, foundation 15/15, inventory 236, imports 57, artifacts 30 (manifest a6c6e417...), scaffold unit 9 + 1 deferred, workspace node:test 39/39 (now collected by strict), devnet height 36, integration 10/10, clean teardown.",
+    "Lead on same built tree: E07-T01 10/10 via symlinked TMPDIR (R6 test included); explicit commerce 39/39; ownership 12 E07 paths; diff check; gitleaks.",
+    "R6 RESOLVED: all four main guards compare realpathSync of import.meta.url and argv[1]; only planning/progress/E07.md changed after reviewed fix b22c755d.",
+    "Live PR runs 48766565433 (b22c755d+e2bbedd) and 48770580924 (94ee8bb7): classify, fast (238/238), strict success on Linux; ci-required failed closed on BOOTSTRAP_UNTRUSTED as designed (develop lacked trusted scripts)."
+  ],
+  "remaining": [
+    "Trusted push run on develop ed23984 green including ci-required",
+    "Positive canary PR passes ci-required",
+    "Negative canary PR fails ci-required",
+    "Technical lead configures ruleset requiring ci-required on develop; lead verifies enforcement",
+    "Then CI0 PASSED and E01-T03 released"
+  ],
+  "freeze": "develop frozen until CI0 bootstrap integration completes (technical lead instruction)."
+}
+```
+
+```json
+{
+  "id": "VERIFY-CONCERN-E04-ECONNRESET-LINUX",
+  "revision": "WP-PLAN-R2",
+  "owner": "E04",
+  "state": "PASSED",
+  "related": "PR #33",
+  "evidence": "GitHub Actions Linux runs 48766565433 and 48770580924 fast job: E04-T01 duplicate-intent, concurrent_limit and impostor-socket tests ok, 0 uncaught exceptions. Linux verification limitation recorded for PR #33 is cleared."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
