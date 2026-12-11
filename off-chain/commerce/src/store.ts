@@ -75,7 +75,7 @@ export function openMerchantStore(path:string):MerchantStore {
       const row=required(id);schemas.signedAttempt.parse(attempt);
       const encoded=JSON.stringify(proof),hash=resourceHash(new TextEncoder().encode(encoded));
       if(encoded.length>98304)throw new ContractError('INVALID_INPUT','Payment proof too large');
-      if(row.attempt){if(row.attempt.txId!==attempt.txId||row.attempt.inputRef!==attempt.inputRef||row.proofHash!==hash)throw conflict();return row;}
+      if(row.attempt){if(row.attempt.txId!==attempt.txId||row.attempt.inputRef!==attempt.inputRef||row.attempt.signedCborHex!==attempt.signedCborHex||row.attempt.validToSlot!==attempt.validToSlot||row.proofHash!==hash)throw conflict();return row;}
       const used=database.prepare('SELECT purchase_id FROM purchases WHERE (network=? AND tx_id=?) OR proof_hash=?').get(row.quote.network,attempt.txId,hash);
       if(used)throw conflict();
       database.prepare("UPDATE purchases SET attempt_json=?,tx_id=?,proof_json=?,proof_hash=?,state='unknown' WHERE purchase_id=?")
