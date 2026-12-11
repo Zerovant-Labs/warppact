@@ -2040,6 +2040,21 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "DEC-E07D-5-RELEASE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-11T21:46:24Z",
+  "approvedBy": "technical lead",
+  "context": "Read-only resume diagnostic passed (all provider requests 200, evaluations succeeded, Create digest matched); the live resume then failed again before the approval prompt with the generic engine PROVIDER_UNAVAILABLE. State re-verified: prospectiveCreationTxId null, reference output intact.",
+  "scope": "E07 (sole writer, H1 wt/E07) on PR #46, release/frontend.mjs and verification/E07 only: identify the diagnostic-versus-live difference; one release-side fetch wrapper for the engine provider and getJson with sanitized method/path/status/error detail; bounded GET-only retries for newest-block 404, 429, 5xx and network errors; never retry POST (/tx/submit, evaluate); optional-404 semantics unchanged; regression tests for transient failures and partial-deployment resume.",
+  "constraints": "No engine (E02) change without lead coordination. Construction, digests, validity window, approval prompt, state order and reconciliation unchanged. Preserve reference a1b7dc91…#0, the state file, seed and both fingerprints. No key access or broadcast. Green CI and lead review required.",
+  "nextAction": "E07 implements and reports; lead reviews; operator reruns the read-only diagnostic and then the live resume under DEC-E07-D-LIVE."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
