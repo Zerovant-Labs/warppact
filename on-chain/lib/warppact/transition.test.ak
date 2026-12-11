@@ -6,6 +6,7 @@
 // value_conservation (WP-10). Every rejection is one mutation of a passing
 // fixture; property tests use testkit's independent PRNG generators.
 
+use aiken/primitive/bytearray
 use aiken/interval.{
   Finite, Interval, IntervalBound, NegativeInfinity, PositiveInfinity,
 }
@@ -1598,4 +1599,80 @@ test value_conservation_perturbed_property(input via perturbed()) fail {
     action,
     continuing(policy_a, current, 105 * ada, s, v + d, signer, extra),
   )
+}
+
+// ------------------------------------------- key-hash length (E01-T03 fix) ---
+// Carried PR #16 review finding: Set must refuse delegate and merchant key
+// hashes that are not exactly 28 bytes, independently of off-chain schemas.
+
+fn set_delegate(d: ByteArray) -> Bool {
+  let current = initial()
+  let t = set_tx(current, 25 * ada, owner)
+  spend(
+    current,
+    Set {
+      limit: 25 * ada,
+      delegate: d,
+      cap: 5 * ada,
+      merchant: merchant(),
+      expiry_ms: expiry,
+    },
+    with_outputs(
+      t,
+      [
+        account_output(
+          policy_a,
+          105 * ada,
+          AccountDatum { ..granted(current, 25 * ada), delegate: Some(d) },
+        ),
+      ],
+    ),
+  )
+}
+
+const key27 = #"222222222222222222222222222222222222222222222222222222"
+
+const key29 = #"2222222222222222222222222222222222222222222222222222222222"
+
+const merchant27 = #"333333333333333333333333333333333333333333333333333333"
+
+const merchant29 = #"3333333333333333333333333333333333333333333333333333333333"
+
+test no_self_grant_delegate_hash_28_ok() {
+  set_delegate(#"44444444444444444444444444444444444444444444444444444444")
+}
+
+test no_self_grant_rejects_delegate_hash_27() fail {
+  set_delegate(key27)
+}
+
+test no_self_grant_rejects_delegate_hash_29() fail {
+  set_delegate(key29)
+}
+
+test no_self_grant_rejects_delegate_hash_empty() fail {
+  set_delegate(#"")
+}
+
+test no_self_grant_rejects_merchant_hash_27() fail {
+  set_merchant(testkit.key_address(merchant27))
+}
+
+test no_self_grant_rejects_merchant_hash_29() fail {
+  set_merchant(testkit.key_address(merchant29))
+}
+
+test no_self_grant_rejects_merchant_hash_empty() fail {
+  set_merchant(testkit.key_address(#""))
+}
+
+test hash_lengths_fixture_sanity() {
+  and {
+    bytearray.length(key27) == 27,
+    bytearray.length(key29) == 29,
+    bytearray.length(merchant27) == 27,
+    bytearray.length(merchant29) == 29,
+    bytearray.length(delegate) == 28,
+    bytearray.length(merchant_key) == 28,
+  }
 }

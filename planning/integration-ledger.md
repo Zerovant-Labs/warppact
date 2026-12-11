@@ -976,6 +976,323 @@ F0 is PASSED: PR #1 merged as F0_SHA 7ede4872c89e1e12b5603587e29e62d782718950, v
 }
 ```
 
+```json
+{
+  "id": "E02-T02",
+  "revision": "WP-PLAN-R2",
+  "owner": "E02",
+  "host": "H1",
+  "writer": "Claude Code (B09 handoff)",
+  "state": "PASSED",
+  "pr": "#21",
+  "head": "3a6a39d2c229c6f93630a7be3f25de80e7aa76ba",
+  "tree": "3cd7005b1de21723e9c355d91d719f60cdd221ca",
+  "base": "e85c6efe32757edecfadd71da6391be800312efa",
+  "merged": "f1a302d42bc6444809149b7d99342360b7c8f709",
+  "mergedAtUTC": "2026-12-11T07:03:11Z",
+  "mergedTreeEqualsHead": true,
+  "evidence": [
+    "Strict on exact head in lead-released exclusive H1 window (06:54:03Z-07:01:18Z, exit 0): log 77,016 bytes SHA-256 71aa4ce7003446399119082d1dc57b85ea8c1017ea5d324ae5bcf4a239067dbd, build log 34d53cec… (hashes verified by lead); Aiken 581/0, foundation 15/15, inventory 218, imports 50, artifacts 30 (manifest b9a7c00f…), smoke height 35, integration 10/10; teardown verified.",
+    "Sync + task tests reused (not re-run): log SHA-256 cf96955472f27b6bbe38817f83f70059fded5fe499ea69da3e282e00a87e1ddc: artifacts, inventory, ownership, imports, diff check, build exit 0; E02-T02 + owner-browser 45/45, 0 skipped, including the Chromium WebCrypto Ed25519 runtime case and the Mesh provider / npm undici load-path test. Disclosure: the log does not record its commit; it completed 28s after 3a6a39d was committed (consistent with pre-commit checks on the staged change). Exact-tree identity is not provable from the log; accepted by the technical lead with the exact-head strict run and a clean worktree at 3a6a39d.",
+    "Ownership: 19 E02 paths, base/head check passed (lead, read-only from E02 worktree). Engine src imports only @meshsdk/common, @meshsdk/transaction, @meshsdk/core-cst (DEP-E02-3 satisfied)."
+  ],
+  "scope": "Local fixtures and fake Blockfrost chain only. No WarpPact transaction submitted on any chain. G1, G2, E02-P and live/Preprod behaviour not claimed.",
+  "carried": [
+    "Engine-restart limitation: observe(txId,stateRef) carries no validity, so after an engine restart an expired attempt appears as unseen or conflicting, not expiredUnspent; E04 keeps the reservation (fail-safe) until a conflicting spend or manual reconciliation. Changing this needs a V1 interface decision.",
+    "Unused @meshsdk/core declaration in off-chain/engine/package.json: removal scheduled for the next lead lock change.",
+    "Yaci /mempool and /blocks/{hash}/previous support probe: E02-T03."
+  ],
+  "dependents": "Per plan 07 DAG: E02-P (E02-T02 satisfied; WAITING on E07-D); E07-D (WAITING on G1 and E07-T02). Nothing newly fully released.",
+  "followUp": "E02 commits its planning/progress/E02.md record as a docs-only increment."
+}
+```
+
+```json
+{
+  "id": "CI0-R5-CHROMIUM-INTEGRITY",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead (evidence); E07 (implementation)",
+  "state": "WAITING",
+  "checkedAtUTC": "2026-12-11",
+  "finding": "PR #14 fast job runs 'playwright install --with-deps chromium' without hash verification (conflicts with the verified-downloads requirement).",
+  "publisherDigest": "Playwright publishes no browser digests (browsers.json has revision/version only; Chrome for Testing JSON index has url/platform only). For Playwright 1.58.2 / revision 1208 / Chrome for Testing 145.0.7632.6, cdn.playwright.dev/builds/cft/145.0.7632.6/linux64/* 307-redirects to Google's storage.googleapis.com/chrome-for-testing-public bucket. Google Cloud Storage object metadata (independent of Playwright) publishes size, MD5 and CRC32C, not SHA-256 and not signed.",
+  "leadVerification": {
+    "chrome-linux64.zip": {
+      "googleSize": 175440843,
+      "googleMd5": "LA7HK/xlhLVUAoauiyGBcg==",
+      "googleCrc32c": "TdQRLw==",
+      "generation": "1768358510410016",
+      "downloadedSize": 175440843,
+      "downloadedMd5": "LA7HK/xlhLVUAoauiyGBcg==",
+      "sha256": "b5e3195041af345a668d110f5daf5581961fa3608626ea588c97dd0fe81c4e38"
+    },
+    "chrome-headless-shell-linux64.zip": {
+      "googleSize": 116288461,
+      "googleMd5": "4krD50Uqqx5NuHHxwVMYDg==",
+      "googleCrc32c": "1Gb17w==",
+      "generation": "1768358543170116",
+      "downloadedSize": 116288461,
+      "downloadedMd5": "4krD50Uqqx5NuHHxwVMYDg==",
+      "sha256": "2536e97d8f410df0394b3e7c4252e88ce9f239f04f3af4e247a26caf45baf49e"
+    }
+  },
+  "limitation": "The only independent publisher digest is GCS MD5/CRC32C metadata (MD5 is not collision resistant; metadata is not a signature). The SHA-256 pins are lead-derived from bytes whose size and MD5 match Google's metadata.",
+  "approach": "Bounded reviewed alternative: E07 downloads the needed archive(s) from the fixed storage.googleapis.com/chrome-for-testing-public/145.0.7632.6/linux64/ URL, verifies the pinned SHA-256 with sha256sum -c, unpacks into PLAYWRIGHT_BROWSERS_PATH in Playwright's expected layout, asserts the executable path, and installs OS packages via signed apt (playwright install-deps chromium or explicit list). A test asserts no unverified 'playwright install <browser>' remains. Any Playwright upgrade requires new pins and lead review."
+}
+```
+
+```json
+{
+  "id": "VERIFY-CONCERN-E04-ECONNRESET",
+  "revision": "WP-PLAN-R2",
+  "owner": "E04",
+  "state": "PASSED",
+  "reportedBy": "E07 on PR #14 (2026-12-11)",
+  "concern": "verification/E04/E04-T01.test.mjs:542-553: asynchronous 'read ECONNRESET' race on the rogue client socket after its subtest resolves; may surface as a flaky failure on Linux CI.",
+  "impact": "E04-T01 acceptance (PR #22, 41/41 strict on H1) is not reopened. Blocks CI0 only if it makes the live ci-required run flaky; then E04 fixes it in its own branch (handle the socket error/close before the subtest resolves) under D11.",
+  "consumers": [
+    "CI0",
+    "E04-T02"
+  ],
+  "resolution": "PR #33 (issue #30) merged 5531ffe40e3349fef20ce528429336e4ebc8afc7 at 2026-12-11T09:30:34Z; head 7daa3d1d87a043f7a5d22f33f2fba1278c4439e1, merged tree = head tree 87c1a1af…. Test-only (verification/E04/E04-T01.test.mjs + progress). Fixes: order-independent duplicate-intent and concurrent_limit assertions (one creator/one fulfilled, one signature, one send, one row); rogue server tolerates only ECONNRESET/EPIPE and fails on any other error code, waits for both peers, destroys them in t.after; wrongly started workers are closed. No assertion removed, no test skipped.",
+  "evidence": "Lead-verified log hashes: 20/20 consecutive runs on exact head, 41/41 each, 0 uncaughtException (0179bebabed91147f28ad75d3a6e80c383bc4e7503b62bf238e8d3a02a314b27); 60-run stress incl. reversed order, injected reset, CPU load, 0 failures (655f39eeca025866e30b47f014078a896033fa6636ef021833b251d43cb0712a); merged-tree Sync checks (ccc61c4c158ed28cecc1e29ad1b0e5056fc91d16274027d20a23546f329c3034). Lead: ownership 2 E04 paths, diff check, gitleaks. Commit tier; strict not required (no trigger path in diff; incoming develop changes were PR #32's strict-verified changes).",
+  "limitation": "Not yet confirmed on Linux; first Linux confirmation is PR #29's Actions run after sync. The 50 ms delay in 'signer: one signature at a time per account' is unchanged."
+}
+```
+
+```json
+{
+  "id": "DEP-E03",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "requestedBy": "E03 for E03-T02",
+  "approvedBy": "technical lead, 2026-12-11",
+  "state": "READY_FOR_REVIEW",
+  "change": "off-chain/commerce/package.json: dependencies @x402/core 2.26.0 and @x402/cardano 2.26.0 (both already locked); devDependency @types/node 22.20.8; scripts.test = 'node --test' (existing declarations and scripts preserved). Batched: removal of the unused @meshsdk/core 2.0.1 declaration from off-chain/engine/package.json (DEP-E02-3 follow-up; engine src no longer imports it since PR #21). No version upgraded.",
+  "lockVerification": "442 entries before and after; no version, resolved or integrity change. Changed: packages[off-chain/commerce], packages[off-chain/engine], and 14 entries whose only change is removal of dev:true. All 14 are exactly the @x402/core + @x402/cardano runtime closure (14 packages); none outside. Cause: x402 was previously only a root devDependency and is now a runtime dependency of @warppact/commerce. @meshsdk/core stays installed and production-classified through the scaffold off-chain workspace; verification/E02 tests that import it resolve from root as before. Manifest lock hash refreshed (manifest a6c6e417…).",
+  "auditPaths": "Full audit unchanged (2 critical / 7 high / 9 moderate). Production-only 0/3/6 -> 0/6/6. Newly on the production path, one root cause: zod 3.25.76 nested at node_modules/@x402/core/node_modules/zod (GHSA-mrhx-c7xc-m3w5, memory exhaustion validating oversized constrained collections, fixed in 4.6.6), surfacing as @x402/core and @x402/cardano high. The root zod 4.6.7 used by MCP is unaffected. Fix requires @x402/* >= 2.34.0, which is a separate reviewed dependency decision (not made here).",
+  "conditions": "F0 condition retained and now load-bearing: E03 must bound remote payment terms and payloads (byte length, collection counts, string lengths) before any x402/zod parse, as off-chain/commerce/src/profile.ts does for E03-T01 (MAX_SUPPORT_BYTES 65536, header length cap, kinds <= 16, 256-char strings). E03-T02 acceptance requires: every x402 parse/verify entry point reachable from merchant or facilitator input is preceded by these bounds, with negative tests for oversized inputs. Recheck before G4, G5 and release; any reachable high/critical blocks the affected integration.",
+  "testPropagation": "See PR evidence: npm test --workspace @warppact/commerce runs node --test and exits non-zero on a failing test (lead negative check in a scratch checkout).",
+  "ci0Coordination": "Lands before E07's final CI0 sync (PR #29 must resync anyway for R6 and the E04 test fix), so CI0 strict runs once on the resulting develop.",
+  "consumers": [
+    "E03-T02",
+    "E03-T03",
+    "G4",
+    "G5",
+    "G8",
+    "E02-T02 (engine manifest)"
+  ]
+}
+```
+
+```json
+{
+  "id": "E05-T02",
+  "revision": "WP-PLAN-R2",
+  "owner": "E05",
+  "state": "PASSED",
+  "pr": "#31",
+  "head": "8b59565a615aab5d5c0cf9120632936972875505",
+  "tree": "f0d3d202faf033c90a45bbf8c1db1cfbe2392a23",
+  "base": "f1a302d42bc6444809149b7d99342360b7c8f709",
+  "merged": "1d0c07c814e6596ffdd34399f8fa7ebc9011bb55",
+  "mergedAtUTC": "2026-12-11T09:20:00Z",
+  "mergedTreeEqualsHead": true,
+  "evidence": [
+    "Commit-tier evidence reused: log commit-t02.log SHA-256 ed60758f7153bc79217a1eb5d426c97117fc796714840003163189ef35e4272a (hash verified by lead): just build, V1 11/11, E05-T01 20/20, E05-T02 25/25, 0 skipped, imports 52, inventory 222. Ran on code tree bd464ac (35e60a4); head differs only in planning/progress/E05.md (lead-verified).",
+    "Lead: ownership 7 E05 paths (base/head from E05 worktree), diff check, gitleaks over new commits.",
+    "Strict NOT_RUN: not required by D11 (no strict trigger path in diff; E05-T02 is not a strict task)."
+  ],
+  "scope": "Fixture-only stdio MCP server, tools and launcher example. No live gateway or chain claims.",
+  "dependents": "E05-T03 remains gated by G5 (E04-T03).",
+  "mcpDisposition": {
+    "advisory": "GHSA-22jm-h49p-29qw (experimental tasks not tied to the creating session), @modelcontextprotocol/sdk >=1.24.0 <1.32.0; installed 1.26.0",
+    "moduleLoading": "server/index.js imports ExperimentalServerTasks and experimental/tasks/helpers at module load; loading is confirmed.",
+    "behaviourReachability": "NOT REACHABLE under the implemented configuration: (1) Protocol registers tasks/get, tasks/result, tasks/list and tasks/cancel handlers only when a taskStore option is supplied; createAgentServer supplies none (shared/protocol.js ~37-150). (2) Server capabilities are exactly {tools:{}} with no tasks entry; no tool declares task execution. (3) For a request carrying params.task, Protocol calls assertTaskHandlerCapability before the handler (shared/protocol.js 357-363), which throws without capabilities.tasks.requests.tools.call, so a task-augmented wallet_pay never reaches the gateway. E05-T02 tests assert: task methods -> -32601; task-augmented wallet_pay rejected with 0 gateway requests; no HTTP, SSE, auth or task-store module loaded; server sources import only stdio, server and types modules.",
+    "otherMcpAdvisories": "HTTP transport, bearer-auth, HTTP-client/OAuth advisories require modules that are not loaded (asserted by the reachability test).",
+    "conditions": "Disposition holds only while: stdio transport only; no taskStore; no tasks capability; one server/transport per process; the reachability and import tests remain. Any change to these requires a new lead review. Recheck at G6 and release. No upgrade to 1.32.2 without a separate reviewed decision."
+  }
+}
+```
+
+```json
+{
+  "id": "LEAD-RUNNER-SCOPE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "requestedBy": "E03 (PR #34 strict failure, comment 7617032515)",
+  "approvedBy": "technical lead, 2026-12-11",
+  "state": "READY_FOR_REVIEW",
+  "problem": "E03-T02 strict on 4f7685a failed: the scaffold script 'vitest run --passWithNoTests' scans nested off-chain/commerce/tests/*.test.mjs (node:test files); Vitest 2.1.9 cannot resolve the Node 22 node:sqlite builtin imported by merchant.test.mjs. Strict log 25e145e9… (E03, operator-local).",
+  "change": "off-chain/package.json scripts.test: 'npm run bundle-blueprint && vitest run --passWithNoTests' -> 'npm run bundle-blueprint && vitest run --dir src --passWithNoTests'. No other change; package-lock.json and shared/v1/manifest-v1.json unchanged (verified).",
+  "scope": "Vitest now collects exactly off-chain/src: contract.test.ts, settings.test.ts, contract.integration.test.ts (devnet-dependent; still run by devnet/scripts/devnet-test.sh via off-chain/Justfile test). The only files dropped from Vitest discovery are off-chain/commerce/tests/{client,profile,quote}.test.mjs, which are node:test files that Vitest counted as 0 tests and could not fail (VERIFY-CONCERN-COMMERCE-RUNNER).",
+  "commerceTests": "Commerce tests run under node:test via 'npm test --workspace @warppact/commerce' (DEP-E03; failures exit non-zero). Until E07's PR #29 merges (its off-chain/Justfile runs off-chain/*/tests/**/*.test.mjs under node --test), 'just test' on develop does not run commerce tests, so E03 acceptance and lead PR checks MUST run 'npm test --workspace @warppact/commerce' explicitly and record its result.",
+  "ci0Compatibility": "PR #29 does not modify off-chain/package.json; its off-chain/Justfile test recipe calls 'npx vitest run --passWithNoTests src' directly and then node --test for package tests, so it is unaffected and needs no extra change. No conflict expected when E07 syncs.",
+  "consumers": [
+    "E03-T02",
+    "CI0",
+    "E07-T01"
+  ]
+}
+```
+
+```json
+{
+  "id": "H1-WINDOW-POLICY-2026-12-11",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "approvedBy": "technical lead, 2026-12-11",
+  "state": "PASSED",
+  "policy": "Exclusive H1 strict windows for E03-T02 (PR #34) and CI0 (PR #29) are serialized. If both final synced heads are ready at the same time, CI0 goes first (it unlocks E01-T03 -> G1 -> E07-D -> E02-P). If E03 is ready first, it is granted its window without waiting for E07. develop is frozen for the duration of each strict run; evidence is reused where D11 permits and only mandatory or affected checks are rerun.",
+  "commerceRequirement": "Explicit 'npm test --workspace @warppact/commerce' remains mandatory in every acceptance and lead PR check until PR #29's aggregate test orchestration is merged and its live CI run is verified.",
+  "h4": "H4 is being provisioned as an independent verification support host. No capacity allocated until its eligibility and readiness are confirmed; E06/E07 ownership unchanged."
+}
+```
+
+```json
+{
+  "id": "E03-T02",
+  "revision": "WP-PLAN-R2",
+  "owner": "E03",
+  "host": "H1 (Claude Code writer, B09 handoff)",
+  "state": "PASSED",
+  "pr": "#34",
+  "head": "d5529c23f62c79c0c6f1b15fdfb94e02b6f2658f",
+  "tree": "f5f7e4d94f36cab4f48bf0c226c14507a4d11662",
+  "base": "5974d7455fa0d310d9b7afb8d46af449f9fa1cf2",
+  "merged": "e2bbeddeba926dbd1f25a4664e49024930d46a5c",
+  "mergedAtUTC": "2026-12-11T10:43:05Z",
+  "mergedTreeEqualsHead": true,
+  "evidence": [
+    "Strict on exact head in lead-released exclusive H1 window (10:30:35Z-10:37:53Z, exit 0, develop frozen): log 70,423 bytes SHA-256 bc133965df988d2d50282b60073f3f1e40dbafb7e81fac93e63fff9c708230ce (verified by lead); Aiken 581/0, inventory 230, imports 57, artifacts 30, devnet smoke height 35, scaffold integration 10/10; clean teardown.",
+    "Explicit commerce node:test (LEAD-RUNNER-SCOPE requirement): npm test --workspace @warppact/commerce 39/39, log 69b0669629c014438391104294df4aa49e21930fb6fd854f93e5eb672eb5702d; V1 + E03-T01 + E03-T02 50/50, log dca292c20f5e507d31b4e8e3968ed341e85c9c9dd7fec9290d7901174319b90c (hashes verified by lead, same head).",
+    "Earlier failed strict on 4f7685a (log 25e145e9…) preserved; cause fixed by LEAD-RUNNER-SCOPE (PR #35).",
+    "Lead: ownership 14 E03 paths, diff check, gitleaks."
+  ],
+  "dep_e03_bounds": "Lead verified all x402/zod entry points in off-chain/commerce/src receive bounded input: merchant HTTP GET-only, no body, duplicate payment headers rejected, PAYMENT-SIGNATURE <= 65536 base64 chars; normalizeProof: closed keys, transaction <= 43692 chars / 32768 bytes, nonce via V1 schema, strings <= 256, terms checked against stored quote, before PaymentPayloadSchema.safeParse; inspectProof: same payload bounds before decodeCardanoTransaction; parsePaymentRequired: header <= 16384, closed keys, exactly one offer validated by V1 schema, before PaymentRequiredSchema.safeParse; remote responses <= 65536 bytes (declared and streamed). Negative tests cover oversized header, transaction, nonce, payTo, facilitator body and support document. Condition satisfied for E03-T02; upstream zod advisory remains open, recheck at G4, G5 and release.",
+  "scope": "Fixture-backed merchant/facilitator and scaffold devnet only. No script-funded x402 purchase, public facilitator probe, Preprod transaction, signer use or G4 claimed.",
+  "dependents": "Per plan 07: E03-P needs E03-T01, E03-T02 and E02-P (WAITING on E02-P); E03-T03 needs E03-T02, E03-P and G2 (WAITING). Nothing newly fully released."
+}
+```
+
+```json
+{
+  "id": "CI0-PR29-MERGED",
+  "revision": "WP-PLAN-R2",
+  "owner": "E07",
+  "gate": "CI0",
+  "state": "IN_PROGRESS",
+  "pr": "#29",
+  "supersedes": "#14",
+  "head": "94ee8bb7c9152f86ec131ce15baa9f19f9dd73ad",
+  "tree": "294e7f2851526a459bd64fc0d817753615d14ba8",
+  "base": "e2bbeddeba926dbd1f25a4664e49024930d46a5c",
+  "merged": "ed23984c6b75e6ebd493ab15f5197242af8d7524",
+  "mergedAtUTC": "2026-12-11T11:28:30Z",
+  "mergedTreeEqualsHead": true,
+  "evidence": [
+    "Lead strict on H1 (clean checkout, exclusive window, develop and head frozen): just build && CARDANO_INIT_REQUIRE_DEVNET=1 just test, 11:11:56Z-11:19:35Z, exit 0; log 90,819 bytes SHA-256 b2f8efdb393a36b91def7297296cd97b68d21c6ffe3aff21538bbb1637cb649b; Aiken 581/0, foundation 15/15, inventory 236, imports 57, artifacts 30 (manifest a6c6e417...), scaffold unit 9 + 1 deferred, workspace node:test 39/39 (now collected by strict), devnet height 36, integration 10/10, clean teardown.",
+    "Lead on same built tree: E07-T01 10/10 via symlinked TMPDIR (R6 test included); explicit commerce 39/39; ownership 12 E07 paths; diff check; gitleaks.",
+    "R6 RESOLVED: all four main guards compare realpathSync of import.meta.url and argv[1]; only planning/progress/E07.md changed after reviewed fix b22c755d.",
+    "Live PR runs 48766565433 (b22c755d+e2bbedd) and 48770580924 (94ee8bb7): classify, fast (238/238), strict success on Linux; ci-required failed closed on BOOTSTRAP_UNTRUSTED as designed (develop lacked trusted scripts)."
+  ],
+  "remaining": [
+    "Trusted push run on develop ed23984 green including ci-required",
+    "Positive canary PR passes ci-required",
+    "Negative canary PR fails ci-required",
+    "Technical lead configures ruleset requiring ci-required on develop; lead verifies enforcement",
+    "Then CI0 PASSED and E01-T03 released"
+  ],
+  "freeze": "develop frozen until CI0 bootstrap integration completes (technical lead instruction)."
+}
+```
+
+```json
+{
+  "id": "VERIFY-CONCERN-E04-ECONNRESET-LINUX",
+  "revision": "WP-PLAN-R2",
+  "owner": "E04",
+  "state": "PASSED",
+  "related": "PR #33",
+  "evidence": "GitHub Actions Linux runs 48766565433 and 48770580924 fast job: E04-T01 duplicate-intent, concurrent_limit and impostor-socket tests ok, 0 uncaught exceptions. Linux verification limitation recorded for PR #33 is cleared."
+}
+```
+
+```json
+{
+  "id": "HANDOFF-E06-H3-H4",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "RECORDED",
+  "approvedBy": "technical lead, 2026-12-11",
+  "change": "E06 writer moved from H3 to H4 (GP-07). Original H3 E06 writer confirmed stopped by the technical lead; exactly one E06 writer. E07 remains exclusively under Dimank92 on H3.",
+  "registry": "tools/ownership/registry.json: add verification/E06/E06-T02-gateway.test.mjs -> E06 (lead-owned registry change, approved by the technical lead).",
+  "reportedEvidence": "H4 reports 48/48 across the E06 and optional G3 gateway compatibility suites (operator report; not lead-verified).",
+  "writerIdentity": "tools/ownership/writers.json still lists E06 under fork Dimank92/warppact branch feat/e06-web-wallet. If H4 pushes from a different GitHub identity or fork, a separate lead-reviewed writers.json change is required before its PRs pass CI writer checks.",
+  "batch": "Held on foundation/f0 for the first lead batch after CI0 acceptance; not merged while develop is frozen for CI0 bootstrap.",
+  "openItems": "PR #26 (E06-T02 payment preview, head 213cc813): two outstanding findings requested from E06 for lead review."
+}
+```
+
+```json
+{
+  "id": "CI0",
+  "revision": "WP-PLAN-R2",
+  "producer": "E07-T01",
+  "owner": "E07",
+  "state": "PASSED",
+  "acceptedBy": "technical lead, 2026-12-11",
+  "acceptedAtUTC": "2026-12-11T12:04:24Z",
+  "merged": {
+    "pr29": "ed23984c6b75e6ebd493ab15f5197242af8d7524",
+    "positiveCanaryPr36": "9cea3a10860d8eb6aa429f2d18417b6476ad987e"
+  },
+  "evidence": [
+    "Lead H1 strict on PR #29 head 94ee8bb7 (tree 294e7f28): exit 0, log SHA-256 b2f8efdb393a36b91def7297296cd97b68d21c6ffe3aff21538bbb1637cb649b (see CI0-PR29-MERGED).",
+    "Trusted push run 48773396090 on develop ed23984: classify, fast, strict, ci-required all success, using develop's trusted scripts.",
+    "Ruleset 29276595 on refs/heads/develop, active, no bypass actors: deletion, non_fast_forward, pull_request (0 approvals, merge method only), required_status_checks ci-required (integration 15368 GitHub Actions, strict up-to-date). Configured by the lead on the technical lead's instruction; effective rules verified via the branch rules API.",
+    "Positive canary PR #36 (lead batch, head 4f06f6b9): run 48776422039 classify, fast, strict, ci-required SUCCESS; mergeState CLEAN; merged 9cea3a1 with merged tree = head tree cd67296b.",
+    "Negative canary PR #37 (branch canary/ci0-negative editing an E01 path): run 48776436510 trusted base ownership check rejected 'Branch canary/ci0-negative has no registered owner in trusted base policy'; ci-required FAILURE; mergeState BLOCKED; closed unmerged, branch deleted."
+  ],
+  "limitations": "A PR that edits .github/workflows/verify.yml could still alter its own ci-required job; mitigate with code-owner review of .github/** or a required workflow (technical lead's repository settings).",
+  "released": [
+    "E01-T03 (needs E01-T02 PASSED and CI0)",
+    "E07-T02 (needs CI0)"
+  ]
+}
+```
+
+```json
+{
+  "id": "OQ-E01-1",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "CLOSED",
+  "decision": "KEEP_AS_MERGED",
+  "approvedBy": "technical lead, 2026-12-11",
+  "reason": "The financial specification and the E03 merchant implementation agree on the merchant output requirements. No datum restriction is introduced."
+}
+```
+
+```json
+{
+  "id": "GITLEAKS-EXCEPTION-E01-T02",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "approvedBy": "technical lead, 2026-12-11",
+  "file": ".gitleaksignore (root, lead-owned)",
+  "entry": "21f017e1d0e46ac2a4c674a9af451353738bdc65:verification/E01/E01-T02.test.mjs:generic-api-key:32",
+  "review": "Lead confirmed non-secret: gitleaks 8.24.3 generic-api-key matched test-case identifiers \"delegate_key_28_ok', 'rejects_delegate_key_27\" (entropy 3.56) in commit 21f017e on feat/e01-smart-accounts; renamed in fca9ea9. History is not rewritten.",
+  "verification": [
+    "origin/develop..feat/e01-smart-accounts without exception: 1 leak; with exception: no leaks; full history (--all) with exception: no leaks.",
+    "Control repo with the same .gitleaksignore: synthetic generic-api-key in verification/E01/E01-T02.test.mjs and a private key are both detected; staged pre-commit mode detects a synthetic ghp_ token."
+  ],
+  "delivery": "Two lead PRs: batch 2a adds only the lead partition rule for .gitleaksignore (tools/ownership/policy.mjs, test); batch 2b adds the registry entry and the file once 2a is the trusted base, because CI checks the PR registry and changed paths against the base branch policy (first attempt e44824f failed trusted inventory: Registry disagrees with partition).",
+  "scope": "Single exact fingerprint. No rule suppression, path or directory exclusion, allowlist, scanner bypass or config file. Executors cannot change it (lead-owned in the trusted registry)."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.

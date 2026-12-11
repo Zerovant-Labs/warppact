@@ -27,7 +27,7 @@
     "build": "npm run bundle-blueprint && tsc",
     "typecheck": "npm run bundle-blueprint && tsc --noEmit",
     "start": "npm run bundle-blueprint && tsx src/cli.ts",
-    "test": "npm run bundle-blueprint && vitest run --passWithNoTests"
+    "test": "npm run bundle-blueprint && vitest run --dir src --passWithNoTests"
   },
   "dependencies": {
     "@contracts-library/meshjs": "0.2.0",
