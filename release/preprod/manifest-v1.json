@@ -1,0 +1,33 @@
+{
+  "schemaVersion": "1.0.0",
+  "network": "preprod",
+  "genesisHash": "162d29c4e1cf6b8a84f2d692e67a3ac6bc7851bc3e6e4afe64d15778bed8bd86",
+  "blueprintSha256": "ed71b822a6778832aaa1dbe95a6d38e5b43389b22aa72ad796065201b199baae",
+  "appliedScriptHash": "0a58a5167aa073ddc95e619a546a18ea98754eeeb115de63cb6ea8c3",
+  "plutusVersion": "PlutusV3",
+  "parameterSchema": [
+    "ownerKeyHash",
+    "seedRef"
+  ],
+  "parameters": {
+    "ownerKeyHash": "d565800ae0dac7b5ff425a68a06603c9250395806f03fd60b5e7b09a",
+    "seedRef": "41eaf9ff13c48ea87cdd8739a256e6b1b92a68f503f665dab325ae84f04320b8#0"
+  },
+  "scriptAddress": "addr_test1wq993fgk02s88hwftese54r2rr4fsa2wa6c3thnredh23sc68vqc3",
+  "markerPolicyId": "0a58a5167aa073ddc95e619a546a18ea98754eeeb115de63cb6ea8c3",
+  "markerAssetName": "5750",
+  "referenceTxOutRef": "a1b7dc91f159a82a0f181e454b9317ed2e4f51ed1a73e99b4ffd1642678e2580#0",
+  "creationTxId": "cdc2593f8fc5ed8c9dc71cc0ad1db09b8c96ac32ad4c5f91d1fdabc163e40245",
+  "confirmation": {
+    "slot": "141343747",
+    "blockHash": "caf306ee95aec273278235cf319d3f705bbc3bb021b8ce2aaca92bd0ccf913af",
+    "depth": "2"
+  },
+  "sourceSha": "5d904f350c40c84e5009faf27e5489039d4193a8",
+  "verifiedBy": "E07-D authorized Preprod deployer",
+  "tooling": {
+    "node": "v22.22.0",
+    "npm": "10.9.4",
+    "aiken": "v1.1.24+bacbeb3"
+  }
+}

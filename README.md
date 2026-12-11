@@ -87,10 +87,17 @@ CI runs via `.github/workflows/verify.yml` under the D11 tiered verification pol
 just verify-fast                          # Build, Aiken checks, V1 conformance, ownership, imports, artifacts, unit and task tests
 just verify-strict                        # Consecutive just build and CARDANO_INIT_REQUIRE_DEVNET=1 just test (requires Linux x64 or macOS arm64 for Yaci DevKit)
 just frontend                             # Fail-closed single-command operator stack launcher (requires live prereqs and downstream live packages)
+just deploy-preprod                       # Fail-closed Preprod deployment workflow (requires WP_SMOKE_MODE=authorized, Aiken v1.1.24, external BLOCKFROST_PROJECT_ID, isolated accounts)
+just recover-owner                        # Standalone loopback owner recovery service (requires pinned Aiken v1.1.24, external provider, manifest, descriptor, pairing file)
 node release/frontend.mjs --deploy-preflight # Verify E07-D Preprod readiness, G1 blueprint digest, isolated accounts, and active blockers
 node --test verification/E07/E07-T02.test.mjs # Run E07-T02 independent system harness, deterministic rollback fixture, and preflight checks
+node --test verification/E07/E07-D.test.mjs # Run E07-D script reconstruction (Aiken v1.1.24), reference publish, Creation draft, and confirmation checks
 ```
+
+### Pinned Aiken v1.1.24 Prerequisite (Deployment and Recovery)
+
+Both `just deploy-preprod` (`E07-D`) and `just recover-owner` (standalone owner recovery) require **pinned Aiken `v1.1.24`** (`aiken v1.1.24+...`) on `PATH` because `@warppact/engine` reconstructs applied Plutus V3 `account.account` scripts via `aiken blueprint apply` against the published G1 `blueprint/warppact-v1.json`. Do not use Mesh `applyParamsToScript`, which produces incompatible script hashes against the G1 artifacts.
 
 After syncing `origin/develop` when `package-lock.json` or `package.json` changes, run `npm ci` at the repository root before running component recipes (`off-chain/Justfile` also refreshes stale root installs via `npm ci` against `../package-lock.json`). GitHub branch protection on `develop` and `main` must require the single aggregate CI check `ci-required`.
 
-Other operator recipes (`just recover-owner`, `just deploy-preprod`) remain fail-closed until their downstream deliverables merge. For strict local devnet runs, ensure ports `8080` and `10000` are free and avoid running two Yaci DevKit instances on one host.
+Other live operator recipes fail closed when external environment prerequisites, signing keys, or `WP_SMOKE_MODE=authorized` are absent. For strict local devnet runs, ensure ports `8080` and `10000` are free and avoid running two Yaci DevKit instances on one host.
