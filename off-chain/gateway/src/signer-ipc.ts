@@ -113,7 +113,10 @@ export function prepareSignerEnvironment(role:'signer'|'gateway',layout:SignerLa
   if(!keyFile)throw refused('WP_DELEGATE_KEY_FILE is not set');
   const parent=statSync(dirname(keyFile));
   if(parent.uid!==signerUid||(parent.mode&0o022)!==0)throw refused('the delegate key is replaceable by another user');
-  return {ipcSecret,delegateKey:readSecretFile(keyFile,{ownerUid:signerUid})};
+  const delegateKey=readSecretFile(keyFile,{ownerUid:signerUid});
+  // The format belongs to the engine's backend; a blank file is invalid in any format.
+  if(!delegateKey.toString('utf8').trim())throw refused('the delegate key file is empty');
+  return {ipcSecret,delegateKey};
 }
 
 export function createSignerClient(options:{socketPath:string;secret:Buffer;timeoutMs?:number}):Pick<WalletPort,'authorizePay'> {

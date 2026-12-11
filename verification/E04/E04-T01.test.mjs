@@ -935,6 +935,7 @@ test('L1: signer and gateway start only as separate users with a dedicated group
   assert.throws(()=>r.asSigner({},{env:{WP_DELEGATE_KEY_FILE:join(loose,'delegate.skey')}}),/replaceable/);
   assert.throws(()=>r.asSigner({},{env:{}}),/WP_DELEGATE_KEY_FILE/);
   assert.throws(()=>r.asSigner({},{env:{WP_DELEGATE_KEY_FILE:r.delegateKey+'.missing'}}),{code:'ENOENT'});
+  for(const blank of ['',' \n']){fs.writeFileSync(r.delegateKey,blank);assert.throws(()=>r.asSigner(),/delegate key file is empty/);}
 });
 
 test('L1: neither role starts with credentials or injection settings it should not have inherited',t=>{
