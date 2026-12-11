@@ -2081,6 +2081,35 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E07-D-LIVE-DEPLOYED",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "WAITING",
+  "recordedAtUTC": "2026-12-11T22:11:41Z",
+  "authorizedBy": "DEC-E07-D-LIVE",
+  "head": "5d904f350c40c84e5009faf27e5489039d4193a8",
+  "result": {
+    "accountId": "preprod:0a58a5167aa073ddc95e619a546a18ea98754eeeb115de63cb6ea8c3.5750",
+    "referenceTxOutRef": "a1b7dc91f159a82a0f181e454b9317ed2e4f51ed1a73e99b4ffd1642678e2580#0",
+    "creationTxId": "cdc2593f8fc5ed8c9dc71cc0ad1db09b8c96ac32ad4c5f91d1fdabc163e40245",
+    "confirmation": {
+      "slot": "141343747",
+      "time": "2026-12-11T22:09:07Z",
+      "blockHash": "caf306ee95aec273278235cf319d3f705bbc3bb021b8ce2aaca92bd0ccf913af",
+      "depth": "2"
+    },
+    "scriptAddress": "addr_test1wq993fgk02s88hwftese54r2rr4fsa2wa6c3thnredh23sc68vqc3"
+  },
+  "leadChecks": [
+    "Run log ~/warppact-ops/deploy-run-3.log: reference reconciled (not republished); Create prompt showed reviewed digest e103e358…e743, inputs split #0/#1, collateral #2, outputs 30 tADA + marker with datum d8798a01001a004c4b40d87a800000d87a8000d87a8000 and 9.545004 tADA change, fee 0.454996, interval 141343714–141343834, sole signer owner; one Create; gitleaks clean",
+    "Manifest (operator output in wt/E07, untracked): validateExpectedManifest passes for owner d565…b09a and seed 41eaf9ff…#0; blueprint SHA matches the repo pin; applied script hash equals the G1 reconstruction"
+  ],
+  "nextAction": "E07 verifies the manifest independently against Preprod, commits it to PR #46, green CI; lead review and merge; then E07-D PASSED and release of E02-P (A1–A3 still required) and E07-Q."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
