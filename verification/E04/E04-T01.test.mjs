@@ -935,7 +935,29 @@ test('L1: signer and gateway start only as separate users with a dedicated group
   assert.throws(()=>r.asSigner({},{env:{WP_DELEGATE_KEY_FILE:join(loose,'delegate.skey')}}),/replaceable/);
   assert.throws(()=>r.asSigner({},{env:{}}),/WP_DELEGATE_KEY_FILE/);
   assert.throws(()=>r.asSigner({},{env:{WP_DELEGATE_KEY_FILE:r.delegateKey+'.missing'}}),{code:'ENOENT'});
-  for(const blank of ['',' \n']){fs.writeFileSync(r.delegateKey,blank);assert.throws(()=>r.asSigner(),/delegate key file is empty/);}
+});
+
+test('L1: a blank delegate key is refused before any credential is released or socket opened',async t=>{
+  const r=roles(t),socketPath=join(r.directory,'signer.sock');
+  let signed=0;
+  const backend={async authorizePay(){signed++;throw new Error('must not sign');}};
+  // The order a live signer follows: the preflight, then the worker with what it returned.
+  const start=async()=>{
+    const {ipcSecret}=r.asSigner();
+    const worker=await startSignerWorker({socketPath,secret:ipcSecret,backend,accounts:new Set([accountId])});
+    t.after(()=>worker.close());
+  };
+  for(const blank of ['','\n',' \t\r\n \n']){
+    fs.writeFileSync(r.delegateKey,blank);
+    // The whole message is fixed, so nothing read from the file can appear in it.
+    await assert.rejects(start(),{message:'Signer environment refused: the delegate key file is empty'});
+  }
+  assert.equal(signed,0);
+  assert.throws(()=>statSync(socketPath),{code:'ENOENT'});
+  // The same start succeeds once the file has content, so the blank check is what stopped it.
+  fs.writeFileSync(r.delegateKey,'synthetic');
+  await start();
+  assert.equal(bits(socketPath),0o600);
 });
 
 test('L1: neither role starts with credentials or injection settings it should not have inherited',t=>{
