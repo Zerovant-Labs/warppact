@@ -2828,6 +2828,20 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E02-P-A7-ATTEMPT-1-AIKEN-PATH",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "BLOCKED",
+  "recordedAtUTC": "2026-12-12T07:50:17Z",
+  "event": "A7 pay under warppactgateway failed before SIGN: [PROVIDER_UNAVAILABLE] Pinned Aiken parameter application is unavailable, exit 1. Nothing signed or sent; no retry. Signer still READY.",
+  "rootCause": "off-chain/engine/src/descriptor.ts runAiken uses execFile('aiken') resolved via PATH; the gateway env -i PATH=/usr/bin:/bin has no aiken, and the pinned binary exists only under the operator's ~/.aiken (not reachable by warppactgateway). preview-pay passed because it ran as the operator.",
+  "reproduction": "Lead, own uid: env -i PATH=/usr/bin:/bin HOME=/var/empty -> createScriptSource fails; with a tools dir holding the pinned binary prepended to PATH and HOME=/var/empty -> verify(descriptor) returns scriptHash 34e38b24…cc3a (match).",
+  "fix": "Operational only, no code change: install the pinned binary (aiken v1.1.24+bacbeb3, sha256 49ecb9d12452d97a4ae8a25e66f930cd26f486e708b6296eb1f42a919c1bb717) root:wheel 0755 at /opt/warppact-e02p/tools/aiken and set PATH=/opt/warppact-e02p/tools:/usr/bin:/bin in the gateway pay environment only. Signer environment unchanged. Verify with read-only preview-pay under the exact gateway environment before the authorized pay."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
