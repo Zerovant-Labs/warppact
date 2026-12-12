@@ -3108,6 +3108,21 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "PR-65-REVIEW-1",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "WAITING",
+  "recordedAtUTC": "2026-12-12T08:51:28Z",
+  "task": "E03-T03",
+  "head": "436c8609230daf9b38292c26d721a8e307f28d60",
+  "leadRun": "Cold r60: build OK; commerce tests + verification/E03 132 pass / 0 fail / 1 todo (x402 purchase INCOMPLETE); no AI trailers. Compiling mutations caught: depth<2, exact single output, ADA-only, frozen resourceHash, txId match.",
+  "finding": "Not caught: deliverDirect replay guard (different prior delivery) and runDirectFallback pre-submit resource freeze check.",
+  "action": "Changes requested: a test for each, plus verification/E03/E03-P.test.mjs (offline verdict record). Delivery authorization (~/warppact-ops/e03-t03-delivery-authorization.md, sha 08bbc8a1…) not relayed; to be re-pinned. TL asked to archive snapshot.json; awaiting hashes."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
