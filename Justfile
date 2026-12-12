@@ -63,3 +63,24 @@ test-foundation:
     @node tools/ownership/check.mjs --inventory
     @node tools/ownership/imports.mjs
     @node tools/ownership/artifacts.mjs --check
+
+# --- CI0 and operator entry points ---
+verify-ownership base="origin/develop" head="HEAD":
+    @node tools/ownership/check.mjs --inventory
+    @node tools/ownership/check.mjs --base {{base}} --head {{head}}
+
+verify-fast: build test-on-chain test-foundation test-off-chain
+    @node .github/scripts/run-verifications.mjs
+
+verify-strict:
+    @just build
+    @CARDANO_INIT_REQUIRE_DEVNET=1 just test
+
+frontend *args: build-packages
+    @node release/frontend.mjs {{args}}
+
+recover-owner: build-packages
+    @node release/frontend.mjs --recover-owner
+
+deploy-preprod: build-packages
+    @node release/frontend.mjs --deploy-preprod

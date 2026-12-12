@@ -19,7 +19,8 @@ export type Store = {
 const defaultMigrations=fileURLToPath(new URL('../migrations/',import.meta.url));
 
 function requirePrivateDirectory(path:string):void {
-  if((statSync(path).mode&0o077)!==0)throw new Error('Gateway data directory must be accessible to its owner only (mode 0700)');
+  const stat=statSync(path);
+  if((stat.mode&0o077)!==0||stat.uid!==process.getuid!())throw new Error('Gateway data directory must be accessible to its owner only (mode 0700)');
 }
 
 /** One serving gateway per database. A lock left by a dead process is reclaimed. */
@@ -68,7 +69,8 @@ function migrate(db:DatabaseSync,directory:string):void {
 export function openStore(path:string,options:{exclusive?:boolean;migrations?:string}={}):Store {
   requirePrivateDirectory(dirname(path));
   try{closeSync(openSync(path,'ax',0o600));}catch(error:any){if(error?.code!=='EEXIST')throw error;}
-  if((statSync(path).mode&0o077)!==0)throw new Error('Gateway database must be accessible to its owner only (mode 0600)');
+  const file=statSync(path);
+  if((file.mode&0o077)!==0||file.uid!==process.getuid!())throw new Error('Gateway database must be accessible to its owner only (mode 0600)');
   const release=options.exclusive?acquireInstanceLock(path):()=>{};
   let db:DatabaseSync;
   try{

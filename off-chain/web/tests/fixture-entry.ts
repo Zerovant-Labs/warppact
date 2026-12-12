@@ -59,5 +59,11 @@ const activity:OwnerActivityPort={
 };
 
 const now=scenario==='expired'?BigInt(f.account.policy.expiryMs)+1n:f.fixtureClock;
+// Lets a test move time forward after a page has rendered.
+let elapsedMs=0n;
+function advanceClock(milliseconds:string):void {elapsedMs+=BigInt(milliseconds);}
+(window as unknown as {wpAdvanceClock:(milliseconds:string)=>void}).wpAdvanceClock=advanceClock;
+function currentTime():bigint {return now+elapsedMs;}
+
 const root=document.getElementById('app');
-if(root)mount(root,{mode:'fixture',network:'preprod',owner,activity,receipts,cardano:()=>(globalThis as {cardano?:unknown}).cardano,now:()=>now});
+if(root)mount(root,{mode:'fixture',network:'preprod',owner,activity,receipts,cardano:()=>(globalThis as {cardano?:unknown}).cardano,now:currentTime});

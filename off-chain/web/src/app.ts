@@ -1,8 +1,8 @@
 import type {Account,Descriptor,GatewayPort,Network,OwnerAction,OwnerActivityPort,OwnerPort} from '@warppact/v1';
-import {h,notice,errorPanel,errorCode,loading,announce} from './ui.js';
+import {h,notice,errorPanel,errorCode,loading,announce,icon,type IconName} from './ui.js';
 import {parseRoute,href,title,type Route} from './routes.js';
 import {discoverWallets,connectWallet,walletNotice,accountCard,accountView,runOwnerFlow,withSeed,createForm,fundForm,withdrawForm,closeForm,submissionsNotice,Halt,ACTION_LABEL,type FlowContext,type OwnerForm,type Submission,type WalletInfo,type WalletState} from './owner.js';
-import {policyView,setForm,revokeForm} from './policy.js';
+import {policyView,setForm,revokeForm,paymentPreview} from './policy.js';
 import {operationItem,receiptView} from './activity.js';
 
 export type Mode='fixture'|'live';
@@ -30,16 +30,39 @@ export function mount(root:HTMLElement,deps:AppDeps):{navigate(path:string):void
  const dialog=h('dialog',{id:'wp-wallet-dialog','aria-labelledby':'wp-wallet-dialog-title'});
  const actionDialog=h('dialog',{id:'wp-action-dialog','aria-labelledby':'wp-action-title'});
  const networkLabel=deps.network==='preprod'?'Preprod testnet':'Local devnet';
+ // Primary navigation lists only pages that exist in this build.
+ const NAV:[string,string,IconName,(r:Route)=>boolean][]=[
+  ['/','Accounts','accounts',r=>['home','account','policy','activity'].includes(r.name)],
+  ['/accounts/new','Create account','plus',r=>r.name==='new'],
+  ['/connect-agent','Connect an agent','agent',r=>r.name==='connect'],
+ ];
+ const navLinks=NAV.map(([path,label,name])=>h('a',{href:path,'data-link':true},icon(name),h('span',null,label)));
+ const nav=h('nav',{id:'wp-nav',class:'side-nav','aria-label':'Main'},h('ul',null,...navLinks.map(a=>h('li',null,a))));
+ const menuButton=h('button',{type:'button',id:'wp-menu',class:'menu-toggle secondary','aria-expanded':'false','aria-controls':'wp-nav'},icon('menu'),h('span',null,'Menu'));
+ const sidebar=h('aside',{class:'sidebar'},
+  h('div',{class:'sidebar-top'},h('a',{class:'brand',href:'/','data-link':true},h('span',{class:'brand-mark','aria-hidden':'true'}),'WarpPact'),menuButton),
+  nav,
+  h('p',{class:'sidebar-note'},'Owner console. Agents connect through the SDK or MCP server, never here.'));
  const header=h('header',{class:'site-header'},
-  h('a',{class:'brand',href:'/','data-link':true},'WarpPact'),
   h('span',{class:'badge network',id:'wp-network'},networkLabel),
   deps.mode==='fixture'?h('span',{class:'badge fixture',id:'wp-fixture'},'Synthetic test data, not on chain'):null,
   walletArea);
  root.replaceChildren(
   h('a',{class:'skip-link',href:'#main'},'Skip to main content'),
-  header,main,
-  h('footer',{class:'site-footer'},h('p',null,`${networkLabel} only. Test funds have no value. Owner keys stay in your wallet.`)),
+  h('div',{class:'shell'},sidebar,h('div',{class:'content'},header,main,
+   h('footer',{class:'site-footer'},h('p',null,`${networkLabel} only. Test funds have no value. Owner keys stay in your wallet.`)))),
   dialog,actionDialog,status);
+
+ // Small screens: the menu button shows or hides the navigation. Escape closes it and returns focus.
+ const setMenu=(open:boolean,focusButton=false)=>{
+  sidebar.classList.toggle('open',open);menuButton.setAttribute('aria-expanded',String(open));
+  menuButton.replaceChildren(icon(open?'close':'menu'),h('span',null,open?'Close menu':'Menu'));
+  if(open)navLinks[0].focus();else if(focusButton)menuButton.focus();
+ };
+ menuButton.addEventListener('click',()=>setMenu(!sidebar.classList.contains('open')));
+ sidebar.addEventListener('keydown',event=>{if(event.key==='Escape'&&sidebar.classList.contains('open')){event.preventDefault();setMenu(false,true);}});
+ nav.addEventListener('click',event=>{if((event.target as Element).closest('a'))setMenu(false);});
+ const markNav=(route:Route)=>NAV.forEach(([,,,match],i)=>{if(match(route))navLinks[i].setAttribute('aria-current','page');else navLinks[i].removeAttribute('aria-current');});
 
  root.querySelector('.skip-link')!.addEventListener('click',event=>{event.preventDefault();main.focus();});
 
@@ -247,7 +270,7 @@ export function mount(root:HTMLElement,deps:AppDeps):{navigate(path:string):void
   const slot=h('div');
   const heading=h('h1',{tabindex:'-1'},route.name==='account'?'Account':route.name==='policy'?'Spending policy':'Activity');
   const nodes=[h('p',{class:'crumb'},h('a',{href:'/','data-link':true},'All accounts')),heading,h('p',{class:'account-id'},h('code',{class:'hash'},route.id)),tabs(route),slot];
-  const withActions=(view:HTMLElement,a:Account,which:'account'|'policy')=>{const f=document.createDocumentFragment();const p=pendingFor(route.id,a);if(p)f.append(p);f.append(view,actionsSection(current,a,which));return f;};
+  const withActions=(view:HTMLElement,a:Account,which:'account'|'policy')=>{const f=document.createDocumentFragment();const p=pendingFor(route.id,a);if(p)f.append(p);f.append(view);if(which==='account')f.append(paymentPreview(a,deps.now));f.append(actionsSection(current,a,which));return f;};
   if(route.name==='account')void load(current,slot,'Loading account...',()=>deps.owner.read(route.id),a=>withActions(accountView(a,deps.now(),deps.network),a,'account'));
   if(route.name==='policy')void load(current,slot,'Loading policy...',()=>deps.owner.read(route.id),a=>withActions(policyView(a,deps.now()),a,'policy'));
   if(route.name==='activity'){
@@ -280,6 +303,7 @@ export function mount(root:HTMLElement,deps:AppDeps):{navigate(path:string):void
   const current=++token;
   const route=parseRoute(location.pathname,location.search);
   document.title=title(route);
+  markNav(route);
   let nodes:HTMLElement[];
   switch(route.name){
    case 'home':nodes=homeView(current);break;
