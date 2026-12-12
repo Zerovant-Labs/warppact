@@ -3322,6 +3322,23 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "AUTH-G5-LIVE-PURCHASE-R2",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T15:59:21.463679+00:00",
+  "supersedes": "Extends AUTH-G5-LIVE-PURCHASE-R1 (10d1d6d) by one new payment execution (8c); R1's other terms remain in force.",
+  "approvedBy": "Technical lead: \"yes\", replying to the lead agent's question: \"Do you authorize AUTH-G5-LIVE-PURCHASE-R2: exactly one new execution of the 2,000,000 lovelace direct ADA payment (8c) through g5-driver.sh pay, under R1's other terms?\"",
+  "attempt2": "Step 8R passed 15:39:55Z. Step 8b started 15:45:09Z, passed its health check and stalled at the BUY-2-TADA prompt: sudo 1.9.17 (use_pty) ran the agent on pty s017 in a background process group (pid 11683, pgid 11683, tty foreground 11682) because sudo ran inside `{ …; } 2>&1 | tee`, so typed input never reached readline. The log holds only the prompt, with no echoed input.",
+  "reconciliation": "g5-driver.sh reconcile 15:57:42–15:58:44Z (logs/R2-reconcile.log sha256 7be72abad6da7859fe4d824b9fbb5f146573392b6be244d77edbe14fbada7c2f): agent 11683 identity checked and stopped with SIGINT; no g5.key; gateway database 0 operations; Koios: the three inputs unspent and no delegate transaction after fab23242; signer 10441 and gateway 10626 unchanged; runtime at PIN; preview 200, spent 4000000. Conclusively no payment from 8b; logs/8-buy-2.log sha256 21886d8a9c8868ee9f94fcfa6f88946f9c50ac9a7042b208dd491e848890c85e.",
+  "procedure": "~/warppact-ops/g5/g5-driver.sh sha256 5040145f8e7c2fe117489aa44efcbe3996a0f8dc78d68a41f7a6e5af70cb3279, phase pay. It refuses unless this entry is pushed, the one-time 8c marker is absent, there is no g5.key, the database has 0 operations, the chain inputs are unchanged, health is 3/3 under 4 s and the preview matches. Then one payment under script(1) (no sudo in a pipe), confirmed/delivered with resourceHashMatches true; gateway restart in its own window; 9R replay with the saved key (same opId/txId, one operation); 11R Koios check (depth >= 2, merchant 2000000, spent 6000000); evidence hashes and secret scan; gateway and signer stopped.",
+  "scope": "Exactly one new direct ADA Pay (D13, not x402) of 2000000 lovelace to addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz from preprod:34e38b24…5750. No signer restart, pool rotation, runtime or dependency change, or x402. Any failure: stop and report, no retry.",
+  "status": "Authorized; not yet executed."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
