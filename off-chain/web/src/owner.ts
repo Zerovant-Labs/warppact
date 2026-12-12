@@ -1,5 +1,7 @@
-import {ContractError,addressBytes,enterpriseAddress,parseQuantity,type Account,type Descriptor,type Network,type OwnerAction,type OwnerBuildResult,type OwnerPort,type Quantity} from '@warppact/v1';
+import {ContractError,addressBytes,enterpriseAddress,parseQuantity,schemas,type Account,type Descriptor,type Draft,type Network,type OwnerAction,type OwnerBuildResult,type OwnerPort,type Quantity} from '@warppact/v1';
 import {h,amount,code,field,list,stats,notice,formatUtc,formatAda,input,adaValue,loading,errorPanel,errorCode,announce,type Input} from './ui.js';
+import {assemble,bodyHash,verifyOwnerDraft} from '@warppact/engine/browser';
+import {callService,type Fetch} from './activity.js';
 import {href} from './routes.js';
 
 // Minimal CIP-30 surface used by the console. Wallet objects are untrusted input.
@@ -196,18 +198,83 @@ export function outRefFromUtxoHex(hex:string):string|null {
  return `${txId}#${index}`;
 }
 
+// Plain ADA output under a payment key: only these can seed an account. Returns its exact lovelace.
+export function plainLovelace(hex:string):bigint|null {
+ const ref=outRefFromUtxoHex(hex);
+ if(ref===null)return null;
+ const head=hex.toLowerCase().slice(72,74),output=hex.toLowerCase().slice(head==='18'?76:head==='19'?78:74);
+ const match=/^(?:82|a200)58(?:1d[0-9a-f]{58}|39[0-9a-f]{114})(01)?(?:(0[0-9a-f]|1[0-7])|18([0-9a-f]{2})|19([0-9a-f]{4})|1a([0-9a-f]{8})|1b([0-9a-f]{16}))$/.exec(output);
+ if(!match||output.startsWith('a2')!==(match[1]!==undefined))return null;
+ return BigInt('0x'+match.slice(2).find(x=>x!==undefined)!);
+}
+
+// What the live owner service adds to the V1 port. Fixtures implement only the port.
+export type ConsoleOwner=OwnerPort&{
+ /** Registers a new account's public descriptor with the owner session and returns it. */
+ descriptor?(draft:Draft):Promise<Descriptor>;
+ /** Transaction ID computed here from the signed bytes, so the wallet's answer can be checked. */
+ txId?(signedCborHex:string):string;
+};
+export type OwnerService=Required<ConsoleOwner>&{pair(code:string):Promise<void>;accounts():Promise<Descriptor[]>};
+
+// Client for the E02 owner service. The draft is checked against the request in this browser before
+// it is shown, and the witness is assembled here: no signature or key is sent to any local service.
+export function ownerServiceClient(send:Fetch,network:Network):OwnerService {
+ const onNetwork=(id:string)=>{if(!id.startsWith(network+':'))throw new ContractError('NETWORK_MISMATCH','Account belongs to another network');};
+ const service:OwnerService={
+  pair:code=>callService(send,'/owner/v1/session',{code},value=>{if((value as {ready?:unknown}|null)?.ready!==true)throw new Error('shape');}),
+  async accounts(){
+   const found=await callService(send,'/owner/v1/accounts',undefined,value=>(value as unknown[]).map(d=>schemas.descriptor.parse(d)));
+   found.forEach(d=>onNetwork(d.accountId));
+   return found;
+  },
+  async read(id){
+   onNetwork(id);
+   const parse=(value:unknown)=>{
+    const account=schemas.account.parse(value);
+    if(account.accountId!==id)throw new Error('scope');
+    return account;
+   };
+   try{return await callService(send,`/owner/v1/accounts/${encodeURIComponent(id)}`,undefined,parse);}
+   catch(error){
+    if(errorCode(error)!=='NOT_FOUND')throw error;
+    // An account created in this session is listed, but the service reads it only after it has
+    // verified the descriptor against the chain once.
+    const descriptor=(await service.accounts()).find(d=>d.accountId===id);
+    if(!descriptor)throw error;
+    return callService(send,'/owner/v1/descriptors',descriptor,parse);
+   }
+  },
+  async build(request){
+   const result=await callService(send,'/owner/v1/build',request,value=>schemas.ownerBuildResult.parse(value));
+   onNetwork(result.summary.accountId);
+   verifyOwnerDraft(result.draft,result.summary,request);
+   return result;
+  },
+  assemble,
+  txId:bodyHash,
+  descriptor:draft=>callService(send,'/owner/v1/descriptor-candidate',draft,value=>schemas.descriptor.parse(value)),
+ };
+ return service;
+}
+
 export const ACTION_LABEL:Record<OwnerAction['kind'],string>={
  Create:'Create account',Fund:'Fund account',Set:'Grant or change mandate',
  Revoke:'Revoke mandate',Withdraw:'Withdraw principal',Close:'Close account and recover funds',
 };
 
 export type FlowContext={
- owner:OwnerPort;
+ owner:ConsoleOwner;
  wallet:()=>WalletState;
  descriptor:Descriptor|null;
  account:Account|null;
 };
-export type FlowHooks={submitted(txId:string,accountId:string):void;restart():void;back():void};
+export type Outcome='submitted'|'unknown';
+export type FlowHooks={
+ submitted(txId:string,accountId:string,outcome:Outcome):void;restart():void;back():void;
+ /** Pairing form for an expired or missing owner session; null when this console cannot pair. */
+ pairing():HTMLElement|null;
+};
 type OwnerWallet={api:Cip30Api;ownerKeyHash:string};
 
 class Halt extends Error {constructor(public panel:HTMLElement){super(panel.textContent??'halt');}}
@@ -218,8 +285,40 @@ function walletFailure(error:unknown,stage:'sign'|'submit'|'read'):HTMLElement {
  if(value===-4)return notice('warn','Wallet account changed','The wallet switched accounts. Nothing was signed or submitted. Reconnect and review again.');
  if(stage==='sign'&&(value===2||value===-3))return notice('warn','Signature declined','You declined in the wallet. Nothing was signed or submitted.');
  if(stage==='sign')return notice('error','Wallet could not sign','The wallet did not return a signature. Nothing was submitted.');
- if(stage==='submit')return notice('error','Submission refused','The wallet did not submit the transaction. Nothing changed on chain.');
+ if(stage==='submit')return notice('error','Submission refused','The wallet refused to send the transaction. Nothing changed on chain.');
  return notice('warn','Wallet unavailable','The wallet did not respond. Reconnect and try again.');
+}
+
+// Only an explicit refusal proves that nothing was sent: TxSendError 1 refused, APIError -3 refused / -4 account change.
+// A failure (2), a timeout or an unknown error may have reached the network.
+const provenUnsent=(error:unknown)=>[1,-3,-4].includes((error as {code?:unknown})?.code as number);
+
+function unknownOutcome(txId:string|null,accountId:string,validToSlot:string):HTMLElement {
+ const panel=notice('warn','Submission outcome unknown',`The wallet did not confirm whether the transaction was sent. It can still reach the chain until slot ${validToSlot}. Do not repeat this action before the account reads back or that slot has passed.`,
+  list(txId?field('Transaction ID to check',code(txId),'wp-unknown-tx'):null,field('Account',code(accountId))));
+ panel.setAttribute('id','wp-outcome-unknown');
+ return panel;
+}
+
+// The public descriptor is the only thing recovery needs besides the owner wallet. It holds no secret.
+function descriptorNotice(descriptor:Descriptor):HTMLElement {
+ const save=h('button',{type:'button',class:'secondary',id:'wp-save-descriptor'},'Download public descriptor');
+ save.addEventListener('click',()=>{
+  const url=URL.createObjectURL(new Blob([JSON.stringify(descriptor,null,2)],{type:'application/json'}));
+  const link=h('a',{href:url,download:'warppact-public-descriptor.json'});link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+ });
+ return notice('info','Keep the public descriptor','It identifies this account for the owner service, the gateway and recovery after a restart. It contains no secret.',h('p',{class:'actions'},save));
+}
+
+// getCollateral takes CBOR coin in CIP-30; wallets differ, so fall back to the call without an amount.
+async function walletInputs(api:Cip30Api):Promise<{utxos:string[];collateral:string[]}> {
+ const all=(await api.getUtxos())??[];
+ let offered:string[]|null|undefined;
+ try{offered=await api.getCollateral?.({amount:'5000000'});}catch{offered=null;}
+ if(!offered?.length)offered=await api.getCollateral?.();
+ const collateral=(offered??[]).slice(0,1),spent=new Set(collateral.map(outRefFromUtxoHex));
+ return {collateral,utxos:all.filter(hex=>!spent.has(outRefFromUtxoHex(hex)))};
 }
 
 async function ownerWallet(ctx:FlowContext):Promise<OwnerWallet> {
@@ -276,10 +375,12 @@ function reviewNode(result:OwnerBuildResult,action:OwnerAction,ctx:FlowContext):
 }
 
 // Build, review, sign in the wallet, assemble and submit. Never shows the result as effective.
-export async function runOwnerFlow(slot:HTMLElement,ctx:FlowContext,prepare:(wallet:OwnerWallet)=>Promise<OwnerAction>,hooks:FlowHooks):Promise<void> {
+export async function runOwnerFlow(slot:HTMLElement,ctx:FlowContext,prepare:(wallet:OwnerWallet,utxos:string[])=>OwnerAction,hooks:FlowHooks):Promise<void> {
  const fail=(error:unknown,stage:'sign'|'submit'|'read'|'build')=>{
   const back=h('button',{type:'button',class:'secondary'},'Back to the form');back.addEventListener('click',hooks.back);
   let panel:HTMLElement,actions:HTMLElement[]=[back];
+  const pair=errorCode(error)==='UNAUTHENTICATED'?hooks.pairing():null;
+  if(pair){slot.replaceChildren(pair,h('p',{class:'actions'},back));pair.querySelector('input')?.focus();return;}
   if(error instanceof Halt)panel=error.panel;
   else if(errorCode(error)==='STALE_STATE'){
    panel=errorPanel(error);
@@ -295,9 +396,9 @@ export async function runOwnerFlow(slot:HTMLElement,ctx:FlowContext,prepare:(wal
  try{
   wallet=await ownerWallet(ctx);
   await ensureFresh(ctx,null);
-  action=await prepare(wallet);
-  const utxos=(await wallet.api.getUtxos())??[];
-  const collateral=(await wallet.api.getCollateral?.({amount:'5000000'}))??[];
+  const {utxos,collateral}=await walletInputs(wallet.api);
+  action=prepare(wallet,utxos);
+  if(!collateral.length)throw new ContractError('COST_LIMIT','The wallet offers no collateral input');
   const changeAddress=testnetAddressFromHex(await wallet.api.getChangeAddress());
   if(!changeAddress)throw new Halt(notice('error','Unsupported wallet address','The wallet change address is not a testnet address.'));
   result=await ctx.owner.build({descriptor:ctx.descriptor,ownerAction:action,walletUtxos:utxos,changeAddress,collateralUtxos:collateral});
@@ -317,22 +418,30 @@ export async function runOwnerFlow(slot:HTMLElement,ctx:FlowContext,prepare:(wal
   const status=loading('Waiting for the wallet signature...');
   slot.append(status);
   let stage:'read'|'sign'|'submit'='read';
+  const accountId=result.summary.accountId;
   try{
    await ownerWallet(ctx);
    await ensureFresh(ctx,result.summary.stateRef);
+   const created=action.kind==='Create'&&ctx.owner.descriptor?await ctx.owner.descriptor(result.draft):null;
+   if(created&&created.accountId!==accountId)throw new Halt(notice('error','Preview does not match','The owner service returned a descriptor for a different account. Nothing was signed.'));
    stage='sign';
    const witness=await wallet.api.signTx(result.draft.unsignedTxCborHex,true);
    const signed=await ctx.owner.assemble(result.draft,witness);
    stage='submit';
    status.textContent='Submitting through the wallet...';
-   const txId=await wallet.api.submitTx(signed);
-   if(typeof txId!=='string'||!/^[0-9a-f]{64}$/.test(txId))throw new Halt(notice('error','Unexpected wallet response','The wallet did not return a transaction ID. Check the wallet history before trying again.'));
-   const done=notice('info','Submitted, waiting for confirmation','The wallet accepted the transaction. Balances and policy keep showing the last confirmed state until it is on chain.',
-    list(field('Transaction ID',code(txId),'wp-submitted-tx'),field('Account',code(result.summary.accountId))));
-   done.setAttribute('id','wp-submitted');
+   const expected=ctx.owner.txId?.(signed)??null;
+   let txId:string|null=null;
+   try{txId=await wallet.api.submitTx(signed);}catch(error){if(provenUnsent(error))throw error;}
+   const accepted=typeof txId==='string'&&/^[0-9a-f]{64}$/.test(txId)&&(expected===null||txId===expected);
+   const done=accepted
+    ?notice('info','Submitted, waiting for confirmation','The wallet accepted the transaction. Balances and policy keep showing the last confirmed state until it is on chain.',
+     list(field('Transaction ID',code(txId!),'wp-submitted-tx'),field('Account',code(accountId))))
+    :unknownOutcome(expected,accountId,result.draft.validToSlot);
+   if(accepted)done.setAttribute('id','wp-submitted');
    slot.replaceChildren(done);
-   announce('Transaction submitted, waiting for confirmation');
-   hooks.submitted(txId,result.summary.accountId);
+   if(created)slot.append(descriptorNotice(created));
+   announce(accepted?'Transaction submitted, waiting for confirmation':'Submission outcome unknown');
+   hooks.submitted(accepted?txId!:expected??'',accountId,accepted?'submitted':'unknown');
   }catch(error){fail(error,stage);}
  });
 }
@@ -355,12 +464,14 @@ export function createForm(ctx:FlowContext):OwnerForm {
  }};
 }
 
-// The seed input is chosen from the wallet at build time.
-export async function withSeed(action:OwnerAction,wallet:OwnerWallet):Promise<OwnerAction> {
+// The seed is the largest ADA-only wallet input other than the collateral, chosen at build time.
+export function withSeed(action:OwnerAction,wallet:OwnerWallet,utxos:string[]):OwnerAction {
  if(action.kind!=='Create')return action;
- const refs=((await wallet.api.getUtxos())??[]).map(outRefFromUtxoHex).filter((x):x is string=>x!==null);
- if(!refs.length)throw new Halt(notice('error','No wallet input available','The wallet has no spendable input to use as the account seed. Add test ADA to the owner wallet first.'));
- return {...action,ownerKeyHash:wallet.ownerKeyHash,seedRef:refs[0]};
+ const seed=utxos.map(hex=>({ref:outRefFromUtxoHex(hex),lovelace:plainLovelace(hex)}))
+  .filter((u):u is {ref:string;lovelace:bigint}=>u.ref!==null&&u.lovelace!==null)
+  .reduce<{ref:string;lovelace:bigint}|null>((best,u)=>best===null||u.lovelace>best.lovelace?u:best,null);
+ if(!seed)throw new Halt(notice('error','No wallet input available','The wallet has no spendable ADA-only input to use as the account seed, apart from its collateral. Add test ADA to the owner wallet first.'));
+ return {...action,ownerKeyHash:wallet.ownerKeyHash,seedRef:seed.ref};
 }
 
 export function fundForm():OwnerForm {
@@ -400,11 +511,11 @@ export function closeForm(account:Account):OwnerForm {
  }};
 }
 
-export type Submission={accountId:string;kind:OwnerAction['kind'];txId:string;seq:Quantity|null};
+export type Submission={accountId:string;kind:OwnerAction['kind'];txId:string;seq:Quantity|null;outcome:Outcome};
 export function submissionsNotice(items:Submission[]):HTMLElement|null {
  if(!items.length)return null;
- return notice('warn','Submitted, not confirmed','These owner transactions were submitted from this browser. They are not shown as effective until the account reads back with a newer confirmed state.',
-  h('ul',{id:'wp-submissions'},...items.map(s=>h('li',null,`${ACTION_LABEL[s.kind]}: `,code(s.txId)))));
+ return notice('warn','Submitted, not confirmed','These owner transactions were sent from this browser. They are not shown as effective until the account reads back with a newer confirmed state.',
+  h('ul',{id:'wp-submissions'},...items.map(s=>h('li',null,`${ACTION_LABEL[s.kind]}${s.outcome==='unknown'?' (outcome unknown)':''}: `,s.txId?code(s.txId):'no transaction ID'))));
 }
 
 export {Halt};
