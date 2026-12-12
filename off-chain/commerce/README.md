@@ -50,7 +50,7 @@ The fixture facade translates the pinned facilitator `/verify` and `/settle` env
 7. `$WP_PROBE_DIR/snapshot.json`: a real Preprod snapshot in the `ParameterSnapshot` shape of [src/delivery.ts](src/delivery.ts).
 8. Before the hosted run, read its profile: `curl -sS --max-time 20 --max-filesize 65536 https://x402.preprod.cardanofoundation.org/supported`. Stop unless HTTP 200 with x402 v2 `exact`, `cardano:preprod`, `default`.
 
-**What the authorization must cover:** `/verify` hands a fully signed, submittable transaction to the facilitator. Verify-only does not stop its holder from broadcasting it until `validToSlot` passes.
+**The probe run needs its own TL payment authorization**, not only the absence of `/settle`: `/verify` hands fully signed, valid payment bytes to the hosted facilitator, which could broadcast them until `validToSlot` passes.
 
 ### Run
 

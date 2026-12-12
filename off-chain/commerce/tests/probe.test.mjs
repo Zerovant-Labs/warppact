@@ -250,3 +250,58 @@ test('settlement classification is bounded and tied to the signed transaction',(
     [200,{...base,success:true,network:'cardano:mainnet'}],[200,{...base,success:true,extraField:1}],[200,{success:'true'}]])
     assert.equal(state(status,value),'unknown');
 });
+
+const refusesFallback=async(s,observe)=>{
+  const before={...s.calls};
+  await assert.rejects(s.fallback(observe?{observe}:{}),{code:'RECONCILE_REQUIRED'});
+  assert.deepEqual(s.calls,before,'no quote, signature, send or submit');
+  assert.equal(existsSync(file(s,'direct.json')),false);
+};
+
+test('reconcile: unseen inside the ttl is held and the fallback refuses',()=>run(async s=>{
+  const first=await c.runProbe(s.options);
+  assert.ok(s.chain.tip().slot<Number(first.validToSlot));
+  const state=await c.reconcileProbe(s.provider.observe,s.directory);
+  assert.equal(state.observation.kind,'unseen');assert.equal(state.disposition,'held');
+  await refusesFallback(s);
+}));
+
+test('reconcile: expired at depth 1 is held and the fallback refuses',()=>run(async s=>{
+  const first=await c.runProbe(s.options);
+  s.chain.block(Number(first.validToSlot)+1);
+  const state=await c.reconcileProbe(s.provider.observe,s.directory);
+  assert.equal(state.observation.kind,'expiredUnspent');assert.equal(state.observation.depth,'1');
+  assert.equal(state.disposition,'held');
+  await refusesFallback(s);
+}));
+
+test('reconcile: only expiredUnspent retires; every other kind is held at any depth',()=>run(async s=>{
+  await c.runProbe(s.options);
+  for(const kind of ['unseen','inMempool','conflicting','rolledBack','unknown']){
+    const observe=async()=>({kind,point:{slot:'1',blockHash:'77'.repeat(32)},depth:'9',success:null,outputs:[]});
+    assert.equal((await c.reconcileProbe(observe,s.directory)).disposition,'held',kind);
+    await refusesFallback(s,observe);
+  }
+}));
+
+test('probe: the facilitator path never submits, whatever the verdict',()=>run(async s=>{
+  const answers={PASS:async()=>({status:200,body:enc({isValid:true})}),
+    FAIL:async()=>({status:200,body:enc({isValid:false,invalidReason:'invalid_exact_cardano_payload_script'})}),
+    UNKNOWN:async()=>({status:500,body:enc({})}),THROWN:async()=>{throw new Error('lost');}};
+  for(const [name,verify] of Object.entries(answers)){
+    const directory=mkdtempSync(join(tmpdir(),'e03p-state-'));
+    // A fresh signer record per case is not available, so each case replays the same quote and attempt.
+    s.quote??=await s.options.requestQuote();
+    const evidence=await c.runProbe({...s.options,directory,requestQuote:async()=>s.quote,verify});
+    assert.equal(evidence.verifyVerdict,name==='THROWN'?'UNKNOWN':name);
+  }
+  assert.equal(s.calls.submit,0);assert.equal(s.chain.submitted.length,0);
+}));
+
+test('probe: the facilitator wallet refuses submitDirect itself',async()=>{
+  const {facilitatorWallet}=await import('../dist/probe.js');
+  let submitted=0;
+  const port=facilitatorWallet({submitDirect:async()=>{submitted++;return 'ab'.repeat(32);}},'66'.repeat(32)+'#0');
+  await assert.rejects(port.submitDirect({}),{code:'POLICY_DENIED'});
+  assert.equal(submitted,0);
+});

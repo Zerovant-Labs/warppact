@@ -153,6 +153,16 @@ export async function checkDelivery(observe:ProbeObserver,directory:string) {
     resource:delivered?resource:null};
 }
 
+/** The wallet as the facilitator path sees it: current state only, and no way to submit. */
+export function facilitatorWallet(wallet:WalletPort,stateRef:string):WalletPort {
+  return {read:id=>wallet.read(id),preview:(id,intent,terms)=>wallet.preview(id,intent,terms),
+    buildPay:(preview,ref)=>preview.stateRef===stateRef?wallet.buildPay(preview,ref):refuse('STALE_STATE','Preview is not on the current state'),
+    authorizePay:(draft,preview)=>wallet.authorizePay(draft,preview),
+    // The facilitator path owns these bytes: the engine can never be asked to submit them from here.
+    submitDirect:async()=>refuse('POLICY_DENIED','Facilitator attempts are never submitted directly'),
+    observe:(tx,ref)=>wallet.observe(tx,ref)};
+}
+
 export async function runProbe(options:ProbeOptions) {
   const clock=options.clock??systemClock,{wallet,directory}=options;
   if(existsSync(markerFile(directory,'facilitator'))||existsSync(markerFile(directory,'direct')))
@@ -161,12 +171,7 @@ export async function runProbe(options:ProbeOptions) {
   const {account,quote}=await begin(options,clock);
   const report=options.report();
   checkResource(report.resource,report.resourceHash);
-  const fresh:WalletPort={read:id=>wallet.read(id),preview:(id,intent,terms)=>wallet.preview(id,intent,terms),
-    buildPay:(preview,ref)=>preview.stateRef===account.stateRef?wallet.buildPay(preview,ref):refuse('STALE_STATE','Preview is not on the current state'),
-    authorizePay:(draft,preview)=>wallet.authorizePay(draft,preview),
-    // The facilitator path owns these bytes: the engine can never be asked to submit them from here.
-    submitDirect:async()=>refuse('POLICY_DENIED','Facilitator attempts are never submitted directly'),
-    observe:(tx,ref)=>wallet.observe(tx,ref)};
+  const fresh=facilitatorWallet(wallet,account.stateRef);
   const intent={kind:'x402' as const,resourceId:'report-v1' as const,maxAmount:PROBE_TERMS.amount};
   const {attempt,payload}=await preparePurchase(fresh,options.accountId,intent,quote,clock);
   const inspected=await inspectProof(payload as PaymentProof);
