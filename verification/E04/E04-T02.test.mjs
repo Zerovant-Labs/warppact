@@ -443,7 +443,7 @@ async function devnet(t) {
 }
 
 test('E04-T02 on a local Yaci devnet',{timeout:1200000,skip:process.env.WP_E04_DEVNET!=='1'&&'BLOCKED: no devnet in this run (set WP_E04_DEVNET=1 with Yaci running)'},async t=>{
-  const c=await devnet(t),ids={...c.setup},spent=async()=>(await c.account()).policy.spent;
+  const c=await devnet(t),ids={...c.setup},start=await c.tip(),spent=async()=>(await c.account()).policy.spent;
   assert.equal((await c.http('/health')).body.ready,true);
 
   await t.test('ambiguous_restart: the answer is lost, the gateway restarts, and the one payment on chain is found',async()=>{
@@ -522,5 +522,8 @@ test('E04-T02 on a local Yaci devnet',{timeout:1200000,skip:process.env.WP_E04_D
   const paid=await c.utxosAt(c.payTo);
   assert.deepEqual(paid.map(u=>u.tx_hash).sort(),[ids.lostAnswer,ids.resent,ids.concurrent].sort());
   assert.ok(paid.every(u=>u.amount.length===1&&String(u.amount[0].quantity)===String(2n*ADA)));
+  const end=await c.tip();
+  assert.ok(end.height>start.height);
+  t.diagnostic(`devnet tip: height ${start.height} to ${end.height}, slot ${start.slot} to ${end.slot}`);
   t.diagnostic('devnet transactions '+JSON.stringify({accountId:c.accountId,...ids}));
 });
