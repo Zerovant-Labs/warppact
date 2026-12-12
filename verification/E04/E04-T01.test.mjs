@@ -7,8 +7,8 @@ import {chmodSync,cpSync,mkdtempSync,readFileSync,rmSync,statSync,writeFileSync}
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
-execFileSync('npm',['run','--silent','build','--workspace','@warppact/v1'],{stdio:'inherit'});
-execFileSync('npm',['run','--silent','build','--workspace','@warppact/gateway'],{stdio:'inherit'});
+// The gateway compiles against the engine, so both E04 files share E02's locked build.
+await (await import('../E02/fixtures.mjs')).buildOnce();
 const {openStore}=await import('../../off-chain/gateway/dist/store.js');
 
 const scratch=t=>{const dir=mkdtempSync(join(tmpdir(),'wp-e04-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));return dir;};
