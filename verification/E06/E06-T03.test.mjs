@@ -48,7 +48,7 @@ test('t03_live_config: the live variables are all set or all absent',()=>{
  if(set.length===0)return;
  assert.match(live.ORIGIN,/^http:\/\/127\.0\.0\.1:\d+$/,'the console origin is loopback');
  assert.match(live.ACCOUNT,/^preprod:/,'a Preprod account');
- assert.match(live.PAIRING.replace(/-/g,''),/^[A-Za-z0-9]{12}$/);
+ assert.ok(/^[A-Za-z0-9]{12}$/.test(live.PAIRING.replace(/-/g,'')),'the pairing code has 12 characters (value not printed)');
  const evidence=resolve(live.EVIDENCE);
  assert.ok(existsSync(evidence)&&statSync(evidence).isDirectory(),'the evidence directory exists');
  assert.ok(!evidence.startsWith(resolve('.')+'/'),'evidence stays outside the repository');
