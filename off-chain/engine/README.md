@@ -1171,3 +1171,22 @@ The alternative is the worker in `off-chain/gateway/src/signer-worker.ts` (E04-o
 - a second account is unaffected;
 - if D2: write before return, replay after restart, and quarantine on a corrupt file;
 - no refusal ever carries a body, key or path.
+
+## E02-T03: real operations and recovery
+
+`node --test verification/E02/E02-T03.test.mjs` runs one scenario (two accounts, fund, withdraw, close, delegate Pay through the
+real signer class, revoke, standalone recovery) on an in-process chain, again with Yaci Store response shapes, and checks that the
+Preprod request trace is unchanged. The devnet case reports `BLOCKED` unless a local Yaci devnet is running:
+
+```sh
+yaci-devkit up --enable-yaci-store            # own terminal; ports 8080, 10000, 1337
+WP_E02_DEVNET=1 node --test verification/E02/E02-T03.test.mjs
+```
+
+Keys are generated per run and funded by the devnet faucet. The test clock opens the signer's 241 s quarantine; the running
+service is unaffected. Stop the devnet afterwards.
+
+**Yaci Store differences**, adapted in `blockfrost.ts` only when `network` is `devnet`: `invalid` in place of `valid_contract`,
+no `block` on `/txs`, no `epoch` in protocol parameters, no `asset_mint_or_burn_count`, no `collateral` flag, no
+`/blocks/{hash}/previous`, and an `inline_datum_json` copy of each datum. Yaci also reports no `consumed_by_tx`, so devnet
+observation answers `unknown` where Preprod can prove `conflicting`.
