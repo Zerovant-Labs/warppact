@@ -2680,6 +2680,550 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E03-PR42-REVIEW-23d68cc",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "WAITING",
+  "recordedAtUTC": "2026-12-12T07:21:42Z",
+  "ci": "PR #42 head 23d68cc green (classify, fast, strict, ci-required).",
+  "review": "probe.ts design accepted: marker before the only send, facilitator path refuses engine submit, fallback needs a new quote and new txId after proven expiry, signer readiness before quote, fresh confirmed state. Lead cold run commerce 50/50. Mutation: quote-before-ready caught; NOT caught: fallback retirement weakened to any non-included observation, and facilitator-path submit pass-through. Required: tests pinning both, pushed with 22fc114 (settle/delivery capture) and a develop sync in one push.",
+  "risk": "A verify-only probe hands valid signed payment bytes to the hosted facilitator, which could broadcast them until ttl; the probe run therefore needs its own TL payment authorization.",
+  "secretScan": "Literal public merchant hash; gitleaks clean over the PR range; no exception."
+}
+```
+
+```json
+{
+  "id": "E02-P-A5-DIAGNOSE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T07:22:46Z",
+  "run": "TL ran diagnose-set from wt/E02-a5 at fe9cf64 (owner-keyfile.mjs a3788763…f28e, blockfrost.ts 6347f37a…6ce5); exit 0; no key, no signing, no submit. Log ~/warppact-ops/e02p-diagnose-set.20261212T072054Z.log (no credential patterns).",
+  "leadVerification": "Successor datum decoded independently: version 1, seq 0->1, reserve 5000000 and spent 0 preserved, ceiling Some(10000000), enabled 1, delegate 40bb7bf2…5d92, cap 3000000, merchant enterprise key 5a6e2192…d050 with no stake credential, expiryMs 1797232854879 (2026-12-14T07:20:54.879Z, 48 h). Inputs 0020803…#0 (state) and #1 (owner fee) only; collateral 41eaf9ff…#2; state output 30000000 + one marker; fee 481066; collateral risk 721599; SPEND ex-units mem 445532 steps 162130096. Koios: all inputs, collateral, delegate Pay UTxOs 554d0e6e…#0/#1, E07-D account and fee headroom unspent; diagnostic tx 273ebf57… not on chain (unsigned, expected)."
+}
+```
+
+```json
+{
+  "id": "E02-P-A5-REQUEST",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "READY_FOR_REVIEW",
+  "recordedAtUTC": "2026-12-12T07:22:46Z",
+  "request": "One owner-signed Set from wt/E02-a5 at fe9cf64, expiry re-stamped to set time + 48 h, TL enters SIGN and SUBMIT, attempt marker e02p-a5-attempt.json, no automatic retry or replacement, confirmation at depth >= 2, independent lead verification before acceptance. A6, A7 and live x402 not included."
+}
+```
+
+```json
+{
+  "id": "DEC-E02-P-A5",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T07:24:09Z",
+  "approvedBy": "technical lead",
+  "scope": "One owner-signed Set on preprod:34e38b24a09e7665458d89b346f8b6504f2218a0ad6f69747996cc3a.5750: limit 10000000, cap 3000000, delegate 40bb7bf2…5d92, merchant addr_test1vpdxugvj…n47xz, expiry 48 h from Set execution, fee input 0020803…#1, collateral 41eaf9ff…#2.",
+  "conditions": "All pinned integrity checks (fe9cf64, owner-keyfile.mjs a3788763…f28e, blockfrost.ts 6347f37a…6ce5) pass and the fresh transaction matches the approved grant; TL enters SIGN and SUBMIT; no automatic retry or replacement; attempt marker preserved; independent canonical confirmation at depth >= 2 before acceptance.",
+  "notApproved": "A6, A7, the x402 probe and live settlement."
+}
+```
+
+```json
+{
+  "id": "E02-P-A5",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T07:27:31Z",
+  "decision": "DEC-E02-P-A5",
+  "txId": "943cff447b01e318d1fcf3f489f2c3fcea36c1fc1df7b14e61f16fcd0a7a409c",
+  "inclusion": "block 5519665 f2ecf7ec918493935ca14adf8c41ca668a190126453f4ad306d490e350a88cdf, slot 141377146 (validity 141377090–141377210); tip 5519668 at verification (depth >= 2), public Koios.",
+  "onChain": "inputs 0020803…#0 (state) and #1 (owner fee) only, both now spent; collateral 41eaf9ff…#2 not consumed; no mint; fee 481066. Successor 943cff44…#0: 30000000 + one 34e38b24…cc3a.5750, datum = diagnose-set datum except expiry 1797233055336 (2026-12-14T07:24:15.336Z): seq 1, ceiling 10000000, spent 0, enabled 1, delegate 40bb7bf2…5d92, cap 3000000, merchant 5a6e2192…d050 enterprise. Owner change 943cff44…#1 9883723520; value conserved.",
+  "preserved": "delegate Pay UTxOs 554d0e6e…#0/#1, E07-D account cdc2593f…#0 and fee headroom cdc2593f…#1 unspent.",
+  "marker": "e02p-a5-attempt.json txId matches, submitOutcome ACKNOWLEDGED; log has no credential patterns.",
+  "next": "A6 launcher review; A6 and A7 not approved."
+}
+```
+
+```json
+{
+  "id": "E02-P-A6-LAUNCHER-PR63",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T07:36:39Z",
+  "decision": "DEC-A6-SIGNER-LAUNCHER",
+  "merge": "PR #63 head ba8eecb (tree e60e3a7c) merged to develop 92c94948, tree equal; CI run 48947189194 all green attempt 1.",
+  "review": "Lead cold E02 90/90. Launcher reuses engine createDelegateSigner and E04 worker/preflight; status served by the same process on signer-status.sock (HMAC both ways, server and client nonces, READY or BUSY+quarantineEndsAtMs only); delegate key buffer zeroed after load; start runs under env -i with no provider or allocation; config writes public values only; Pay verifyPay checks inputs, collateral, delegate-only signer, successor datum, merchant exactly 2000000, delegate change, fee/collateral bounds, validity <= 121 slots, redeemer bytes; marker before one submit; confirm at depth >= 2. Mutations caught: quarantine 241000->240000 (2 failures), status request HMAC skipped (1).",
+  "pins": "signer-launch.mjs 3be55eb3…8a71, signer.ts 81c691a9…56b1, owner-keyfile.mjs f646e4da…50dc, blockfrost.ts 6347f37a…6ce5.",
+  "hostCheck": "A1 layout present on H1 (names and modes only): users warppactsigner/gateway/agent, group warppactipc 705 (member warppactgateway), /opt/warppact-e02p/{signer,key} restricted to warppactsigner, tools/node. /opt/warppact-e02p/repo absent.",
+  "notApproved": "A6 signer start, A7 Pay, x402 probe, live settlement."
+}
+```
+
+```json
+{
+  "id": "DEC-E02-P-A6",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T07:37:26Z",
+  "approvedBy": "technical lead",
+  "scope": "Part 1 setup and one protected delegate signer startup from ba8eecb (signer-launch.mjs 3be55eb3…8a71, signer.ts 81c691a9…56b1, owner-keyfile.mjs f646e4da…50dc, blockfrost.ts 6347f37a…6ce5).",
+  "conditions": "All integrity, configuration and isolation checks pass; config reports state 943cff44…#0 and authority end 2026-12-14T07:24:15.336Z; full 241 s quarantine; authenticated READY via signer-status.sock.",
+  "notApproved": "A7 payment, x402 probe and live settlement."
+}
+```
+
+```json
+{
+  "id": "E02-P-A6",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T07:45:12Z",
+  "decision": "DEC-E02-P-A6",
+  "evidence": "Signer process pid 16936 runs as warppactsigner from /opt/warppact-e02p/repo (ba8eecb) under env -i, started 2026-12-12T07:39:40Z; TL-reported authenticated health READY with quarantine end 07:43:42.460Z (>= 241 s after process start). Public signer-config.json: source state 943cff44…409c#0, authority end 1797233055336 (2026-12-14T07:24:15.336Z), delegate 40bb7bf2…5d92, payTo addr_test1vpdxugvj…n47xz, pool fee 554d0e6e…#0 and collateral 554d0e6e…#1, ttlSlots 120, layout uids 702/703/704 gid 705.",
+  "gap": "Lead cannot read the signer directory or query status directly (no sudo); READY is the TL's health output, consistent with process start time."
+}
+```
+
+```json
+{
+  "id": "E03-PR42-MERGED",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T07:45:12Z",
+  "merge": "PR #42 head 3e5fa00 (tree 0e70e87e) merged to develop 2f4b0e193945e68b9c09e86c86714fc9654d0726, tree equal; CI run 48947995612 green.",
+  "review": "Signer status swap: quote only on authenticated READY; BUSY, unreachable, wrong secret and bad-MAC READY refuse before any quote, sign or send. Lead cold commerce 63/63; ignoring status caught. Earlier mutations at 22652ad caught. This is E03-P preparation, not E03-P evidence."
+}
+```
+
+```json
+{
+  "id": "E02-P-A7-PREVIEW",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T07:47:30Z",
+  "evidence": "TL-run preview-pay from /opt/warppact-e02p/repo (ba8eecb), exit 0, all DR-5 checks matched: fee 494471, collateral risk 741707, successor 28000000, spent 2000000, remaining 8000000. No signer call, nothing sent."
+}
+```
+
+```json
+{
+  "id": "DEC-E02-P-A7",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T07:47:30Z",
+  "approvedBy": "technical lead",
+  "scope": "One delegate-signed Pay of exactly 2000000 lovelace from preprod:34e38b24…cc3a.5750 to addr_test1vpdxugvj…n47xz via the running A6 signer, conditional on the fresh transaction matching the preview.",
+  "conditions": "TL enters SIGN and SUBMIT; marker e02p-a7-attempt.json before one submit; no retry or replacement; confirmation at depth >= 2 and independent lead verification.",
+  "notApproved": "Signer restart with rotated pool, x402 probe and live settlement."
+}
+```
+
+```json
+{
+  "id": "E02-P-A7-ATTEMPT-1-AIKEN-PATH",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "BLOCKED",
+  "recordedAtUTC": "2026-12-12T07:50:17Z",
+  "event": "A7 pay under warppactgateway failed before SIGN: [PROVIDER_UNAVAILABLE] Pinned Aiken parameter application is unavailable, exit 1. Nothing signed or sent; no retry. Signer still READY.",
+  "rootCause": "off-chain/engine/src/descriptor.ts runAiken uses execFile('aiken') resolved via PATH; the gateway env -i PATH=/usr/bin:/bin has no aiken, and the pinned binary exists only under the operator's ~/.aiken (not reachable by warppactgateway). preview-pay passed because it ran as the operator.",
+  "reproduction": "Lead, own uid: env -i PATH=/usr/bin:/bin HOME=/var/empty -> createScriptSource fails; with a tools dir holding the pinned binary prepended to PATH and HOME=/var/empty -> verify(descriptor) returns scriptHash 34e38b24…cc3a (match).",
+  "fix": "Operational only, no code change: install the pinned binary (aiken v1.1.24+bacbeb3, sha256 49ecb9d12452d97a4ae8a25e66f930cd26f486e708b6296eb1f42a919c1bb717) root:wheel 0755 at /opt/warppact-e02p/tools/aiken and set PATH=/opt/warppact-e02p/tools:/usr/bin:/bin in the gateway pay environment only. Signer environment unchanged. Verify with read-only preview-pay under the exact gateway environment before the authorized pay."
+}
+```
+
+```json
+{
+  "id": "E02-P-A7",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T07:56:55Z",
+  "decision": "DEC-E02-P-A7",
+  "txId": "eabfae17708417fa205f5875a6690ae9a1e08d599ede6b3343796589039d66f8",
+  "inclusion": "block 5519733 0d71bf7363a7d2fe…, slot 141378884 (validity 141378839–141378959); tip 5519740 at verification (depth >= 2), public Koios.",
+  "onChain": "inputs 943cff44…#0 (account, 30000000) and delegate fee 554d0e6e…#0 (5000000) only; collateral 554d0e6e…#1 not consumed; no mint; fee 494471. Outputs: #0 account successor 28000000 + one 34e38b24…cc3a.5750, datum seq 2, spent 2000000, ceiling 10000000, cap 3000000, enabled, delegate/merchant/expiry unchanged; #1 merchant addr_test1vpdxugvj…n47xz exactly 2000000 plain ADA; #2 delegate change 4505529. Value conserved (35000000 = 34505529 + 494471).",
+  "preserved": "E07-D account and fee headroom, owner collateral 41eaf9ff…#2 and owner change 943cff44…#1 unspent.",
+  "attempts": "Attempt 1 stopped before SIGN on the Aiken PATH issue (no marker, nothing sent); this is the single authorized Pay."
+}
+```
+
+```json
+{
+  "id": "E02-P",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T07:56:55Z",
+  "evidence": "A1–A7 PASSED: real restricted script-funded ADA Pay from the E02 account on Preprod with explicit script witness, bounded fee and collateral, approved merchant and delegate-only signing; engine/owner tooling at develop. Remaining authority 8000000 of 10000000.",
+  "releases": "E02-T03 START satisfied (E02-P, G1). E03-P START satisfied (E03-T01, E03-T02, E02-P); any live probe payment needs separate TL authorization.",
+  "nextState": "account state eabfae17…#0; delegate fee eabfae17…#2 (4505529); delegate collateral 554d0e6e…#1."
+}
+```
+
+```json
+{
+  "id": "DEC-E02-P-SIGNER-ROTATE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T07:57:40Z",
+  "approvedBy": "technical lead",
+  "scope": "Rotate the allocation feeRef 554d0e6e…#0 -> eabfae17…#2, preserve collateral 554d0e6e…#1, rebuild signer-config from confirmed state eabfae17…#0, restart the signer once from ba8eecb.",
+  "conditions": "Pre-rotation allocation hash 423a0a87…c19ee checked and archived; config source state eabfae17…#0 and authority end 2026-12-14T07:24:15.336Z; full 241 s quarantine; authenticated READY.",
+  "notApproved": "Live x402 payment and settlement."
+}
+```
+
+```json
+{
+  "id": "E03-P-COMMANDS-REVIEW",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "READY_FOR_REVIEW",
+  "recordedAtUTC": "2026-12-12T07:59:39Z",
+  "file": "~/warppact-ops/e03p-operator-commands.md sha256 e20a2fdd…74ad, pin develop 2f4b0e1; all 18 listed file hashes verified by lead at the pin; extracted probe script 4321d2db…9bea and snapshot script 85d47d05…c28a read in full.",
+  "review": "Snapshot: two read-only Blockfrost GETs written 0600 to the probe dir. Probe: separate root-owned repo-e03 copy (running signer repo untouched); gateway-user env -i with tools PATH; status READY required before quote; locally created quote for the registered merchant terms (2000000 to addr_test1vpdxugvj…n47xz); verify-only (WP_SETTLE_AUTHORIZATION absent under env -i); typed SEND-2-TADA-BYTES before execution; marker before the single /verify send; read-only reconcile up to 10 min; never resubmits.",
+  "needs": "Signer rotation READY, then TL payment authorization for the probe (signed 2 tADA bytes handed to the hosted facilitator)."
+}
+```
+
+```json
+{
+  "id": "E02-P-SIGNER-ROTATE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "IN_PROGRESS",
+  "recordedAtUTC": "2026-12-12T08:01:30Z",
+  "decision": "DEC-E02-P-SIGNER-ROTATE",
+  "evidence": "Allocation sha256 423a0a87…c19ee -> 2ca9366f…3385; only feeRef changed (554d0e6e…#0 -> eabfae17…#2), collateral 554d0e6e…#1 kept; pre-rotation copy archived. signer-config source eabfae17…#0 generated 2026-12-12T07:59:31Z, pool fee eabfae17…#2, expiry 1797233055336 unchanged. New signer pid 18991 as warppactsigner started 2026-12-12T08:00:15Z; READY not before 08:04:16Z, awaiting TL health output."
+}
+```
+
+```json
+{
+  "id": "DEVNET-WINDOW-E02-T03-1",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "IN_PROGRESS",
+  "recordedAtUTC": "2026-12-12T08:04:35Z",
+  "grant": "E02 exclusive H1 devnet window 2026-12-12 08:05–09:05 UTC, ports 8080/10000/1337 (verified free at grant). Ephemeral Yaci only; no access to /opt/warppact-e02p, the Preprod signer, ~/warppact-ops or Preprod providers; teardown reported by 09:05."
+}
+```
+
+```json
+{
+  "id": "E02-P-SIGNER-ROTATE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T08:04:57Z",
+  "evidence": "TL health output: BUSY -> READY, quarantine end 2026-12-12T08:04:17.341Z, 242 s after process start 08:00:15Z (pid 18991, warppactsigner)."
+}
+```
+
+```json
+{
+  "id": "DEC-E03-P-PROBE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T08:04:57Z",
+  "approvedBy": "technical lead",
+  "scope": "One verify-only E03-P probe attempt: blocks 1–3 of ~/warppact-ops/e03p-operator-commands.md (sha256 e20a2fdd…74ad) at develop 2f4b0e1; signed 2000000-lovelace Pay bytes sent once to the hosted facilitator /verify.",
+  "conditions": "Pinned hashes and block-2 preflight pass (pool eabfae17…#2 / 554d0e6e…#1 / 120; /supported shows x402 v2, exact, cardano:preprod); signer READY; typed SEND-2-TADA-BYTES.",
+  "notApproved": "Settlement, any retry, and any direct fallback payment."
+}
+```
+
+```json
+{
+  "id": "E03-P-PREFLIGHT",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T08:07:41Z",
+  "evidence": "TL-run block 2: installed signer-config pool fee eabfae17…#2, collateral 554d0e6e…#1, ttlSlots 120; hosted /supported advertises x402 v2, exact, cardano:preprod with default, masumi and script methods; response sha256 e3502c9a0c2daab17926acf433e4ef8cb09ca98e791bdf9b0613b634e0e3bb86. Documentation-level support only; not evidence of script-payer verification."
+}
+```
+
+```json
+{
+  "id": "E03-P",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T08:15:00Z",
+  "decision": "DEC-E03-P-PROBE",
+  "disposition": "Probe completed with a definitive hosted verify FAIL: HTTP 200, isValid false, invalidReason invalid_exact_cardano_payload_phase1_invalid; settle NOT_INVOKED; disposition retired; exit 0. TxId c45adba3e965ae5e4db6923118744d175b6d770c41b9e99efdd00c8c8998c747.",
+  "leadVerification": "Koios 08:14Z: c45adba3… not on chain; account state eabfae17…#0, delegate fee eabfae17…#2 and collateral 554d0e6e…#1 unspent; tip slot 141380017, past the 120-slot validity.",
+  "meaning": "E03-P (probe disposition) is complete; the result is a no-go for hosted x402 with the WarpPact script-funded payer. Root cause of the phase-1 rejection is not established (facilitator-side script-payer support vs. payload shape); no retry is authorized."
+}
+```
+
+```json
+{
+  "id": "B03-NO-GO",
+  "revision": "WP-PLAN-R2 (D12, D13)",
+  "owner": "lead",
+  "state": "RECORDED",
+  "recordedAtUTC": "2026-12-12T08:15:00Z",
+  "approvedBy": "technical lead",
+  "decision": "Per D13 the hosted no-go activates the authorized direct ADA fallback immediately; there is no self-hosted step. P0-07 and G4 are flagged INCOMPLETE for x402: no x402 compliance or live x402 commerce claim may be made. G5/G6/G7 live-commerce claims remain incomplete; demonstrations use authorized direct ADA only, labelled as such.",
+  "fallbackPayment": "Not authorized; request DEC-E03-P-DIRECT-FALLBACK pending."
+}
+```
+
+```json
+{
+  "id": "DEC-E03-P-DIRECT-FALLBACK",
+  "revision": "WP-PLAN-R2 (D13)",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T08:15:41Z",
+  "approvedBy": "technical lead",
+  "scope": "One fresh 2000000-lovelace direct payment to addr_test1vpdxugvj…n47xz through runDirectFallback (repo-e03 at 2f4b0e1, e03p-probe.mjs 4321d2db…9bea, WP_PROBE_MODE=direct).",
+  "conditions": "Verified retirement of probe c45adba3…; fresh confirmed state eabfae17…#0 with fee eabfae17…#2; signer READY; durable direct marker before a single engine submit; canonical confirmation.",
+  "notApproved": "Any retry, x402 settlement or replacement transaction."
+}
+```
+
+```json
+{
+  "id": "DEVNET-WINDOW-E02-T03-1",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T08:16:54Z",
+  "teardown": "E02 report: used 08:05–08:16Z; Yaci process group 19458 gone; no listeners on 8080/10000/1337/3001/1442; stale yaci-cli.pid removed; no /opt, signer, warppact-ops or Preprod access. E02-T03 4/4 on real Yaci (E02-reported, pending PR evidence and lead review). Devnet-only Yaci Store adaptations in engine blockfrost.ts must leave Preprod behaviour unchanged; live Preprod operations stay on installed pinned code until re-review."
+}
+```
+
+```json
+{
+  "id": "E03-P-DIAGNOSIS",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "RECORDED",
+  "recordedAtUTC": "2026-12-12T08:17:04Z",
+  "finding": "E03 read-only diagnosis (facilitator main 2e1c2fa): a transaction with a script witness, script input or body keys 11/13/16/17 is not 'plain' and requires an operator-supplied Phase1Validator, otherwise the facilitator returns invalid_exact_cardano_payload_phase1_invalid; none ships with the facilitator. Earlier checks (decode, signatures, nonce, unspent inputs, payer authorization) passed. '/supported script' means paying to a script, not from one. Conclusion: hosted x402 does not support a script-funded payer; no payload change fixes it. Limitation: hosted revision unknown.",
+  "evidence": "E03 progress commit 312352d on feat/e03-x402-commerce (unmerged; to be batched after G2). Probe request/response hashes, validToSlot, resourceHash and times not yet received from the TL."
+}
+```
+
+```json
+{
+  "id": "E03-P-DIRECT-FALLBACK",
+  "revision": "WP-PLAN-R2 (D13)",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T08:19:18Z",
+  "decision": "DEC-E03-P-DIRECT-FALLBACK",
+  "txId": "fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739",
+  "tlReport": "exit 0, submission acknowledged, disposition included, x402=false, delivery=null, resourceHash b23db44991c8e29a4972bb5fa2565de57ac144df4d8334e08a5ed783bdab6c59.",
+  "leadVerification": "Koios: block 5519791 b6c7e43e169a0653…, slot 141380298 (validity 141380260–141380380), tip 5519798 (depth >= 2). Inputs eabfae17…#0 (28000000) and #2 (4505529) only; collateral 554d0e6e…#1 not consumed; no mint; fee 494061. #0 account successor 26000000 + one 34e38b24…cc3a.5750, datum seq 3, spent 4000000, ceiling 10000000, cap 3000000, enabled, delegate/merchant/expiry unchanged; #1 merchant addr_test1vpdxugvj…n47xz exactly 2000000 plain ADA; #2 delegate change 4011468 (next fee UTxO). Value conserved. Probe c45adba3… still absent. E07-D account, fee headroom, owner collateral and owner change unspent.",
+  "status": "Authorized direct ADA fallback payment with a merchant quote and resource hash; NOT x402. Merchant delivery not exercised (delivery=null). Remaining authority 6000000 of 10000000. The running signer still holds pool fee eabfae17…#2 (now spent); any further Pay needs a new rotation and restart, not authorized.",
+  "downstream": "E03-T03 START still needs G2 (E02-T03 PR pending review). No further payment or signer restart authorized."
+}
+```
+
+```json
+{
+  "id": "E03-P-EVIDENCE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "RECORDED",
+  "recordedAtUTC": "2026-12-12T08:20:16Z",
+  "probe": {
+    "txId": "c45adba3e965ae5e4db6923118744d175b6d770c41b9e99efdd00c8c8998c747",
+    "purchaseId": "58a9583c-ebe7-42c4-b5c3-d0f17cae3751",
+    "inputRef": "eabfae17…#0",
+    "validToSlot": "141380006",
+    "atMs": "1797063153315",
+    "completedAtMs": "1797063154553",
+    "requestSha256": "7cac80d8b8f6bed94a8f343e8af40c66b5bce3725b8db9515cab4b973306990e",
+    "responseSha256": "38026cf65e3675ce9c3d0c3270cf28f794e0a26bf3ed3f9b0724c61cc812260c",
+    "resourceHash": "aaf14f35a482f9d70f1db588a3a34cdd87ef9d58c706f32da014950b38b2ea3b",
+    "httpStatus": 200,
+    "verifyVerdict": "FAIL",
+    "invalidReason": "invalid_exact_cardano_payload_phase1_invalid",
+    "settleResult": "NOT_INVOKED",
+    "disposition": "retired"
+  },
+  "source": "TL-posted probe output lines; retirement independently confirmed by lead (tx absent, tip slot 141380017 > validToSlot 141380006, input unspent until consumed by the authorized direct fallback fab23242…)."
+}
+```
+
+```json
+{
+  "id": "PR-64-REVIEW-1",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "WAITING",
+  "recordedAtUTC": "2026-12-12T08:31:21Z",
+  "head": "d8ba78cf5fe8e642b5a224980b53683268a26e13",
+  "ci": "run 48951887683 green",
+  "leadRun": "Cold r60: build OK; node --test verification/E02/*.test.mjs 101 tests, 100 pass, 1 skipped (devnet case, BLOCKED without Yaci); blockfrost.ts sha256 392bd208…adaf; no AI trailers.",
+  "finding": "Compiling guard-removal mutations in blockfrost.ts: 1/5 caught (withoutDatumJson). Missed: unconditional epoch default, mint-count default, valid_contract-from-invalid adaptation, previousBlocks height walk on Preprod. The Preprod identical-trace test only covers well-formed responses.",
+  "action": "Changes requested: one Preprod-mode negative test per guard, each failing under its mutation; one push. G2 not recorded; live operations stay on installed pinned code."
+}
+```
+
+```json
+{
+  "id": "DEVNET-WINDOW-LEAD-G2",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T08:43:00Z",
+  "record": "Lead window 08:40–08:43Z on H1 (ports verified free at 08:40:29Z): ephemeral yaci-devkit up --enable-yaci-store in scratch worktree; stopped by task id; afterwards no listeners on 8080/10000/1337/3001 and no yaci/cardano-node processes. No /opt, signer, warppact-ops or Preprod access."
+}
+```
+
+```json
+{
+  "id": "G2",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T08:43:00Z",
+  "task": "E02-T03",
+  "pr": 64,
+  "head": "39f807d367c3155d0af2127993565b74e1838b4f",
+  "mergedSha": "52b900864dc43fbced7047142e1c1e94ba1bed70",
+  "ci": "run 48952850455 classify/fast/strict/ci-required green; develop tree == reviewed head tree",
+  "leadVerification": "Cold r60 at 39f807d: E02 suite 106 pass / 0 fail / 1 skip (devnet case offline). Seven compiling guard-removal mutations in blockfrost.ts (epoch default, mint-count default, datum-json stripping, valid_contract adaptation, previousBlocks walk, seed collateral default, output collateral default) each fail E02-T03. Live Yaci run WP_E02_DEVNET=1 node --test verification/E02/E02-T03.test.mjs: 20/20 pass, 0 skip, exit 0, log sha256 57e112791c243938da06c1b05eae3dcc1c6196ed5ca241d0a243394f860601e9. blockfrost.ts sha256 392bd208…adaf (devnet-gated; NOT installed under /opt — live Preprod stays on ba8eecb / repo-e03 2f4b0e1).",
+  "limits": "Preprod half of P0-05 not rerun under G2 (Preprod real operations evidenced by E02-P A4/A5/A7 and the direct fallback). Yaci has no consumed_by_tx, so devnet observation reports unknown where Preprod reports conflicting.",
+  "released": "E03-T03 (direct-ADA G4 evidence; START G2 met), E04-T02 (START G2 and G3 met). E06-T03 still needs G5."
+}
+```
+
+```json
+{
+  "id": "PR-65-REVIEW-1",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "WAITING",
+  "recordedAtUTC": "2026-12-12T08:51:28Z",
+  "task": "E03-T03",
+  "head": "436c8609230daf9b38292c26d721a8e307f28d60",
+  "leadRun": "Cold r60: build OK; commerce tests + verification/E03 132 pass / 0 fail / 1 todo (x402 purchase INCOMPLETE); no AI trailers. Compiling mutations caught: depth<2, exact single output, ADA-only, frozen resourceHash, txId match.",
+  "finding": "Not caught: deliverDirect replay guard (different prior delivery) and runDirectFallback pre-submit resource freeze check.",
+  "action": "Changes requested: a test for each, plus verification/E03/E03-P.test.mjs (offline verdict record). Delivery authorization (~/warppact-ops/e03-t03-delivery-authorization.md, sha 08bbc8a1…) not relayed; to be re-pinned. TL asked to archive snapshot.json; awaiting hashes."
+}
+```
+
+```json
+{
+  "id": "PR-65-MERGED",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T09:09:11Z",
+  "task": "E03-T03 (code increment)",
+  "head": "a61eaa4b2020930c94433b98b6bf32ae6c337af5",
+  "mergedSha": "c1300db117b6bf932a990359cb58c47b78d937e1",
+  "ci": "run 48954734332: strict attempt 1 failed on the scaffold Yaci faucet 'Topup failed' flake (GiftCard integration test, same as PR #60); one rerun of failed jobs passed; ci-required green; develop tree == reviewed tree be348998…",
+  "leadRun": "Cold r60 at a61eaa4: commerce + verification/E03 138 pass / 0 fail / 1 todo. Compiling mutations caught: depth, exact single output, ADA-only, frozen resourceHash, txId, replay guard (2), direct pre-submit checkResource (2). Not caught (pre-existing, no-go x402 path): probe pre-submit checkResource at probe.ts:178. Correction: the round-1 'pre-submit freeze missed' result mutated line 178, not the direct path.",
+  "g4": "G4 NOT passed: no merchant delivery evidence yet. Delivery authorization ~/warppact-ops/e03-t03-delivery-authorization.md (sha dd4f6d29…, pinned a61eaa4) awaits the archived snapshot path and hash from the TL."
+}
+```
+
+```json
+{
+  "id": "DEC-E03-T03-DELIVERY-REQUEST",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "WAITING",
+  "recordedAtUTC": "2026-12-12T09:09:30Z",
+  "request": "One read-only merchant delivery check for direct payment fab23242…86739 via deliverDirect (no signing, no submit, no signer, no facilitator; read-only Blockfrost; writes direct.delivery.json). Commands: ~/warppact-ops/e03-t03-delivery-authorization.md sha dd4f6d29…, relayed with the clone source changed to GitHub; pins at a61eaa4 verified by lead (probe.ts 622100df…, delivery.ts ba7bddba…, blockfrost.ts 392bd208…, lockfile f12aa20f…, e03-deliver.mjs cccb5d7b…, read in full).",
+  "note": "Uses the reviewed devnet-gated blockfrost.ts 392bd208… read-only in a separate repo-e03-t03 copy; the installed signing path stays unchanged.",
+  "needs": "TL snapshot archive hashes (snapshot step ~08:18Z) and TL authorization."
+}
+```
+
+```json
+{
+  "id": "DEC-E03-T03-DELIVERY",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T09:11:37Z",
+  "approvedBy": "technical lead",
+  "scope": "One read-only deliverDirect check for fab23242…86739 with resource hash b23db449…6c59 (steps 1–2 at a61eaa4).",
+  "conditions": "Archived snapshot integrity; canonical depth >= 2; x402=false.",
+  "notApproved": "Any new payment, signer restart or settlement."
+}
+```
+
+```json
+{
+  "id": "G4",
+  "revision": "WP-PLAN-R2 (D13 direct-ADA fallback)",
+  "owner": "lead",
+  "state": "PASSED",
+  "scope": "DIRECT-ADA FALLBACK ONLY — x402 INCOMPLETE",
+  "recordedAtUTC": "2026-12-12T09:18:20Z",
+  "task": "E03-T03",
+  "decisions": "DEC-E03-P-DIRECT-FALLBACK, DEC-E03-T03-DELIVERY",
+  "code": "develop c1300db (PR #65, head a61eaa4)",
+  "payment": "fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739: 2000000 lovelace ADA-only to the approved merchant from the WarpPact account under ledger policy (seq 3, spent 4000000/10000000).",
+  "delivery": "TL-run deliverDirect at a61eaa4: kind included, depth 173, delivered true, x402 false, exit 0; resource cardano-parameters-v1 (preprod, slot 141380193) with hash b23db44991c8e29a4972bb5fa2565de57ac144df4d8334e08a5ed783bdab6c59. Archived snapshot /opt/warppact-e02p/tools/e03p-direct-snapshot.json sha256 c47d2b1ec5c32da908ea7b9385be7e225e2736a3ff9f29b097fb691515039cdb, equal to the original; snapshot 13:46 IST (08:16Z) precedes payment 13:48 IST.",
+  "leadVerification": "Koios 09:18Z: fab23242… 176 confirmations; #0 account 26000000, #1 merchant 2000000, #2 delegate change 4011468, all unspent. Snapshot slot 141380193 < payment slot 141380298. Delivery script read in full and pinned (cccb5d7b…); its checks (depth >= 2, success, single exact ADA-only output, resource hash, txId, replay) are mutation-tested in PR #65.",
+  "notClaimed": "No x402 verify or settle succeeded (hosted facilitator rejects script-funded payers, E03-P). P0-07 and the x402 part of G4 remain INCOMPLETE; G5/G6/G7 may claim direct ADA commerce only, labelled as such.",
+  "released": "E04-T03 START = E04-T02 + G4; G4 now met, E04-T02 in progress."
+}
+```
+
+```json
+{
+  "id": "RELEASE-COPY-COMMERCE-STATUS",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "RECORDED",
+  "recordedAtUTC": "2026-12-12T09:18:59Z",
+  "canonicalStatus": "Direct ADA payment confirmed and resource delivered (authorized fallback; not x402). x402 commerce is incomplete (P0-07). Transaction: fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739.",
+  "consumers": "E07 (root README / acceptance record / submission checklist) and E06 (web wallet copy) adopt this wording verbatim at release.",
+  "heldCommits": "E03 local unpushed on feat/e03-x402-commerce: 983e307 (G4 evidence), 3251210 (commerce README status); release batch."
+}
+```
+
+```json
+{
+  "id": "LEAD-RECOVERY-2026-12-12",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "IN_PROGRESS",
+  "recordedAtUTC": "2026-12-12T09:34:04.989094+00:00",
+  "authorizedBy": "Technical lead: continue Lead integration; publish six pending foundation ledger commits, integrate E03 documentation and E01 evidence, coordinate active owners; no new Preprod operations.",
+  "preservedLedgerCommits": [
+    "abe7e58",
+    "f275aa5",
+    "0106ef4",
+    "6a10803",
+    "6966c7d",
+    "5cfc20e"
+  ],
+  "published": "foundation/f0 5cfc20e and feat/e03-x402-commerce 3251210 were pushed; both remote heads confirmed by successful push. Lead branch synchronized with develop c1300db without conflicts.",
+  "E03": "983e307 and 3251210 are documentation only: direct ADA delivery evidence and corrected commerce status. Integration review pending.",
+  "E01": "Reserve verification/E01/G1-VALIDATOR-EVIDENCE.md to E01 in the literal registry so pushed documentation commit 7de6c11 can pass inventory and integrate without changing G1 artifacts.",
+  "gateState": "G0-G3 passed; G4 passed for DIRECT-ADA FALLBACK ONLY at 6966c7d. P0-07/x402 remains INCOMPLETE. No G5 acceptance or E05-T03/E06-T03 release is recorded by this recovery increment.",
+  "ownership": "Friend retains E04/E06 implementation; separate E05 agent retains PR #62 and SDK/MCP implementation; second agent retains E07 verification/release documentation. Lead handles integration and gate acceptance.",
+  "nextAction": "Merge reviewed recovery and evidence PRs through the protected develop queue. Review E04-T02 then E04-T03/G5 with tested startup, reconciliation, receipt and honest resource-delivery evidence; release E05-T03 and E06-T03 immediately after verified G5 acceptance.",
+  "limits": "No new Preprod operation, signer restart/rotation, secret access, dependency change or architecture change. Existing public evidence is reused with its original scope; missing downstream evidence remains incomplete."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
