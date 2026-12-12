@@ -3,10 +3,8 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 
-for (const project of ['shared/v1', 'off-chain/engine']) {
-  const result = spawnSync(process.execPath, ['node_modules/typescript/bin/tsc', '-p', project], {encoding:'utf8'});
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-}
+import {buildOnce} from './fixtures.mjs';
+await buildOnce();
 const v = await import('../../shared/v1/dist/index.js');
 const f = await import('../../shared/v1/dist/testing.js');
 const engine = await import('../../off-chain/engine/dist/index.js');

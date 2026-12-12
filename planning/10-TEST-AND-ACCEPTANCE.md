@@ -36,6 +36,19 @@ Every case below is a planned test. For task X owned by E## the named case lives
 |WP-15|E05-T03|redacted_mcp|integration|mock sensitive sentinel absent from MCP results/logs and unauthorized tool denied|G6|
 |WP-16|E04-T03|rollback_receipt|integration|lost response and reorg preserve delivery history and reconcile tx|G5|
 
+**Location correction (lead, 2026-12-12, from the E07-Q increment 1 finding).** Six named cases already exist, as earlier contract-level coverage, in a different task file than the accountable task above:
+
+|Requirement|Accountable task (unchanged)|Named case currently in|
+|---|---|---|
+|WP-08|E02-T03|`verification/E02/E02-T02.test.mjs` (`offline_gateway_recovery`)|
+|WP-11|E02-T03|`verification/E02/E02-T02.test.mjs` (`cost_separation`)|
+|WP-12|E04-T02|`verification/E04/E04-T01.test.mjs` (`ambiguous_restart`)|
+|WP-13|E04-T02|`verification/E04/E04-T01.test.mjs` (`concurrent_limit`)|
+|WP-15|E05-T03|`verification/E05/E05-T02.test.mjs` (`redacted_mcp`)|
+|WP-16|E04-T03|`verification/E04/E04-T01.test.mjs` (`rollback_receipt`)|
+
+These earlier cases count as precursor evidence only. The accountable task, environment, pass condition and gate in the table above are unchanged. Each requirement still passes only when the case runs in the stated environment (devnet or integration) in the accountable task's file. Verifiers must search both locations when checking that a case exists, and must not treat the earlier fixture-level run as the gate verdict.
+
 ## Baseline and integrated checks
 
 Execute from repo root with pinned toolchain, isolated services and installed lockfile. F0 implements the shared contract test; task files are delivered incrementally with their implementations. CI must reject missing required cases, no-op runners and any case skipped for a gate it is meant to pass.
