@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {networkConfig,DEFAULT_PROTOCOL_PARAMETERS} from '@meshsdk/common';
 import {TxBuilder} from '@meshsdk/transaction';
-import {enterpriseAddress} from '@warppact/v1';
-import {buildFundingDraft} from './prepare-funding.mjs';
+import {buildOnce} from './fixtures.mjs';
+await buildOnce();
+const {enterpriseAddress}=await import('@warppact/v1');
+const {buildFundingDraft}=await import('./prepare-funding.mjs');
 
 function fixture() {
   const allocation={ownerAddress:enterpriseAddress('11'.repeat(28)),delegateVkeyCborHex:'5820'+'22'.repeat(32),merchantAddress:enterpriseAddress('33'.repeat(28))};

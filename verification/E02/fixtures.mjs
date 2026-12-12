@@ -1,5 +1,9 @@
-import {readFileSync} from 'node:fs';
+import {readFileSync,mkdirSync,rmSync,statSync,writeFileSync,existsSync} from 'node:fs';
 import {createHash} from 'node:crypto';
+import {spawnSync} from 'node:child_process';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {setTimeout as sleep} from 'node:timers/promises';
 
 // Published G1 artifacts (E01-T03, merged 39c71a0). E02 consumes them as published and never
 // regenerates them: the digest is pinned here and must also match E01's sidecar and vectors.
@@ -183,4 +187,45 @@ export async function payDraftFacts(draft) {
     requiredSigners:body.requiredSigners()?.values().map(s=>s.value().toString())??[],outputs:body.outputs().map(out),
     scriptHashes:(witness.plutusV3Scripts()?.values()??[]).map(s=>s.hash().toString()),vkeyWitnesses:witness.vkeys()?.size()??0,
     redeemers:(witness.redeemers()?.values()??[]).map(r=>({tag:Number(r.tag()),index:Number(r.index()),data:r.data().toCbor()}))};
+}
+
+// Shared engine build for every E02 test file. `node --test` runs files in parallel processes and each used to
+// run tsc/esbuild into the same dist, so one file could import while another rewrote it. Build once per runner
+// under an exclusive lock; other files wait, then import. A failed build fails every waiting file.
+
+const buildRoot=resolve(import.meta.dirname,'../..');
+const steps=[['node_modules/typescript/bin/tsc','-p','shared/v1'],['node_modules/typescript/bin/tsc','-p','off-chain/engine'],
+  ['node_modules/esbuild/bin/esbuild','off-chain/engine/src/browser.ts','--bundle','--platform=browser','--format=esm','--outfile=off-chain/engine/dist/browser.bundle.js','--log-level=warning']];
+const staleMs=180000,waitMs=240000;
+
+function buildEngine() {
+  for(const args of steps){
+    const result=spawnSync(process.execPath,args,{cwd:buildRoot,encoding:'utf8'});
+    if(result.status!==0)throw new Error('E02 shared build failed: '+args.slice(0,3).join(' ')+'\n'+result.stdout+result.stderr);
+  }
+}
+
+export async function buildOnce() {
+  // Inside `node --test` the runner is our parent, so its pid names the run. Alone, always build.
+  const run=process.env.NODE_TEST_CONTEXT?String(process.ppid):null;
+  if(run===null){buildEngine();return;}
+  const base=join(tmpdir(),'warppact-e02-build-'+createHash('sha256').update(buildRoot).digest('hex').slice(0,12)+'-'+run);
+  const lock=base+'.lock',done=base+'.done',failed=base+'.failed';
+  const deadline=Date.now()+waitMs;
+  for(;;){
+    if(existsSync(failed))throw new Error('E02 shared build failed in another test file:\n'+readFileSync(failed,'utf8'));
+    if(existsSync(done))return;
+    try {
+      mkdirSync(lock);
+      try {buildEngine();writeFileSync(done,'ok');}
+      catch(error) {writeFileSync(failed,String(error.message??error));throw error;}
+      finally {rmSync(lock,{recursive:true,force:true});}
+      return;
+    } catch(error) {
+      if(error.code!=='EEXIST')throw error;
+    }
+    try {if(Date.now()-statSync(lock).mtimeMs>staleMs)rmSync(lock,{recursive:true,force:true});} catch {/* lock just released */}
+    if(Date.now()>deadline)throw new Error('E02 shared build: timed out waiting for the build lock');
+    await sleep(100);
+  }
 }

@@ -11,10 +11,8 @@ import {generateKeyPairSync} from 'node:crypto';
 import {blake2b} from 'blakejs';
 import {Cbor,CborArray,CborBytes,CborMap,CborUInt} from '@harmoniclabs/cbor';
 
-for (const args of [['node_modules/typescript/bin/tsc','-p','shared/v1'],['node_modules/typescript/bin/tsc','-p','off-chain/engine']]) {
-  const result=spawnSync(process.execPath,args,{encoding:'utf8'});
-  assert.equal(result.status,0,result.stdout+result.stderr);
-}
+import {buildOnce} from './fixtures.mjs';
+await buildOnce();
 const v=await import('../../shared/v1/dist/index.js');
 const f=await import('../../shared/v1/dist/testing.js');
 const e=await import('../../off-chain/engine/dist/index.js');
