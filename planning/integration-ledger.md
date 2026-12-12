@@ -3242,6 +3242,24 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "AUTH-G5-LIVE-PURCHASE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T14:49:36.932496+00:00",
+  "approvedBy": "Technical lead (verbatim): I approve the following G5 authorization under WP-PLAN-R2: One signer pool rotation and restart using the verified allocation, preserving collateral, signing keys and existing security boundaries. Exactly one Preprod gateway purchase of 2,000,000 lovelace (2 tADA) to the previously approved reference merchant, under the D13 direct ADA fallback. Only the independently verified, pinned implementation and reviewed G5 operator runbook may be used. All preflight checks must pass before execution. I will manually execute privileged commands and confirm the payment. No x402 settlement, additional payment, automatic retry, key exposure or unauthorized configuration change. On failure or ambiguous submission, stop and reconcile before requesting further authorization.",
+  "pin": "1ea5aa620c4048169d9c6748f3ed72a4206b48a1 (tree 59770b2a01d80aa43301e97a10ae90ebf8889912); PR #72 merged as 13b9ecbdf2f79b27b093a491fa115a97817073c9; CI run 48972982030 classify/fast/strict/ci-required success.",
+  "scope": "Rotation: allocation feeRef eabfae17708417fa205f5875a6690ae9a1e08d599ede6b3343796589039d66f8#2 -> fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739#2 (4011468); collateral 554d0e6e8473fa586290d0a7ba2d9aab891fbc3150fcca4bcfcafb8c3220ef5e#1 (5000000) unchanged; signer started at the PIN with a full 241 s quarantine. Fresh gateway database g5.sqlite, principal g5-agent read,preview,pay. Exactly one direct ADA Pay (D13, not x402) of 2000000 lovelace from preprod:34e38b24a09e7665458d89b346f8b6504f2218a0ad6f69747996cc3a.5750 state fab23242…#0 (spent 4000000 of 10000000) to addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz; fee at most 2000000 from the delegate fee input. One gateway restart and one idempotent repeat with the saved key that must return the same opId and txId and must not pay.",
+  "notAuthorized": "x402 settlement; any additional payment or new idempotency key; automatic retry; retry after rejected/failed; key or token exposure; owner actions; any other UTxO; configuration changes beyond the rotation above.",
+  "runbook": "Operator file ~/warppact-ops/g5/G5-OPERATOR-COMMANDS.md sha256 7053ea4151bf9ef0d71472151df9e71a147eac07df33def79cd83c6099f7401b (derived from E04 g5-live-purchase.md; g5-buy.mjs d4dfb40d0ffc3b9a9ca11c7cfc73f99756de7596139f5c7aa01a42a9d2fa4888; g5-koios-check.mjs d36838981012c6b2393e7121d320d75e6629d82b1589d2e7c21b74f126ac204b).",
+  "preVerification": "Lead agent 2026-12-12 14:31–14:45Z, read-only: clean clone of PIN on H1 (Node 22.22.0/npm 10.9.4) builds; E04 73 pass/1 devnet skip (E04-T03 8/8), E03 70 pass/1 todo (x402 INCOMPLETE), E02 106 pass/1 devnet skip; just build + CARDANO_INIT_REQUIRE_DEVNET=1 just test PASSED on Yaci; gateway resolves @warppact/commerce via workspace link (manifest declaration still a lead follow-up); tools aiken 49ecb9d1…b717 and node 913b144f…b4d4 root:wheel; Koios: the three inputs unspent with expected values; old signer pid 18991 no longer running at 14:44Z; ports 8540/8541 free. Gateway database directory not inspected (needs sudo; preflight P3).",
+  "failure": "On failure or ambiguous submission (reconciliation_required): stop, leave the gateway running, never delete g5.key or the database, reconcile, and request a new authorization before any further Pay.",
+  "status": "Authorized; not yet executed. G5 not passed. E05-T03 and E06-T03 remain held until G5-ACCEPTANCE is recorded."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
