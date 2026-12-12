@@ -223,14 +223,16 @@ async function ask(prompt,expected,question) {
 }
 
 // One signing round: confirmation -> sign -> independent check -> confirmation -> marker -> one submit.
-async function signAndSubmit({kind,draft,runtime,keyMaterial,ownerKeyHash,prompt,out,runtimeDir,provider,markerName,signWitness,markerExtra={}}) {
+export async function signAndSubmit({kind,draft,runtime,keyMaterial,ownerKeyHash,prompt,out,runtimeDir,provider,markerName,signWitness,markerExtra={},
+  produceSigned,signerLabel='owner',reconcile=reconcileInstructions}) {
   const txId=String(deserializeTx(draft.unsignedTxCborHex).getId()),tag=txId.slice(0,16);
   const markerPath=join(runtimeDir,markerName);
   if(!await ask(prompt,'SIGN '+tag,`Type "SIGN ${tag}" to sign this exact ${kind} transaction (anything else exits): `))stop('DECLINED','Declined at SIGN: nothing was signed or submitted');
-  const witness=await (signWitness??(unsigned=>signWitnesses(keySigner(keyMaterial),unsigned)))(draft.unsignedTxCborHex);
-  const signed=await runtime.owner.assemble(draft,witness);
+  // A Pay is signed by the delegate signer process (produceSigned); owner actions add one witness here.
+  const signed=produceSigned?await produceSigned():
+    await runtime.owner.assemble(draft,await (signWitness??(unsigned=>signWitnesses(keySigner(keyMaterial),unsigned)))(draft.unsignedTxCborHex));
   checkSigned({signedCborHex:signed,draft,ownerKeyHash});
-  out(`signed body is byte-identical to the reviewed body; one owner key witness present (txId ${txId})`);
+  out(`signed body is byte-identical to the reviewed body; one ${signerLabel} key witness present (txId ${txId})`);
   if(!await ask(prompt,'SUBMIT '+tag,`Type "SUBMIT ${tag}" to broadcast (anything else exits without submitting): `))stop('DECLINED','Declined at SUBMIT: nothing was submitted');
   // A submission after the window closes cannot succeed, so refuse before any marker or broadcast.
   const tipSlot=BigInt((await provider.context()).point.slot);
@@ -246,12 +248,12 @@ async function signAndSubmit({kind,draft,runtime,keyMaterial,ownerKeyHash,prompt
   const category=['NOT_SUBMITTED','REJECTED','ACKNOWLEDGED','AMBIGUOUS'].includes(result.outcome)?result.outcome:'AMBIGUOUS';
   const diagnostic=sanitizeDiagnostic(result.diagnostic);
   updateMarker(markerPath,{submitOutcome:{category,diagnostic,atUtc:new Date().toISOString()}});
-  if(category!=='ACKNOWLEDGED')stop('RECONCILE_REQUIRED',categoryReport(category,diagnostic)+'\n'+reconcileInstructions(markerPath,marker));
+  if(category!=='ACKNOWLEDGED')stop('RECONCILE_REQUIRED',categoryReport(category,diagnostic)+'\n'+reconcile(markerPath,marker));
   out('submitted '+txId);
   return {txId,markerPath,marker};
 }
 
-async function pollUntil(check,{intervalMs,timeoutMs,sleep=delay}) {
+export async function pollUntil(check,{intervalMs,timeoutMs,sleep=delay}) {
   const deadline=Date.now()+timeoutMs;
   for(;;) {
     let done=false;
