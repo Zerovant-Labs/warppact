@@ -101,6 +101,6 @@ Key runtime variables (see `.env.example` for full list):
 - [x] `G5` (`E04-T02`, `E04-T03`) `PASSED` (direct ADA fallback only; ledger `G5-ACCEPTANCE`)
 - [x] `G6` (`E05-T03`) `PASSED` (direct ADA fallback only; ledger `G6-ACCEPTANCE`)
 - [x] `G7` (`E06-T03`) `PASSED` within `AUTH-G7-READONLY-CONSOLE` only (ledger `G7-ACCEPTANCE`)
-- [x] `E07-T03` integrated audit suite (`verification/E07/E07-T03.test.mjs`) and `E07-R` checks (`verification/E07/E07-R.test.mjs`, `release/fresh-clone-verify.sh`) implemented; final `G8` approval by the human lead remains open
-- [ ] `G8` fresh-clone replay (`npm ci --ignore-scripts`, `just build`, `CARDANO_INIT_REQUIRE_DEVNET=1 just test`, `gitleaks`) approved on exact release commit
-- [ ] Exact final release SHA recorded on `main` / hackathon submission before `13 Dec 2026 18:00 UTC`
+- [x] `E07-T03` integrated audit suite (`verification/E07/E07-T03.test.mjs`) and `E07-R` checks (`verification/E07/E07-R.test.mjs`, `release/fresh-clone-verify.sh`) implemented and verified
+- [x] Linux clean-clone strict replay passed on `e539f5226791ace3c9baf56ba937e105e60e17a4` (`npm ci --ignore-scripts`, `just build`, `CARDANO_INIT_REQUIRE_DEVNET=1 just test`, `193` Aiken, `19` foundation, `20` Vitest + `68` workspace tests, `41` `verification/E07/*.test.mjs`, `gitleaks` clean)
+- [ ] `G8` human lead approval and final `main` SHA (`G9`) fresh-clone submission replay before `13 Dec 2026 18:00 UTC`

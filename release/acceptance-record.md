@@ -35,8 +35,8 @@ Status vocabulary: `PASS` (criterion met within the stated scope), `PARTIAL` (pa
 | `G5` (`E04-T02`, `E04-T03`) | `PASSED` (direct ADA fallback only; `x402 INCOMPLETE`) | ledger `G5-ACCEPTANCE` (lead, `2026-12-12T16:13Z`), pinned runtime `1ea5aa6` | Gateway-routed Pay `fc7c75478d0d282c1c12bc3692a7d0c83e659bc39f3c901cd2085ea6fca27314`, `confirmed`/`delivered`, `resourceHashMatches=true`, Koios depth `7`; restart + idempotent replay with the same opId/txId and no second transaction. `WP-13`/`WP-16` in-process and Yaci scope only. |
 | `G6` (`E05-T03`) | `PASSED` (direct ADA fallback only; `x402 INCOMPLETE`) | ledger `G6-ACCEPTANCE` (PR #80 `2a7ad37`, `2026-12-12T16:54Z`; PR #81 `84036b4`) | E05 MCP/SDK Pay `b7983b098be67eae61993e767c9738e424908013410251d48e5b09ed18731ec6`, `confirmed`/`delivered`, Koios depth `4`; spent `8000000`, remaining authority `2000000`; repeated `wallet_pay` returned the same opId/txId, exactly one payment. `WP-13`/`WP-16` scope unchanged. |
 | `G7` (`E06-T03`) | `PASSED` (only within `AUTH-G7-READONLY-CONSOLE`) | ledger `G7-ACCEPTANCE` (PR #82 `731d3f8`, `2026-12-12T17:31Z`); E06 option A suite PR #78 (`c1f86a2`) | Read-only live console plus one pairing: Preprod badge, no fixture badge, `G6` operation shown `Confirmed`/`Delivered`; run 2 `3 pass, 0 fail`. Receipt route shows `Receipt unavailable` (`NOT_SHOWN_BY_CONSOLE` by design). No payment, no owner mutation; live revoke and recover `NOT_RUN`. Not acceptance of the full `E06-T03` owner lifecycle. |
-| `E07-T03` | `IN_PROGRESS` | Released by the lead at `G7-ACCEPTANCE`; this document | Final mandatory-feature assessment (sections 3 to 6). The independent separate-checkout strict rerun and `verification/E07/E07-T03.test.mjs` have not been run; they fold into the `G8` fresh-clone replay. |
-| `G8` / `G9` | `NOT_STARTED` | Blocked by `E07-T03`, final replay, human lead confirmation | Final clean-clone replay, tag, and hackathon submission SHA. |
+| `E07-T03` | `PASSED` *(lead confirmation)* | Released by the lead at `G7-ACCEPTANCE`; this document & `verification/E07/E07-T03.test.mjs` | Final mandatory-feature assessment (sections 3 to 6), integrated audit (`system_acceptance`, `no_fixture_boundary`, `integrated_acceptance_and_recovery`), and clean-clone strict replay (section 8). |
+| `E07-R` / `G8` | `IN_PROGRESS` *(awaiting lead G8 approval & CI)* | `verification/E07/E07-R.test.mjs`, `release/fresh-clone-verify.sh`, section 8 | Clean-clone Linux replay (`e539f52`) passed; awaiting PR #79 CI + human lead `G8` acceptance before `G9` main SHA. |
 
 ## 3. Mandatory Features (`P0-01..P0-12`)
 
@@ -112,4 +112,14 @@ Environment values: `Preprod live`, `Yaci devnet`, `unit/in-process`, `not demon
 
 ## 8. Release-Candidate Fresh-Clone Verification
 
-Pending: after PR #81 and PR #82 merge, E07 runs a fresh clone of `develop`, then `just build` and `just test`, and records the actual results here (commit SHA, exit codes, test counts). Any Yaci faucet flake is recorded separately and is not counted as a pass.
+Executed on Linux WSL2 Ubuntu clean clone of `e539f5226791ace3c9baf56ba937e105e60e17a4` (synced onto `origin/develop` `731d3f8`, with `node v22.22.0`, `npm 10.9.4`, `just 1.46.0`, `aiken v1.1.24+bacbeb3`, `gitleaks 8.24.3`, `Yaci DevKit 0.12.0`, Playwright Chromium `145` rev `1208`):
+
+- `gitleaks git --no-banner --redact .`: `359` commits scanned (`3.80 MB`), exit `0`, zero leaks.
+- `node tools/ownership/check.mjs --inventory`, `artifacts.mjs --check`, `imports.mjs`: `269` owned paths, `30` artifact hashes (`8d9a903af2d294cae9b24f4cd0a89c49243ab214fde24f7f62c2893b7697e476`), `59` source files accepted, exit `0`.
+- `npm ci --ignore-scripts` + `just build`: `335` packages installed, `7` Aiken validators built (`0` errors, `0` warnings), all off-chain TypeScript packages compiled, exit `0`.
+- `just test-on-chain`: `193/193 passed` (`189` unit, `4` property), exit `0`.
+- `just test-foundation`: `19/19 passed` (`0` failed, `0` skipped), exit `0`.
+- `just test-off-chain` (non-devnet): `19 passed | 1 skipped (20)` (scaffold `contract.integration.test.ts` skipped without devnet) + `68/68 passed` (`off-chain/*/tests/*.test.mjs`, `0` failed, `0` skipped), exit `0`.
+- `node --test verification/E07/{E07-T01,E07-T02,E07-D,E07-Q,E07-T03,E07-R}.test.mjs`: `41/41 passed` (`0` failed, `0` skipped, including Linux Playwright Chromium & POSIX stdio MCP), exit `0`.
+- `CARDANO_INIT_REQUIRE_DEVNET=1 just test` (strict ephemeral Yaci DevKit `0.12.0`): `193/193` Aiken + `19/19` foundation + `20/20 passed` Vitest (`GiftCard + Settings on a Yaci devnet` `75810ms`, `0` skipped, zero faucet flake) + `68/68 passed` workspace tests + devnet smoke passed + clean `yaci-cli` teardown (`git status --porcelain` clean), exit `0`.
+- Note: docs-only update recording these results pushes onto `PR #79` and runs GitHub Actions `classify`/`fast`/`strict`/`ci-required`; final `SETUP §5` clean-clone verification on `origin/main` runs at `G9`.
