@@ -2507,6 +2507,21 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E02D-1-PR59",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T02:46:41Z",
+  "decision": "DEC-E02D-1",
+  "pr": "#59 merged (ordinary merge) into develop 76e5ab40299abc981bc3a2f1bc474b56ae8eeddb; head cec86deef64f6c789d84e60e320ee8503d1f9172, tree 946e697567593d69055517d8aa1ad88800a52cbd equals merged tree; CI run 48919346815 green on all four jobs.",
+  "leadReview": "Clean clone: E02 79/79 cold, E04 51/51 (downstream engine consumer unaffected). Mutation network-error->REJECTED caught (1 fail); E02's POST-retry mutation caught (3 fails). ContractError codes preserved (ProviderFailure subclass). POST /tx/submit and /utils/txs/evaluate attempted once; GET retries 4 at 400/1200/2800 ms on Preprod.",
+  "findings": "(minor) scrub test uses a project id that also matches the generic preprod pattern, so removing the explicit project-id redaction is not caught; real Blockfrost ids are covered by both. (note) release/frontend.mjs adds its own GET retry layer over the engine, up to 16 read attempts, never POST; E07 follow-up. (note) a death mid-POST leaves a marker without submitOutcome: treat as AMBIGUOUS.",
+  "next": "Operator runs read-only diagnose; A4 attempt 2 needs a new TL approval."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
