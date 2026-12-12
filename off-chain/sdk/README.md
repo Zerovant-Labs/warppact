@@ -8,7 +8,7 @@ Status: exercised against the shared V1 gateway fixture only. Live gateway use i
 import {createClient} from '@warppact/sdk';
 
 const client=createClient({baseUrl:'http://127.0.0.1:8553',token});
-const intent={kind:'x402',resourceId:'report-v1',maxAmount:'3000000'};
+const intent={kind:'direct',amount:'2000000',payTo,asset:'lovelace'};
 const intentKey=crypto.randomUUID(); // store it before paying
 
 const operation=await client.requestPayment(accountId,intent,intentKey);
@@ -42,8 +42,20 @@ stdio only, one account and one scoped credential per process. Build with `npm r
 - `wallet_receipt` returns paid content in `resource`, marked `untrusted-merchant-data`.
 - stdout carries only JSON-RPC; diagnostics on stderr are fixed text.
 
-Example agent, which previews, pays, polls and reads the receipt through the tools:
+The example below exercises the x402-shaped fixture path. It does not demonstrate live x402 support:
 
 ```sh
 WP_AGENT_TOKEN_FILE=... WP_GATEWAY_PORT=... node off-chain/sdk/examples/purchase.mjs <accountId> [intentKey]
 ```
+
+Direct ADA integration uses `verification/E05/E05-T03.test.mjs`. Its default run uses the real gateway with a scripted chain and merchant, including a lost submission acknowledgement, MCP restart, identical-key replay, denial and redaction. Every transaction in this mode is fabricated.
+
+A direct payment of exactly the reference merchant's price to its address buys `report-v1`: the receipt then reports `delivery` and the resource hash. Any other direct payment has `delivery:"none"` and no resource. This is not x402.
+
+The live path pays on Preprod and fails closed unless the ledger holds `G5-ACCEPTANCE` releasing E05-T03 and an approved `AUTH-E05-T03…` record naming the account, merchant and price, with the gateway running. Build first (`npm ci`, `just build`), then set `WP_E05_T03_RUN=preprod`, `WP_NETWORK=preprod`, `WP_E05_G5_SHA` (the G5 producer pin, already merged), `WP_E05_AUTH_ID`, `WP_E05_ACCOUNT`, `WP_E05_INTENT_KEY`, `WP_E05_DENIED_KEY`, `WP_E05_MARKER_FILE`, `WP_AGENT_TOKEN_FILE`, `WP_E05_READ_TOKEN_FILE` and `WP_GATEWAY_PORT`, and run from the repository root:
+
+```sh
+node --test verification/E05/E05-T03.test.mjs
+```
+
+The intent keys are distinct persisted UUIDv4 values. The read token belongs to a separate read-only principal on the same account. The marker file is created just before the payment and binds the authorization to its key: keep it, and after any interrupted or unknown outcome run again with the same settings, which only replays that request.
