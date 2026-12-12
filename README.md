@@ -128,7 +128,7 @@ WarpPact (`Zerovant Labs`) is an agent-native programmable Cardano smart-account
 ### Setup (`E07-R` Quick Replay)
 
 1. Install pinned dependencies with scripts disabled: `npm ci --ignore-scripts`.
-2. Build and run local verification suites: `just build`, `just test-on-chain`, `just test-foundation`, `npm test --workspace @warppact/commerce`, `node --test verification/E07/E07-Q.test.mjs verification/E07/E07-T01.test.mjs verification/E07/E07-T02.test.mjs verification/E07/E07-D.test.mjs`.
+2. Build and run local verification suites: `just build`, `just test-on-chain`, `just test-foundation`, `just test-off-chain`, `node --test verification/E07/E07-Q.test.mjs verification/E07/E07-T01.test.mjs verification/E07/E07-T02.test.mjs verification/E07/E07-D.test.mjs verification/E07/E07-T03.test.mjs verification/E07/E07-R.test.mjs` (or run clean-clone replay via `sh release/fresh-clone-verify.sh`).
 3. For live operator startup or Preprod deployment, copy `.env.example` into a private mode-`0600` file outside git (`WP_OPERATOR_ENV`) and follow [`release/submission-checklist.md`](release/submission-checklist.md).
 
 ### Upstream Components and Licenses

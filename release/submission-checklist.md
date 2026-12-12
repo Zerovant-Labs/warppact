@@ -1,6 +1,6 @@
 # WarpPact V0.1 Submission and Release Checklist (E07-R Draft)
 
-Release verification and submission guide for `Zerovant-Labs/warppact` synced to `origin/develop` `20bb5d8` (`12 December 2026`). `G5` and `G6` passed (direct ADA fallback only); `G7` passed within read-only scope. Final submission SHA and `G8` / `G9` remain open.
+Release verification and submission guide for `Zerovant-Labs/warppact` synced to `origin/develop` `731d3f8` (`12 December 2026`). `G5` and `G6` passed (direct ADA fallback only); `G7` passed within read-only scope. Final submission SHA and `G8` / `G9` remain open.
 
 ## 1. Environment Setup and Reproducible Build
 
@@ -15,12 +15,14 @@ Release verification and submission guide for `Zerovant-Labs/warppact` synced to
 ### Clean-Clone Verification Replay
 
 ```bash
+sh release/fresh-clone-verify.sh https://github.com/Zerovant-Labs/warppact.git HEAD
+# Or step by step in a clean checkout:
 npm ci --ignore-scripts
 just build
 just test-on-chain
 just test-foundation
-npm test --workspace @warppact/commerce
-node --test verification/E07/E07-Q.test.mjs verification/E07/E07-T01.test.mjs verification/E07/E07-T02.test.mjs verification/E07/E07-D.test.mjs
+just test-off-chain
+node --test verification/E07/E07-Q.test.mjs verification/E07/E07-T01.test.mjs verification/E07/E07-T02.test.mjs verification/E07/E07-D.test.mjs verification/E07/E07-T03.test.mjs verification/E07/E07-R.test.mjs
 CARDANO_INIT_REQUIRE_DEVNET=1 just test
 ```
 
@@ -74,7 +76,7 @@ Key runtime variables (see `.env.example` for full list):
 
 - Validator suite: `on-chain` (`aiken check`, `193` tests: `189` unit, `4` property).
 - V1 contract conformance: `shared/v1/tests/contract.test.mjs`, `tools/ownership/check.mjs`, `tools/ownership/imports.mjs`, `tools/ownership/artifacts.mjs`.
-- System & release suites: `verification/E07/E07-Q.test.mjs` (`11` tests), `verification/E07/E07-T01.test.mjs`, `verification/E07/E07-T02.test.mjs`, `verification/E07/E07-D.test.mjs`.
+- System & release suites: `verification/E07/E07-Q.test.mjs`, `verification/E07/E07-T01.test.mjs`, `verification/E07/E07-T02.test.mjs`, `verification/E07/E07-D.test.mjs`, `verification/E07/E07-T03.test.mjs`, `verification/E07/E07-R.test.mjs`, and `release/fresh-clone-verify.sh`.
 
 ## 4. Upstream Attribution and Verified Licenses
 
@@ -99,6 +101,6 @@ Key runtime variables (see `.env.example` for full list):
 - [x] `G5` (`E04-T02`, `E04-T03`) `PASSED` (direct ADA fallback only; ledger `G5-ACCEPTANCE`)
 - [x] `G6` (`E05-T03`) `PASSED` (direct ADA fallback only; ledger `G6-ACCEPTANCE`)
 - [x] `G7` (`E06-T03`) `PASSED` within `AUTH-G7-READONLY-CONSOLE` only (ledger `G7-ACCEPTANCE`)
-- [ ] `E07-T03` final mandatory-feature assessment approved by the human lead (`release/acceptance-record.md`); independent rerun `verification/E07/E07-T03.test.mjs` `NOT_RUN`
-- [ ] `G8` fresh-clone replay (`npm ci --ignore-scripts`, `just build`, `CARDANO_INIT_REQUIRE_DEVNET=1 just test`, `gitleaks`) passed on exact release commit
+- [x] `E07-T03` integrated audit suite (`verification/E07/E07-T03.test.mjs`) and `E07-R` checks (`verification/E07/E07-R.test.mjs`, `release/fresh-clone-verify.sh`) implemented; final `G8` approval by the human lead remains open
+- [ ] `G8` fresh-clone replay (`npm ci --ignore-scripts`, `just build`, `CARDANO_INIT_REQUIRE_DEVNET=1 just test`, `gitleaks`) approved on exact release commit
 - [ ] Exact final release SHA recorded on `main` / hackathon submission before `13 Dec 2026 18:00 UTC`
