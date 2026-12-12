@@ -1,5 +1,5 @@
 import {ContractError,addressBytes,enterpriseAddress,parseQuantity,schemas,type Account,type Descriptor,type Draft,type Network,type OwnerAction,type OwnerBuildResult,type OwnerPort,type Quantity} from '@warppact/v1';
-import {h,amount,code,field,list,stats,notice,formatUtc,formatAda,input,adaValue,loading,errorPanel,errorCode,announce,type Input} from './ui.js';
+import {h,amount,code,field,list,stats,notice,progressMeter,formatUtc,formatAda,input,adaValue,loading,errorPanel,errorCode,announce,type Input} from './ui.js';
 import {assemble,bodyHash,verifyOwnerDraft} from '@warppact/engine/browser';
 import {callService,type Fetch} from './activity.js';
 import {href} from './routes.js';
@@ -14,9 +14,10 @@ export interface Cip30Api {
  submitTx(tx:string):Promise<string>;
 }
 export type WalletInfo={key:string;name:string;apiVersion:string};
+export type ConnectedWallet={wallet:WalletInfo;api:Cip30Api;ownerKeyHash:string};
 export type WalletState=
  {kind:'idle'}|{kind:'connecting';wallet:WalletInfo}|
- {kind:'connected';wallet:WalletInfo;api:Cip30Api;ownerKeyHash:string}|
+ ({kind:'connected'}&ConnectedWallet)|
  {kind:'refused';wallet:WalletInfo}|{kind:'wrongNetwork';wallet:WalletInfo}|
  {kind:'unsupported';wallet:WalletInfo}|{kind:'disconnected';wallet:WalletInfo};
 
@@ -82,16 +83,28 @@ export function walletNotice(state:WalletState,network:Network):HTMLElement|null
  }
 }
 
-export function accountCard(descriptor:Descriptor,wallet:WalletState):HTMLLIElement {
+export function accountCard(
+ descriptor:Descriptor,
+ wallet:WalletState,
+ connectedWallets:readonly ConnectedWallet[]=[],
+ onSwitch?:(target:ConnectedWallet)=>void,
+):HTMLLIElement {
  const mine=wallet.kind==='connected'&&wallet.ownerKeyHash===descriptor.ownerKeyHash;
- const badge=wallet.kind!=='connected'?null:mine
+ const other=mine?undefined:connectedWallets.find(w=>w.ownerKeyHash===descriptor.ownerKeyHash);
+ const badge=mine
   ?h('span',{class:'badge ok'},'Owned by connected wallet')
-  :h('span',{class:'badge warn'},'Different owner key');
+  :other
+   ?h('span',{class:'badge info'},`Owned by ${other.wallet.name}`)
+   :wallet.kind==='connected'
+    ?h('span',{class:'badge warn'},'Different owner key')
+    :null;
+ const switchButton=other&&onSwitch?h('button',{type:'button',class:'secondary','data-switch-owner':other.wallet.key},`Switch to ${other.wallet.name}`):null;
+ switchButton?.addEventListener('click',()=>onSwitch?.(other!));
  const link=h('a',{href:href({name:'account',id:descriptor.accountId}),'data-link':true},'Open account');
- return h('li',{class:'card'},
-  h('h3',null,'Account'),
+ return h('li',{class:'card','data-account-card':descriptor.accountId},
+  h('div',{class:'card-head'},h('h3',null,'Account'),badge),
   list(field('Account ID',code(descriptor.accountId)),field('Owner key hash',code(descriptor.ownerKeyHash)),field('Creation transaction',code(descriptor.creationTxId))),
-  badge,h('p',null,link));
+  h('div',{class:'card-footer'},link,switchButton));
 }
 
 export type Authority={state:'active'|'expired'|'inactive';available:string};
@@ -132,6 +145,7 @@ export function confidenceNotice(account:Account):HTMLElement|null {
 export function accountView(account:Account,nowMs:bigint,network:Network):HTMLElement {
  const auth=authority(account,nowMs);
  const authorityLabel=auth.state==='active'?'Available to the delegate':auth.state==='expired'?'Available to the delegate (mandate expired)':'Available to the delegate (no active mandate)';
+ const totalOnScript=(parseQuantity(account.principal)+parseQuantity(account.reserve)).toString();
  const section=h('section',{'aria-labelledby':'wp-balance'});
  section.append(
   h('h2',{id:'wp-balance'},'Balance'),
@@ -143,6 +157,7 @@ export function accountView(account:Account,nowMs:bigint,network:Network):HTMLEl
    field('Pending reservations',account.reserved===null?'Not shown in the owner view':amount(account.reserved)),
    field('Confirmation',h('span',{class:`badge ${account.confidence==='confirmed'?'ok':'warn'}`},account.confidence)),
   ),
+  progressMeter('Principal vs total locked ADA',`${formatAda(account.principal)} principal / ${formatAda(totalOnScript)} total`,account.principal,totalOnScript,'wp-principal-meter'),
   h('h2',null,'Ledger position'),
   list(
    field('Account ID',code(account.accountId)),

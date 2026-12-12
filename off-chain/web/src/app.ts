@@ -1,7 +1,7 @@
 import type {Account,Descriptor,GatewayPort,Network,OwnerAction,OwnerActivityPort} from '@warppact/v1';
 import {h,notice,code,errorPanel,errorCode,loading,announce,icon,input,type IconName} from './ui.js';
 import {parseRoute,href,title,type Route} from './routes.js';
-import {discoverWallets,connectWallet,walletNotice,accountCard,accountView,runOwnerFlow,withSeed,createForm,fundForm,withdrawForm,closeForm,submissionsNotice,Halt,ACTION_LABEL,type ConsoleOwner,type FlowContext,type OwnerForm,type Submission,type WalletInfo,type WalletState} from './owner.js';
+import {discoverWallets,connectWallet,walletNotice,accountCard,accountView,runOwnerFlow,withSeed,createForm,fundForm,withdrawForm,closeForm,submissionsNotice,Halt,ACTION_LABEL,type ConnectedWallet,type ConsoleOwner,type FlowContext,type OwnerForm,type Submission,type WalletInfo,type WalletState} from './owner.js';
 import {policyView,setForm,revokeForm,paymentPreview} from './policy.js';
 import {normalizeCode,operationItem,receiptView,type Pair,type PairTarget} from './activity.js';
 
@@ -20,6 +20,7 @@ export type AppDeps={
 
 export function mount(root:HTMLElement,deps:AppDeps):{navigate(path:string):void} {
  let wallet:WalletState={kind:'idle'};
+ let connectedWallets:ConnectedWallet[]=[];
  let token=0;
  let opener:HTMLElement|null=null;
  let submissions:Submission[]=[];
@@ -46,8 +47,9 @@ export function mount(root:HTMLElement,deps:AppDeps):{navigate(path:string):void
   nav,
   h('p',{class:'sidebar-note'},'Owner console. Agents connect through the SDK or MCP server, never here.'));
  const header=h('header',{class:'site-header'},
-  h('span',{class:'badge network',id:'wp-network'},networkLabel),
-  deps.mode==='fixture'?h('span',{class:'badge fixture',id:'wp-fixture'},'Synthetic test data, not on chain'):null,
+  h('div',{class:'header-badges'},
+   h('span',{class:'badge network',id:'wp-network'},networkLabel),
+   deps.mode==='fixture'?h('span',{class:'badge fixture',id:'wp-fixture'},'Synthetic test data, not on chain'):null),
   walletArea);
  root.replaceChildren(
   h('a',{class:'skip-link',href:'#main'},'Skip to main content'),
@@ -68,12 +70,34 @@ export function mount(root:HTMLElement,deps:AppDeps):{navigate(path:string):void
 
  root.querySelector('.skip-link')!.addEventListener('click',event=>{event.preventDefault();main.focus();});
 
+ function activateWallet(entry:ConnectedWallet):void {
+  wallet={kind:'connected',...entry};
+  renderWalletArea();
+  announce(`${entry.wallet.name} connected`);
+  void render(false);
+ }
+
+ function disconnectWalletByKey(key:string):void {
+  const removed=connectedWallets.find(x=>x.wallet.key===key);
+  connectedWallets=connectedWallets.filter(x=>x.wallet.key!==key);
+  if(wallet.kind==='connected'&&wallet.wallet.key===key){
+   wallet=connectedWallets.length?{kind:'connected',...connectedWallets[0]}:{kind:'idle'};
+  }else if(connectedWallets.length===0){
+   wallet={kind:'idle'};
+  }
+  renderWalletArea();
+  announce(wallet.kind==='connected'?`${wallet.wallet.name} connected`:`${removed?.wallet.name??'Wallet'} disconnected`);
+  void render(false);
+ }
+
  function renderWalletArea():void {
   walletArea.replaceChildren();
   if(wallet.kind==='connected'){
+   const manage=h('button',{type:'button',id:'wp-wallets-manage',class:'secondary'},connectedWallets.length>1?`Wallets (${connectedWallets.length})`:'Add wallet');
+   manage.addEventListener('click',()=>openWalletDialog(manage));
    const disconnect=h('button',{type:'button',class:'secondary'},'Disconnect');
-   disconnect.addEventListener('click',()=>{wallet={kind:'idle'};renderWalletArea();announce('Wallet disconnected');void render(false);});
-   walletArea.append(h('span',{class:'badge ok',id:'wp-wallet-state'},`${wallet.wallet.name} connected`),disconnect);
+   disconnect.addEventListener('click',()=>disconnectWalletByKey(wallet.kind==='connected'?wallet.wallet.key:''));
+   walletArea.append(h('span',{class:'badge ok',id:'wp-wallet-state'},`${wallet.wallet.name} connected`),manage,disconnect);
   }else if(wallet.kind==='connecting'){
    walletArea.append(h('span',{class:'badge',id:'wp-wallet-state','aria-busy':'true'},`Connecting ${wallet.wallet.name}`));
   }else{
@@ -86,13 +110,53 @@ export function mount(root:HTMLElement,deps:AppDeps):{navigate(path:string):void
  function openWalletDialog(from:HTMLElement):void {
   opener=from;
   const wallets=discoverWallets(deps.cardano());
-  const close=h('button',{type:'button',class:'secondary'},'Cancel');
+  const close=h('button',{type:'button',class:'secondary'},connectedWallets.length?'Close':'Cancel');
   close.addEventListener('click',()=>dialog.close());
-  const body=wallets.length
-   ?h('ul',{class:'wallet-list'},...wallets.map(w=>{const b=h('button',{type:'button','data-wallet':w.key},`${w.name}`,h('span',{class:'muted'},` CIP-30 ${w.apiVersion}`));b.addEventListener('click',()=>{dialog.close();void connect(w);});return h('li',null,b);}))
+  const availableBody=wallets.length
+   ?h('ul',{class:'wallet-list'},...wallets.map(w=>{
+     const isConnected=connectedWallets.some(c=>c.wallet.key===w.key);
+     const isActive=wallet.kind==='connected'&&wallet.wallet.key===w.key;
+     const label=isActive?`${w.name} CIP-30 ${w.apiVersion} (active)`:isConnected?`${w.name} CIP-30 ${w.apiVersion} (connected)`:`${w.name} CIP-30 ${w.apiVersion}`;
+     const b=h('button',{type:'button','data-wallet':w.key},label);
+     b.addEventListener('click',()=>{dialog.close();void connect(w);});
+     return h('li',null,b);
+    }))
    :notice('info','No wallet found','No CIP-30 wallet extension was detected in this browser. Install a wallet that supports Preprod, then reload.');
-  dialog.replaceChildren(h('h2',{id:'wp-wallet-dialog-title'},'Connect an owner wallet'),
-   h('p',null,'The wallet only shares its address and network now. Every owner action is reviewed and signed in the wallet.'),body,h('p',null,close));
+  if(connectedWallets.length===0){
+   dialog.replaceChildren(h('h2',{id:'wp-wallet-dialog-title'},'Connect an owner wallet'),
+    h('p',null,'The wallet only shares its address and network now. Every owner action is reviewed and signed in the wallet.'),availableBody,h('p',null,close));
+  }else{
+   const connectedList=h('ul',{class:'wallet-list',id:'wp-connected-wallets'},...connectedWallets.map(entry=>{
+    const isActive=wallet.kind==='connected'&&wallet.wallet.key===entry.wallet.key;
+    const controls:HTMLElement[]=[];
+    if(!isActive){
+     const use=h('button',{type:'button','data-switch-wallet':entry.wallet.key},`Use ${entry.wallet.name}`);
+     use.addEventListener('click',()=>{dialog.close();activateWallet(entry);});
+     controls.push(use);
+    }
+    const drop=h('button',{type:'button',class:'secondary','data-remove-wallet':entry.wallet.key},'Remove');
+    drop.addEventListener('click',()=>{dialog.close();disconnectWalletByKey(entry.wallet.key);});
+    controls.push(drop);
+    return h('li',{class:'connected-wallet-item'},
+     h('div',{class:'connected-wallet-head'},
+      h('strong',null,entry.wallet.name),
+      isActive?h('span',{class:'badge ok'},'Active'):h('span',{class:'badge'},'Connected')),
+     h('p',{class:'muted'},h('code',{class:'hash'},entry.ownerKeyHash)),
+     h('div',{class:'actions'},...controls));
+   }));
+   const disconnectAll=connectedWallets.length>1?h('button',{type:'button',class:'secondary',id:'wp-disconnect-all'},'Disconnect all'):null;
+   disconnectAll?.addEventListener('click',()=>{
+    connectedWallets=[];wallet={kind:'idle'};dialog.close();renderWalletArea();announce('All wallets disconnected');void render(false);
+   });
+   dialog.replaceChildren(
+    h('h2',{id:'wp-wallet-dialog-title'},'Manage owner wallets'),
+    h('p',null,'Switch between connected owner wallets or connect another CIP-30 extension. Only the active wallet key signs owner actions.'),
+    h('h3',null,'Connected wallets'),
+    connectedList,
+    h('h3',null,'Available CIP-30 extensions'),
+    availableBody,
+    h('div',{class:'actions'},disconnectAll,close));
+  }
   dialog.showModal();
  }
  dialog.addEventListener('close',()=>{
@@ -103,7 +167,11 @@ export function mount(root:HTMLElement,deps:AppDeps):{navigate(path:string):void
 
  async function connect(info:WalletInfo):Promise<void> {
   wallet={kind:'connecting',wallet:info};renderWalletArea();announce(`Connecting ${info.name}`);
-  wallet=await connectWallet(deps.cardano(),info);
+  const result=await connectWallet(deps.cardano(),info);
+  if(result.kind==='connected'){
+   connectedWallets=[...connectedWallets.filter(x=>x.wallet.key!==info.key),{wallet:result.wallet,api:result.api,ownerKeyHash:result.ownerKeyHash}];
+  }
+  wallet=result;
   renderWalletArea();
   announce(wallet.kind==='connected'?`${info.name} connected`:walletNotice(wallet,deps.network)?.querySelector('.notice-title')?.textContent??'Wallet not connected');
   await render(false);
@@ -216,7 +284,10 @@ export function mount(root:HTMLElement,deps:AppDeps):{navigate(path:string):void
  function connectView(current:number):HTMLElement[] {
   const slot=h('div');
   void load(current,slot,'Loading accounts...',()=>deps.activity.accounts(),(descriptors:Descriptor[])=>descriptors.length
-   ?h('ul',{class:'cards',id:'wp-agent-accounts'},...descriptors.map(d=>h('li',{class:'card'},h('h3',null,'Account ID'),h('p',null,h('code',{class:'hash'},d.accountId)))))
+   ?h('ul',{class:'cards',id:'wp-agent-accounts'},...descriptors.map(d=>h('li',{class:'card'},
+     h('div',{class:'card-head'},h('h3',null,'Account ID'),h('span',{class:'badge network'},deps.network)),
+     h('p',null,h('code',{class:'hash'},d.accountId)),
+     h('pre',{class:'resource'},`node off-chain/sdk/dist/stdio-server.js --account ${d.accountId}`))))
    :notice('info','No accounts yet','Create and register an account before connecting an agent.'));
   const tools=['wallet_balance','wallet_permissions','wallet_preview','wallet_pay','wallet_status','wallet_receipt'];
   return [
@@ -296,16 +367,37 @@ export function mount(root:HTMLElement,deps:AppDeps):{navigate(path:string):void
 
  function homeView(current:number):HTMLElement[] {
   const walletSection=h('section',{'aria-labelledby':'wp-owner-wallet'},h('h2',{id:'wp-owner-wallet'},'Owner wallet'));
-  if(wallet.kind==='connected')walletSection.append(h('p',null,'Connected wallet key hash: ',h('code',{class:'hash',id:'wp-owner-key'},wallet.ownerKeyHash)));
-  else{
+  if(wallet.kind==='connected'){
+   walletSection.append(h('p',null,'Connected wallet key hash: ',h('code',{class:'hash',id:'wp-owner-key'},wallet.ownerKeyHash)));
+   if(connectedWallets.length>1){
+    const roster=h('ul',{class:'wallet-roster',id:'wp-wallet-roster'},...connectedWallets.map(entry=>{
+     const isActive=wallet.kind==='connected'&&wallet.wallet.key===entry.wallet.key;
+     const toggle=isActive?null:h('button',{type:'button',class:'secondary','data-roster-switch':entry.wallet.key},`Use ${entry.wallet.name}`);
+     toggle?.addEventListener('click',()=>activateWallet(entry));
+     return h('li',{class:`wallet-chip-card${isActive?' active':''}`},
+      h('div',{class:'card-head'},h('strong',null,entry.wallet.name),isActive?h('span',{class:'badge ok'},'Active'):h('span',{class:'badge'},'Standby')),
+      h('code',{class:'hash'},entry.ownerKeyHash),
+      toggle?h('div',{class:'actions'},toggle):null);
+    }));
+    walletSection.append(roster);
+   }
+  }else{
    const notice_=walletNotice(wallet,deps.network);
    walletSection.append(notice_??h('p',null,'Connect the wallet that owns your accounts. Reading balances does not need a wallet; owner actions do.'));
    if(discoverWallets(deps.cardano()).length===0)walletSection.append(notice('info','No wallet found','No CIP-30 wallet extension was detected in this browser.'));
   }
   const accountsSlot=h('div');
-  void load(current,accountsSlot,'Loading accounts...',()=>deps.activity.accounts(),descriptors=>descriptors.length
-   ?h('ul',{class:'cards'},...descriptors.map(d=>accountCard(d,wallet)))
-   :notice('info','No accounts yet','No account is registered for this owner session.',h('p',null,h('a',{href:'/accounts/new','data-link':true},'Create an account'))));
+  void load(current,accountsSlot,'Loading accounts...',()=>deps.activity.accounts(),descriptors=>{
+   if(!descriptors.length)return notice('info','No accounts yet','No account is registered for this owner session.',h('p',null,h('a',{href:'/accounts/new','data-link':true},'Create an account')));
+   const activeOwnerKey=wallet.kind==='connected'?wallet.ownerKeyHash:null;
+   const activeOwned=activeOwnerKey===null?null:descriptors.filter(d=>d.ownerKeyHash===activeOwnerKey).length;
+   const strip=h('div',{class:'overview-strip',id:'wp-vault-summary'},
+    h('span',{class:'badge'},`Registered vaults: ${descriptors.length}`),
+    connectedWallets.length>0?h('span',{class:'badge info'},`Connected wallets: ${connectedWallets.length}`):null,
+    activeOwned!==null?h('span',{class:'badge ok'},`Owned by active wallet: ${activeOwned}`):null);
+   const listNode=h('ul',{class:'cards'},...descriptors.map(d=>accountCard(d,wallet,connectedWallets,activateWallet)));
+   return h('div',null,strip,listNode);
+  });
   return [
    h('h1',{tabindex:'-1'},'Owner console'),
    h('p',{class:'lead'},'Fund a script-controlled account, grant an agent a narrow spending mandate and recover funds without the gateway.'),
