@@ -126,6 +126,9 @@ export function verifySet({draft,inputCbor,collateralCbor,stateCbor,action,accou
   if(datum!==v.dataToCbor(v.datumData(successor.datum)))bad('successor datum is not the expected Set transition');
   if(change){const a=change.amount().multiasset();if(change.address().toBech32()!==expect.ownerAddress||(a?.size??0)!==0||change.datum()||change.scriptRef())bad('change is not a plain ADA output to the owner');}
   if(body.mint()?.size?.())bad('Set must not mint');
+  // The spend redeemer must encode exactly this Set (limit, delegate, cap, merchant, expiry), so it cannot disagree with the datum.
+  const spend=tx.witnessSet().redeemers()?.values()??[];
+  if(spend.length!==1||spend[0].data().toCbor()!==v.dataToCbor(v.actionData(action)))bad('spend redeemer does not encode the exact Set action');
   const stateIn=known.get(account.stateRef);
   commonChecks({tx,body,draft,inputs:feeInputs,known,outs,bad,ok,report,expect,redeemerTag:0,nowSlot,extraInput:stateIn.value.lovelace});
   ok('inputs',inputs);ok('collateral',collateral);ok('stateOutput',{address:expect.scriptAddress,lovelace:state.amount().coin().toString(),marker});
@@ -364,7 +367,7 @@ export function setGrantExpiry(path,nowMs=Date.now()) {
 // A5 Set (prepared; not run until the TL approves a grant file)
 // ---------------------------------------------------------------------------------------------------------------
 // Fresh unsigned Set, built and verified exactly as `set` does. Needs no key; used by `set` and the read-only `diagnose-set`.
-async function prepareSet(o,expectedOwner) {
+export async function prepareSet(o,expectedOwner) {
   const a=o.allocation;
   const ownerKeyHash=hex(v.addressBytes(a.ownerAddress).slice(1,29));
   if(ownerKeyHash!==expectedOwner)stop('INVALID_INPUT','The allocation owner is not the expected owner');
@@ -386,11 +389,12 @@ async function prepareSet(o,expectedOwner) {
   const stateCbor=Buffer.from(Cbor.encode(new CborArray([new CborArray([new CborBytes(Buffer.from(stateUtxo.txHash,'hex')),new CborUInt(stateUtxo.outputIndex)]),
     new CborArray([new CborBytes(Buffer.from(v.addressBytes(stateUtxo.address))),new CborUInt(stateUtxo.value.lovelace)])])).toBuffer()).toString('hex');
   const upperTimeMs=String(BigInt(ctx.era.zeroTimeMs)+(BigInt(built.draft.validToSlot)-BigInt(ctx.era.zeroSlot))*BigInt(ctx.era.slotLengthMs));
-  const report=verifySet({draft:built.draft,inputCbor:[feeCbor],collateralCbor:[collateralCbor],stateCbor,action,account,nowSlot:ctx.point.slot,
+  const verifyArgs={draft:built.draft,inputCbor:[feeCbor],collateralCbor:[collateralCbor],stateCbor,action,account,nowSlot:ctx.point.slot,
     expect:{ownerAddress,ownerKeyHash,accountId:descriptor.accountId,feeRefs:[grant.feeRef],collateralRef:grant.collateralRef,ownerFeeHeadroomRef:a.ownerFeeHeadroomRef,
       ownerCollateralRef:a.ownerCollateralRef,e07dSeedRef:o.manifest.e07dSeedRef,e07dScriptHash:o.manifest.e07dScriptHash,scriptHash:instance.scriptHash,
-      scriptAddress:instance.address,upperTimeMs}});
-  return {runtime,built,report,descriptor,account,grant,ownerKeyHash,instance,action};
+      scriptAddress:instance.address,upperTimeMs}};
+  const report=verifySet(verifyArgs);
+  return {runtime,built,report,descriptor,account,grant,ownerKeyHash,instance,action,verifyArgs};
 }
 
 export async function runSet(o) {

@@ -518,3 +518,18 @@ test('setGrantExpiry stamps now + 48 h into a 0600 grant outside the repo and re
   const noField=join(dir,'nofield.json');writeFileSync(noField,'{}',{mode:0o600});chmodSync(noField,0o600);assert.throws(()=>k.setGrantExpiry(noField),{code:'INVALID_GRANT'});
   assert.throws(()=>k.setGrantExpiry(new URL('../../package.json',import.meta.url).pathname),{code:'INVALID_INPUT'});
 });
+
+test('verifySet refuses a spend redeemer that disagrees with the grant even when body and datum are unchanged',async()=>{
+  const h=await harness();approving(h);
+  const created=await k.runCreate(h.base);
+  const grant={limit:'10000000',cap:'3000000',delegate:h.delegate.keyHash,merchant:h.allocation.merchantAddress,expiryMs:String(Number(h.base.clock())+2*3600000),feeRef:ref('a1',3),collateralRef:ref('a1',4)};
+  const p=await k.prepareSet({...h.base,descriptor:created.descriptor,grant,expectedDelegatePrefix:h.delegate.keyHash.slice(0,8)},h.owner.keyHash);
+  assert.equal(k.verifySet(p.verifyArgs).checks,'all passed');
+  const {draft}=p.verifyArgs,encoded=v.dataToCbor(v.actionData(p.action));
+  assert.equal(draft.unsignedTxCborHex.split(encoded).length,2,'the redeemer bytes appear once, outside the body');
+  assert.ok(!draft.bodyCborHex.includes(encoded));
+  for(const [name,change] of [['cap',{cap:'3000001'}],['limit',{limit:'10000001'}],['expiry',{expiryMs:String(BigInt(grant.expiryMs)+1n)}],['delegate',{delegate:'22'.repeat(28)}]]) {
+    const tampered={...draft,unsignedTxCborHex:draft.unsignedTxCborHex.replace(encoded,v.dataToCbor(v.actionData({...p.action,...change})))};
+    assert.throws(()=>k.verifySet({...p.verifyArgs,draft:tampered}),error=>error.code==='VERIFY_FAILED'&&/redeemer/.test(error.message),name);
+  }
+});
