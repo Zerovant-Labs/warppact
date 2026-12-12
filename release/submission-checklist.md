@@ -1,6 +1,6 @@
 # WarpPact V0.1 Submission and Release Checklist (E07-R Draft)
 
-Release verification and submission guide for `Zerovant-Labs/warppact` synced to `origin/develop` `731d3f8` (`12 December 2026`). `G5` and `G6` passed (direct ADA fallback only); `G7` passed within read-only scope. Final submission SHA and `G8` / `G9` remain open.
+Release verification and submission guide for `Zerovant-Labs/warppact` synced to `origin/develop` `8ced889` (`12 December 2026`, including PR #77 `/health` fix, PR #79 `E07-T03`/`E07-R`, and PR #83 UI polish / multiwallet / multi-vault demo E2E). `G5` and `G6` passed (direct ADA fallback only); `G7` passed within read-only scope. Final submission SHA and `G8` / `G9` remain open for the lead release PR `develop -> main`.
 
 ## 1. Environment Setup and Reproducible Build
 

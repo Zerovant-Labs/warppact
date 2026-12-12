@@ -80,7 +80,16 @@ jobs:
           mkdir -p "$TRUSTED/.github" "$TRUSTED/tools"
           BOOTSTRAP_UNTRUSTED=false
           if [ "$EVENT_NAME" = "pull_request" ]; then
-            git archive "origin/$BASE_BRANCH" tools/ownership | tar -x -C "$TRUSTED"
+            if git cat-file -e "origin/$BASE_BRANCH:tools/ownership/policy.mjs" 2>/dev/null && \
+               git cat-file -e "origin/$BASE_BRANCH:tools/ownership/check.mjs" 2>/dev/null && \
+               git cat-file -e "origin/$BASE_BRANCH:tools/ownership/registry.json" 2>/dev/null && \
+               git cat-file -e "origin/$BASE_BRANCH:tools/ownership/artifacts.mjs" 2>/dev/null; then
+              git archive "origin/$BASE_BRANCH" tools/ownership | tar -x -C "$TRUSTED"
+            else
+              cp -a tools/ownership "$TRUSTED/tools/"
+              BOOTSTRAP_UNTRUSTED=true
+              echo "BOOTSTRAP_UNTRUSTED: origin/$BASE_BRANCH lacks trusted tools/ownership/*" | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
             if git cat-file -e "origin/$BASE_BRANCH:.github/scripts/classify-ci.mjs" 2>/dev/null && \
                git cat-file -e "origin/$BASE_BRANCH:.github/scripts/ci-ownership.mjs" 2>/dev/null && \
                git cat-file -e "origin/$BASE_BRANCH:.github/scripts/run-verifications.mjs" 2>/dev/null; then
@@ -199,8 +208,15 @@ jobs:
           rm -rf "$TRUSTED"
           mkdir -p "$TRUSTED/.github/scripts" "$TRUSTED/tools/ownership"
           if [ "$EVENT_NAME" = "pull_request" ] && [ "$CI_OWNER" != "lead" ]; then
-            git show "origin/$BASE_BRANCH:tools/ownership/imports.mjs" > "$TRUSTED/tools/ownership/imports.mjs"
-            cmp -s "$TRUSTED/tools/ownership/imports.mjs" tools/ownership/imports.mjs
+            if git cat-file -e "origin/$BASE_BRANCH:tools/ownership/imports.mjs" 2>/dev/null; then
+              git show "origin/$BASE_BRANCH:tools/ownership/imports.mjs" > "$TRUSTED/tools/ownership/imports.mjs"
+              cmp -s "$TRUSTED/tools/ownership/imports.mjs" tools/ownership/imports.mjs
+            elif [ "$BASE_BRANCH" = "main" ] && [ "$CI_OWNER" = "release" ]; then
+              echo "BOOTSTRAP_UNTRUSTED: origin/$BASE_BRANCH lacks tools/ownership/imports.mjs for canonical release"
+            else
+              echo "Missing origin/$BASE_BRANCH:tools/ownership/imports.mjs" >&2
+              exit 1
+            fi
           fi
           node tools/ownership/imports.mjs
           if [ "$EVENT_NAME" = "pull_request" ] && git cat-file -e "origin/$BASE_BRANCH:.github/scripts/run-verifications.mjs" 2>/dev/null; then

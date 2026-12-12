@@ -2,6 +2,17 @@
 
 E07 is the sole deployment/evidence publisher after F0. No Preprod manifest exists until approved deployment and canonical inclusion (`E07-D`). F0 fixtures never supply release identities.
 
+## Quick Guide: Running and Testing the Full System
+
+1. **Reproducible Build & Offline Suites (All Components):**
+   `npm ci --ignore-scripts && just verify-fast`
+2. **Strict Local Devnet E2E (`Yaci DevKit` `0.12.0`):**
+   `just verify-strict` (Linux/macOS with Docker/Java; runs `just build` + `CARDANO_INIT_REQUIRE_DEVNET=1 just test`).
+3. **Interactive Multiwallet UI & Multi-Vault Demo Agent E2E (`@warppact/web` + `@warppact/sdk` + `@warppact/gateway` + Aiken):**
+   `node --test verification/E06/E06-T01.test.mjs verification/E06/E06-T02.test.mjs verification/E06/E06-T02-gateway.test.mjs verification/E06/E06-T03.test.mjs` (`E06-T02-gateway.test.mjs` requires POSIX + pinned Aiken `v1.1.24`).
+4. **Canonical `develop -> main` Release CI Bootstrap Note:**
+   `.github/workflows/verify.yml` and `.github/scripts/ci-ownership.mjs` allow bootstrapping missing `tools/ownership/` and `.github/scripts/` from `HEAD` **only** on canonical `Zerovant-Labs/warppact` `develop -> main` release pull requests when `origin/main` sits on the initial `G0` scaffold (`1755946`). Non-release PRs continue failing closed.
+
 ## E07-T02 Deployment Preflight and E07-D Prerequisites
 
 `release/frontend.mjs` exports and enforces fail-closed deployment preflight before any public transaction:

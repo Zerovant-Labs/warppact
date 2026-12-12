@@ -714,6 +714,59 @@ test('trusted-base CI bootstrap defeats tampered head scripts, tampered check.mj
       },
     });
     assert.equal(JSON.parse(mainReleaseBoot).owner, 'release');
+
+    // 6. G0 origin/main lacks both .github/scripts and tools/ownership: non-release PRs fail closed,
+    // while canonical Zerovant-Labs/warppact develop -> main release bootstraps both cleanly.
+    git('checkout', '-B', 'g0-main', 'origin/main');
+    git('rm', '-r', 'tools/ownership');
+    git('commit', '-m', 'g0 base without ownership or ci scripts');
+    git('branch', '-f', 'origin/empty-develop', 'HEAD');
+    git('branch', '-f', 'origin/main', 'HEAD');
+    git('checkout', '-B', 'develop', 'origin/develop');
+
+    await assert.rejects(
+      verifyPrOwnership({
+        cwd: repo,
+        baseRef: 'origin/empty-develop',
+        headRef: 'feat/e07-verification-release',
+        headSha: 'HEAD',
+        headRepoFullName: 'Dimank92/warppact',
+        headRepoId: 1491726115,
+        headOwnerLogin: 'Dimank92',
+        headOwnerId: 204583967,
+        prAuthorLogin: 'Dimank92',
+        prAuthorId: 204583967,
+        quiet: true,
+      }),
+      /Missing origin\/empty-develop:tools\/ownership\//,
+    );
+
+    const releaseOwnership = await verifyPrOwnership({
+      cwd: repo,
+      baseRef: 'origin/main',
+      headRef: 'develop',
+      headSha: 'HEAD',
+      headRepoFullName: 'Zerovant-Labs/warppact',
+      headRepoId: 1491254893,
+      quiet: true,
+    });
+    assert.equal(releaseOwnership.owner, 'release');
+    assert.equal(releaseOwnership.source, 'canonical');
+
+    const g0Boot = runTrustedCiBootstrap({
+      cwd: repo,
+      baseRef: 'origin/main',
+      scriptRelPath: '.github/scripts/classify-ci.mjs',
+      env: {
+        ...process.env,
+        GITHUB_EVENT_NAME: 'pull_request',
+        GITHUB_BASE_REF: 'main',
+        GITHUB_HEAD_REF: 'develop',
+        PR_HEAD_REPO_FULL_NAME: 'Zerovant-Labs/warppact',
+        PR_HEAD_REPO_ID: '1491254893',
+      },
+    });
+    assert.equal(JSON.parse(g0Boot).owner, 'release');
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
