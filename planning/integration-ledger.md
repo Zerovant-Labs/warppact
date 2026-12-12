@@ -2842,6 +2842,35 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E02-P-A7",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T07:56:55Z",
+  "decision": "DEC-E02-P-A7",
+  "txId": "eabfae17708417fa205f5875a6690ae9a1e08d599ede6b3343796589039d66f8",
+  "inclusion": "block 5519733 0d71bf7363a7d2fe…, slot 141378884 (validity 141378839–141378959); tip 5519740 at verification (depth >= 2), public Koios.",
+  "onChain": "inputs 943cff44…#0 (account, 30000000) and delegate fee 554d0e6e…#0 (5000000) only; collateral 554d0e6e…#1 not consumed; no mint; fee 494471. Outputs: #0 account successor 28000000 + one 34e38b24…cc3a.5750, datum seq 2, spent 2000000, ceiling 10000000, cap 3000000, enabled, delegate/merchant/expiry unchanged; #1 merchant addr_test1vpdxugvj…n47xz exactly 2000000 plain ADA; #2 delegate change 4505529. Value conserved (35000000 = 34505529 + 494471).",
+  "preserved": "E07-D account and fee headroom, owner collateral 41eaf9ff…#2 and owner change 943cff44…#1 unspent.",
+  "attempts": "Attempt 1 stopped before SIGN on the Aiken PATH issue (no marker, nothing sent); this is the single authorized Pay."
+}
+```
+
+```json
+{
+  "id": "E02-P",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T07:56:55Z",
+  "evidence": "A1–A7 PASSED: real restricted script-funded ADA Pay from the E02 account on Preprod with explicit script witness, bounded fee and collateral, approved merchant and delegate-only signing; engine/owner tooling at develop. Remaining authority 8000000 of 10000000.",
+  "releases": "E02-T03 START satisfied (E02-P, G1). E03-P START satisfied (E03-T01, E03-T02, E02-P); any live probe payment needs separate TL authorization.",
+  "nextState": "account state eabfae17…#0; delegate fee eabfae17…#2 (4505529); delegate collateral 554d0e6e…#1."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
