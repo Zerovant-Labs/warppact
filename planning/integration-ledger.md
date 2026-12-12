@@ -2265,6 +2265,52 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E07-Q-INC1-PR50",
+  "revision": "WP-PLAN-R2",
+  "owner": "E07",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T00:49:09Z",
+  "pr": "#50",
+  "head": "fd49673c1571b60fc369fd2fe5946f63955b5076",
+  "merged": "368018b69e7307b025f70d4bbe7ebbafe4cb809a",
+  "scope": "verification/E07/E07-Q.test.mjs (system suite v1.0.0) and progress note: evaluator rejects failing/empty/inflated aiken reports; WP-01..16 case existence (not a verdict); independent pinned aiken check (v1.1.24) with passing validator tests for WP-01..07, 09, 10.",
+  "evidence": "CI run 48906474083 all four SUCCESS; lead code review (read-only apart from aiken check); E07-Q 4/4 against develop + the planning/10 note.",
+  "notCovered": "Devnet/public cases (WP-08, 11, 12, 13, 16), MCP redaction (WP-15), independent-case list; E07-T03 gated on E07-Q, G6, G7. E07-Q task stays IN_PROGRESS."
+}
+```
+
+```json
+{
+  "id": "LEDGER-PR51",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T00:49:09Z",
+  "pr": "#51",
+  "head": "133c982650704633d7914344295833b11105ec56",
+  "merged": "532c6c716dcaac6ecbb1931a84e05d27076da41f",
+  "mergedTreeEqualsHead": true,
+  "scope": "Registry cherry-pick of E02 254fd93 (695eeb4), planning/10 location note, ledger (E07-D PASSED, releases, DEC-LEAD-RESUME, A1–A3, signer status).",
+  "ci": "Run 48907553947 all four SUCCESS."
+}
+```
+
+```json
+{
+  "id": "E02-P-SIGNER-REVIEW-PR52",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "WAITING",
+  "recordedAtUTC": "2026-12-12T00:49:09Z",
+  "pr": "#52",
+  "head": "addb49c3db9ae111f603360f384cdc16c980a56b",
+  "leadReview": "signer.ts conforms to DEC-E02-SIGNER (per-input records, identical-body reuse, BUSY until slotTime(ttl)+M, 4-record cap, W from decoded ttl, validToSlot equality, fixed 241 s monotonic quarantine, slot length ≤ 1000 ms and ttl×slot ≤ 120 s, fee ≤ 2 tADA and collateral ≤ 5 tADA, ledger-sorted Spend pointer, restricted input set, single signer, generic errors). E02-P 13/13; verification/E02 50/50 in three runs; one cold-run file-level failure did not reproduce (E02 asked to report any recurrence). Non-blocking: successor lovelace conservation not checked by the signer (validator-enforced).",
+  "waitingOn": "E02 sync of develop 532c6c7 (removes the registry.json ownership flag) and green CI; then lead merge and E02-P signer acceptance. A4 needs DR-4 and TL approval; A5 and live smoke gated."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
