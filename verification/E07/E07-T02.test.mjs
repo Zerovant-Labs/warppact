@@ -1771,7 +1771,9 @@ if (isMainExecution()) {
     const ownerKey = await e02Fixtures.fixtureOwnerKey();
     const ownerAddress = v1.enterpriseAddress(ownerKey.keyHash);
     const genesisHash = 'dd'.repeat(32);
-    const systemStartMs = BigInt(Math.floor(Date.now() / 1000) - 120) * 1000n;
+    // Anchor tip slightly behind wall-clock (clockSlot ~ 600 vs tip <= 598) so mining up to 8 test blocks
+    // never advances tip ahead of Date.now() (`tip <= clockSlot + 1`) even on fast Linux CI runners.
+    const systemStartMs = BigInt(Math.floor(Date.now() / 1000) - 600) * 1000n;
     const chain = e02Fixtures.fakeChain({ genesisHash, systemStartMs });
     chain.profile.era.ttlSlots = '120';
     await e02Fixtures.fixtureChainParams(chain);
@@ -1786,7 +1788,7 @@ if (isMainExecution()) {
       },
     }));
     chain.block(60);
-    chain.block(120);
+    chain.block(590);
 
     let fundedSeq = 0;
     const fundAddress = (address, lovelace) => {
@@ -1941,7 +1943,8 @@ if (isMainExecution()) {
         await page.click('#wp-nav a[href="/accounts/new"]');
         await page.fill('#wp-principal-input', '25');
         await page.click('button:text("Review transaction")');
-        await page.waitForSelector('#wp-review-title');
+        await page.waitForSelector('#wp-review-title, .notice.error');
+        assert.equal(await page.locator('#wp-review-title').count(), 1, await page.locator('main').innerText());
         const accountId = await page.locator('#wp-review-account').innerText();
         assert.match(accountId, /^devnet:[0-9a-f]{56}\.5750$/);
         assert.ok((await page.locator('.outputs li').count()) >= 1);
@@ -1979,10 +1982,12 @@ if (isMainExecution()) {
       cwd: ROOT,
       env: {
         PATH: process.env.PATH,
-        SystemRoot: process.env.SystemRoot,
-        COMSPEC: process.env.COMSPEC,
+        HOME: dir,
+        TMPDIR: tmpdir(),
         TMP: tmpdir(),
         TEMP: tmpdir(),
+        ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
+        ...(process.env.COMSPEC ? { COMSPEC: process.env.COMSPEC } : {}),
         WP_NETWORK: 'devnet',
         WP_GENESIS_HASH: genesisHash,
         WP_OWNER_DESCRIPTOR: descPath,
@@ -2059,7 +2064,12 @@ if (isMainExecution()) {
         assert.match(await page.locator('#wp-close-payout').innerText(), /30\.000000 ADA/);
         await page.check('#wp-close-confirm');
         await page.click('#wp-action-dialog button[type="submit"]');
-        await page.waitForSelector('#wp-review-title');
+        await page.waitForSelector('#wp-action-dialog #wp-review-title, #wp-action-dialog .notice.error, #wp-action-dialog .notice.warn');
+        assert.equal(
+          await page.locator('#wp-action-dialog #wp-review-title').count(),
+          1,
+          await page.locator('#wp-action-dialog').innerText(),
+        );
         await page.click('#wp-sign');
         await page.waitForSelector('#wp-done');
         const closeTxId = await page.locator('#wp-submitted-tx').innerText();
