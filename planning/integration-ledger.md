@@ -2694,6 +2694,29 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E02-P-A5-DIAGNOSE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T07:22:46Z",
+  "run": "TL ran diagnose-set from wt/E02-a5 at fe9cf64 (owner-keyfile.mjs a3788763…f28e, blockfrost.ts 6347f37a…6ce5); exit 0; no key, no signing, no submit. Log ~/warppact-ops/e02p-diagnose-set.20261212T072054Z.log (no credential patterns).",
+  "leadVerification": "Successor datum decoded independently: version 1, seq 0->1, reserve 5000000 and spent 0 preserved, ceiling Some(10000000), enabled 1, delegate 40bb7bf2…5d92, cap 3000000, merchant enterprise key 5a6e2192…d050 with no stake credential, expiryMs 1797232854879 (2026-12-14T07:20:54.879Z, 48 h). Inputs 0020803…#0 (state) and #1 (owner fee) only; collateral 41eaf9ff…#2; state output 30000000 + one marker; fee 481066; collateral risk 721599; SPEND ex-units mem 445532 steps 162130096. Koios: all inputs, collateral, delegate Pay UTxOs 554d0e6e…#0/#1, E07-D account and fee headroom unspent; diagnostic tx 273ebf57… not on chain (unsigned, expected)."
+}
+```
+
+```json
+{
+  "id": "E02-P-A5-REQUEST",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "READY_FOR_REVIEW",
+  "recordedAtUTC": "2026-12-12T07:22:46Z",
+  "request": "One owner-signed Set from wt/E02-a5 at fe9cf64, expiry re-stamped to set time + 48 h, TL enters SIGN and SUBMIT, attempt marker e02p-a5-attempt.json, no automatic retry or replacement, confirmation at depth >= 2, independent lead verification before acceptance. A6, A7 and live x402 not included."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
