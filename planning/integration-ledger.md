@@ -2551,6 +2551,25 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E02-P-A4",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T02:57:12Z",
+  "decision": "DEC-E02-P-A4-ATTEMPT-2",
+  "txId": "0020803159ed74b069675986ea8c60160b475ab30469459fd31f569be6089c2a",
+  "accountId": "preprod:34e38b24a09e7665458d89b346f8b6504f2218a0ad6f69747996cc3a.5750",
+  "inclusion": "block 5518914 c165c5482bc9d2e71b9f12cc449eb1381229a4a011773dfde08f0d903e3a106a, slot 141360918 (validity 141360868–141360988); followed by 5518915 87d79082…416f and 5518916 15dddc60…5c9f: depth 3 at verification (public Koios, independent of the operator's Blockfrost).",
+  "onChain": "input 554d0e6e…#2 only (now spent); collateral 41eaf9ff…#2 (not consumed, still unspent); output #0 addr_test1wq6w8zey…pudnu 30000000 lovelace + exactly one 34e38b24…cc3a.5750, inline datum d8798a01001a004c4b40d87a800000d87a8000d87a8000, no reference script; #1 owner change 9884204586; mint exactly one marker under 34e38b24…cc3a; fee 453588; no withdrawals or certificates.",
+  "preserved": "E07-D account cdc2593f…#0 (30 tADA + 0a58…c3.5750, datum unchanged) and fee headroom cdc2593f…#1 (9.545004 tADA) unspent.",
+  "descriptor": "/Users/integral0830/warppact-ops/e02p-runtime/e02p-descriptor.json sha256 5e978a49eb8e2f1cefd3e200e9eb77d6a9d5375382cb39f953195c7cc19882cf: accountId, owner d565…b09a, seed 554d0e6e…#2, scriptHash 34e38b24…cc3a, blueprint ed71b822…baae, creationTxId 0020803…9c2a, genesis 162d29c4…bd86 — all match.",
+  "marker": "e02p-a4-attempt.json preserved (submitOutcome ACKNOWLEDGED 2026-12-12T02:55:14.359Z, signedCborSha256 e78784d7…867d); attempt-1 marker and diagnose/attempt-2 logs preserved.",
+  "next": "E02 released to prepare the A5 request (no signing). A5, A6, A7 not authorized."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
