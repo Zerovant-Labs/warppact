@@ -2625,6 +2625,23 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E06-REASSIGN-H1",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "RECORDED",
+  "recordedAtUTC": "2026-12-12T03:04:41Z",
+  "approvedBy": "technical lead",
+  "reason": "H3 and the E06 agent session are unavailable.",
+  "change": "E06 writer moves from H3 to H1. Branch feat/e06-web-wallet unchanged; new worktree /Users/integral0830/warppact-work/wt/E06 created from origin/feat/e06-web-wallet at 3c0a508 (clean). Ports 8561-8564 unchanged (no H1 conflict).",
+  "state_at_handoff": "E06-T01 and E06-T02 PASSED; PRs #11, #19, #26 merged; PR #47 merged into the feature branch; feature tip 3c0a508 is an ancestor of develop. Nothing in review.",
+  "singleWriter": "The H3 E06 session must not push again. Any unpushed H3 commits are unrecoverable from H1 and are not assumed; the replacement resumes from 3c0a508 and planning/progress/E06.md.",
+  "remaining": "Preparation only until gates: GP-07 progress correction, submit-outcome rendering review (AMBIGUOUS never success), E06-T03 fixtures and runbook. E06-T03 START needs G2 and G5. Open lead items from the E06 progress: web server side for just frontend (startLive throws), pairing-code field, PR #19 Low findings.",
+  "priority": "Below E02 A5-A7 and E03 merchant confirmation; runs only where H1 resources permit."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
