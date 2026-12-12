@@ -3242,6 +3242,185 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "AUTH-G5-LIVE-PURCHASE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T14:49:36.932496+00:00",
+  "approvedBy": "Technical lead (verbatim): I approve the following G5 authorization under WP-PLAN-R2: One signer pool rotation and restart using the verified allocation, preserving collateral, signing keys and existing security boundaries. Exactly one Preprod gateway purchase of 2,000,000 lovelace (2 tADA) to the previously approved reference merchant, under the D13 direct ADA fallback. Only the independently verified, pinned implementation and reviewed G5 operator runbook may be used. All preflight checks must pass before execution. I will manually execute privileged commands and confirm the payment. No x402 settlement, additional payment, automatic retry, key exposure or unauthorized configuration change. On failure or ambiguous submission, stop and reconcile before requesting further authorization.",
+  "pin": "1ea5aa620c4048169d9c6748f3ed72a4206b48a1 (tree 59770b2a01d80aa43301e97a10ae90ebf8889912); PR #72 merged as 13b9ecbdf2f79b27b093a491fa115a97817073c9; CI run 48972982030 classify/fast/strict/ci-required success.",
+  "scope": "Rotation: allocation feeRef eabfae17708417fa205f5875a6690ae9a1e08d599ede6b3343796589039d66f8#2 -> fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739#2 (4011468); collateral 554d0e6e8473fa586290d0a7ba2d9aab891fbc3150fcca4bcfcafb8c3220ef5e#1 (5000000) unchanged; signer started at the PIN with a full 241 s quarantine. Fresh gateway database g5.sqlite, principal g5-agent read,preview,pay. Exactly one direct ADA Pay (D13, not x402) of 2000000 lovelace from preprod:34e38b24a09e7665458d89b346f8b6504f2218a0ad6f69747996cc3a.5750 state fab23242…#0 (spent 4000000 of 10000000) to addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz; fee at most 2000000 from the delegate fee input. One gateway restart and one idempotent repeat with the saved key that must return the same opId and txId and must not pay.",
+  "notAuthorized": "x402 settlement; any additional payment or new idempotency key; automatic retry; retry after rejected/failed; key or token exposure; owner actions; any other UTxO; configuration changes beyond the rotation above.",
+  "runbook": "Operator file ~/warppact-ops/g5/G5-OPERATOR-COMMANDS.md sha256 7053ea4151bf9ef0d71472151df9e71a147eac07df33def79cd83c6099f7401b (derived from E04 g5-live-purchase.md; g5-buy.mjs d4dfb40d0ffc3b9a9ca11c7cfc73f99756de7596139f5c7aa01a42a9d2fa4888; g5-koios-check.mjs d36838981012c6b2393e7121d320d75e6629d82b1589d2e7c21b74f126ac204b).",
+  "preVerification": "Lead agent 2026-12-12 14:31–14:45Z, read-only: clean clone of PIN on H1 (Node 22.22.0/npm 10.9.4) builds; E04 73 pass/1 devnet skip (E04-T03 8/8), E03 70 pass/1 todo (x402 INCOMPLETE), E02 106 pass/1 devnet skip; just build + CARDANO_INIT_REQUIRE_DEVNET=1 just test PASSED on Yaci; gateway resolves @warppact/commerce via workspace link (manifest declaration still a lead follow-up); tools aiken 49ecb9d1…b717 and node 913b144f…b4d4 root:wheel; Koios: the three inputs unspent with expected values; old signer pid 18991 no longer running at 14:44Z; ports 8540/8541 free. Gateway database directory not inspected (needs sudo; preflight P3).",
+  "failure": "On failure or ambiguous submission (reconciliation_required): stop, leave the gateway running, never delete g5.key or the database, reconcile, and request a new authorization before any further Pay.",
+  "status": "Authorized; not yet executed. G5 not passed. E05-T03 and E06-T03 remain held until G5-ACCEPTANCE is recorded."
+}
+```
+
+```json
+{
+  "id": "DEC-E06-OWNER-AND-T03-PATH",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T14:59:15.547600+00:00",
+  "approvedBy": "Technical lead (verbatim, to the E06 session): Resume exclusive E06 ownership. Sync with latest develop, recover merged PR #70 and review E06-T03/G7 acceptance requirements. Prepare all independent implementation, tests and operator instructions while G5 is pending. Do not execute gated live operations.",
+  "ownership": "Single E06 writer is the E06 session on H1 (worktree wt/E06). The earlier E06 writer on the other host is stopped by the human lead. Handover verified: origin/feat/e06-web-wallet was 50ea822 before the new writer's first push (68bbd81, after sync merge cddc412 of develop ccede48).",
+  "registry": "tools/ownership/registry.json reserves verification/E06/E06-T03.test.mjs to E06 (exact path, no glob). Inventory 263 paths, one owner each; artifacts manifest unchanged.",
+  "gates": "E06-T03 START still needs G5 (AUTH-G5-LIVE-PURCHASE recorded, not executed) and the PR #73 first-account launcher on develop. No live T03 or G7 run before an explicit lead release after G5-ACCEPTANCE."
+}
+```
+
+```json
+{
+  "id": "AUTH-G5-LIVE-PURCHASE-R1",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T15:36:29.616292+00:00",
+  "supersedes": "Extends AUTH-G5-LIVE-PURCHASE (05793b5) by one additional Step 8 execution; all other terms of that entry remain in force.",
+  "approvedBy": "Technical lead (verbatim): AUTH-G5-LIVE-PURCHASE-R1 — APPROVED. I authorize one additional execution of Step 8 under the following conditions: Record the original aborted attempt, diagnostic evidence, confirmed absence of payment, and full revised operator runbook SHA-256 in the integration ledger. Require Step 8R to pass every precondition. Authorize exactly one new direct payment of 2,000,000 lovelace on Preprod to the previously approved merchant. Preserve the original logs, database, token, signer configuration and pinned runtime. No signer restart, pool rotation, dependency changes or x402 settlement. If Step 8b fails again, stop and report. No further attempt without explicit authorization. Step 9 may only replay the existing operation using its original idempotency key, without creating another payment. Complete independent Koios verification before accepting G5.",
+  "attempt1": "Operator steps P, 1, 2, 3, 4, 5, 5b, 6 and 7 passed (preflight-ok, step-1/2/3/6-ok; signer pid 10441 BUSY until 2026-12-12T15:20:27.894Z then READY; gateway pid 10626 on 127.0.0.1:8540; Step 7 at 15:21:22Z: ready true, spent 4000000, ceiling 10000000, preview 200, amount 2000000, feeUpper 2000000, stateRef fab23242…#0). Step 8 at 15:25:03Z aborted in g5-buy.mjs at its initial health check (ready:false) before creating g5.key, before the BUY-2-TADA prompt and before any gateway request.",
+  "diagnosis": "Lead agent, read-only, 15:30–15:32Z, no restart and no credential use: gateway readiness is provider.health() AND signer READY under timed(...,5000) (off-chain/gateway/src/operations.ts:226). Provider health makes five sequential Blockfrost GETs (/blocks/5215715, /genesis, /blocks/latest, /blocks/<tip>, /blocks/latest; off-chain/engine/src/blockfrost.ts:181-185,264) with retries after 400/1200/2800 ms for 429/5xx/network errors. Loopback /health timing: one sample 5.005 s ready:false (timeout), then 25 samples ready:true in 1.6–3.5 s. Signer IPC READY (operator). Cause: the 5 s health deadline exceeded by slow or retried Blockfrost calls; not a checkpoint, genesis, canonical-hash or network mismatch (those return early or raise NETWORK_MISMATCH). Whether the slow sample was a single slow call or a retried 429/5xx is not observable without the provider key and is not claimed.",
+  "noPayment": "Koios 15:32Z: fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739#0 (26000000), #2 (4011468) and 554d0e6e8473fa586290d0a7ba2d9aab891fbc3150fcca4bcfcafb8c3220ef5e#1 (5000000) unspent; delegate address has no transaction after block 5519791; no g5.key in the agent directory (operator). The original one-Pay authorization was not consumed.",
+  "evidence": {
+    "logSha256": {
+      "P-preflight.log": "160135ce9ad2728b8d68e37cfd81a5e8d554d71462153f34e60d7173d2a95825",
+      "1-pinned-code.log": "02939362986eff344ba1583c5243a1d054c8be287ad88c4bb47dce0370dff395",
+      "2-rotation.log": "70f2c023ceb26b2d1fecffff00fdb62285941b456a7e44c74ba495d7e0a5a792",
+      "3-database.log": "55044a6caa29357747c634f318a40fd5045326935b1b4c574b6b856da126de40",
+      "4-signer.log": "05248b9977b49054c981e86dd440cfb84a0e5ff184b92f3e4bf773ac09e6333a",
+      "5-gateway.log": "94010a532b25ce2fcc57675227b15ba9238fdbe74b860e0de5b6c8dddf0f4323",
+      "5b-health.log": "23bb0357ffdb7e978a07fb5009b4205db1b5f9ed168cd859286e1b739de31565",
+      "7-preview.log": "8f892968539c7ccdee91f143ac72153f68c8ed93bfb15453c79460177c2249d4",
+      "8-buy.log": "217ea270a220053518ecc1ed20a12e9a21fc766ce1ebb81f3fd7ebe5ca05fd52",
+      "8-diagnostics.log": "dec95163638a38b43a4584793445c2811c744524cd1c43854f5c3420741eea79"
+    }
+  },
+  "runbook": "~/warppact-ops/g5/G5-OPERATOR-COMMANDS.md sha256 d6b7a8c64f619cf9dd8bab942bc87fc95c31cf0d18d4ad78995fe45c4e95a197 (adds 8R precheck, 8b, 9R and 11R with logs 8R-precheck.log, 8-buy-2.log, 9-health.log, 9-repeat.log, 11-koios.log, 11-hashes.log; 8-buy.log kept). g5-buy.mjs d4dfb40d0ffc3b9a9ca11c7cfc73f99756de7596139f5c7aa01a42a9d2fa4888; g5-koios-check.mjs d36838981012c6b2393e7121d320d75e6629d82b1589d2e7c21b74f126ac204b.",
+  "scope": "Exactly one new direct ADA Pay (D13, not x402) of 2000000 lovelace from preprod:34e38b24…5750 state fab23242…#0 to addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz via Step 8b, only after 8R prints step-8R-ok (no g5.key, three inputs unchanged on Koios, health ready 3/3 under 4 s). Running services, database, token, signer configuration, PIN runtime and logs preserved. Step 9 replays the saved g5.key operation only.",
+  "stop": "Any 8b failure, including another not-ready abort: stop and report; no further attempt without explicit authorization. reconciliation_required: leave the gateway running, never delete g5.key or the database.",
+  "acceptance": "G5 only after 8b confirmed/delivered with resourceHashMatches true, 9R same opId and txId with no second transaction, and 11R koios-check-ok (depth >= 2, merchant exactly 2000000, state spent 6000000). Then G5-ACCEPTANCE releases E05-T03 and E06-T03.",
+  "status": "Authorized; not yet executed."
+}
+```
+
+```json
+{
+  "id": "FU-E04-PROVIDER-HEALTH-TIMEOUT",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "OPEN",
+  "recordedAtUTC": "2026-12-12T15:36:29.616292+00:00",
+  "assignee": "E04 (with E02 for the provider)",
+  "finding": "Gateway /health gives provider.health() 5000 ms while the Blockfrost health check makes five sequential GETs with 400/1200/2800 ms retry backoff; observed 1.6–3.5 s normally and one 5.005 s timeout that reported ready:false on Preprod (G5 attempt 1).",
+  "request": "After G5, propose a reviewed fix with tests (for example a bounded health budget derived from the retry policy, fewer sequential calls, or a short cached last-good result with an age limit) and a diagnostic reason on ready:false. Not applied to the pinned G5 runtime 1ea5aa62.",
+  "impact": "Not a safety issue: not-ready refuses before any request. Availability only."
+}
+```
+
+```json
+{
+  "id": "AUTH-G5-LIVE-PURCHASE-R2",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T15:59:21.463679+00:00",
+  "supersedes": "Extends AUTH-G5-LIVE-PURCHASE-R1 (10d1d6d) by one new payment execution (8c); R1's other terms remain in force.",
+  "approvedBy": "Technical lead: \"yes\", replying to the lead agent's question: \"Do you authorize AUTH-G5-LIVE-PURCHASE-R2: exactly one new execution of the 2,000,000 lovelace direct ADA payment (8c) through g5-driver.sh pay, under R1's other terms?\"",
+  "attempt2": "Step 8R passed 15:39:55Z. Step 8b started 15:45:09Z, passed its health check and stalled at the BUY-2-TADA prompt: sudo 1.9.17 (use_pty) ran the agent on pty s017 in a background process group (pid 11683, pgid 11683, tty foreground 11682) because sudo ran inside `{ …; } 2>&1 | tee`, so typed input never reached readline. The log holds only the prompt, with no echoed input.",
+  "reconciliation": "g5-driver.sh reconcile 15:57:42–15:58:44Z (logs/R2-reconcile.log sha256 7be72abad6da7859fe4d824b9fbb5f146573392b6be244d77edbe14fbada7c2f): agent 11683 identity checked and stopped with SIGINT; no g5.key; gateway database 0 operations; Koios: the three inputs unspent and no delegate transaction after fab23242; signer 10441 and gateway 10626 unchanged; runtime at PIN; preview 200, spent 4000000. Conclusively no payment from 8b; logs/8-buy-2.log sha256 21886d8a9c8868ee9f94fcfa6f88946f9c50ac9a7042b208dd491e848890c85e.",
+  "procedure": "~/warppact-ops/g5/g5-driver.sh sha256 5040145f8e7c2fe117489aa44efcbe3996a0f8dc78d68a41f7a6e5af70cb3279, phase pay. It refuses unless this entry is pushed, the one-time 8c marker is absent, there is no g5.key, the database has 0 operations, the chain inputs are unchanged, health is 3/3 under 4 s and the preview matches. Then one payment under script(1) (no sudo in a pipe), confirmed/delivered with resourceHashMatches true; gateway restart in its own window; 9R replay with the saved key (same opId/txId, one operation); 11R Koios check (depth >= 2, merchant 2000000, spent 6000000); evidence hashes and secret scan; gateway and signer stopped.",
+  "scope": "Exactly one new direct ADA Pay (D13, not x402) of 2000000 lovelace to addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz from preprod:34e38b24…5750. No signer restart, pool rotation, runtime or dependency change, or x402. Any failure: stop and report, no retry.",
+  "status": "Authorized; not yet executed."
+}
+```
+
+```json
+{
+  "id": "G5-ACCEPTANCE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T16:13:09.897904+00:00",
+  "gate": "G5 (E04-T03) PASSED for the DIRECT-ADA FALLBACK ONLY (D13). P0-07 x402 remains INCOMPLETE; no x402 compliance or settlement is claimed.",
+  "authorizations": "AUTH-G5-LIVE-PURCHASE (05793b5), -R1 (10d1d6d), -R2 (2135047). Exactly one payment was made, under R2 (8c).",
+  "pin": "1ea5aa620c4048169d9c6748f3ed72a4206b48a1 (tree 59770b2a01d80aa43301e97a10ae90ebf8889912), unchanged; repo-g5 root-owned copy; g5-buy.mjs d4dfb40d0ffc3b9a9ca11c7cfc73f99756de7596139f5c7aa01a42a9d2fa4888; tools/node 913b144fdb40638b1acef7974ab3c33fbd527cc0974cb5da467ab1e6ac51b4d4; aiken 49ecb9d12452d97a4ae8a25e66f930cd26f486e708b6296eb1f42a919c1bb717.",
+  "payment": "8c via g5-driver.sh pay (sha256 5040145f8e7c2fe117489aa44efcbe3996a0f8dc78d68a41f7a6e5af70cb3279): step-8R-ok 16:08:13Z; opId 8e520d44-ac5d-4394-8eb6-6a1d166bfd5e, intentKey f2bcee50-f395-4ecc-aa22-4adf3da60e64, txId fc7c75478d0d282c1c12bc3692a7d0c83e659bc39f3c901cd2085ea6fca27314. Phases: reconciliation_required (submit outcome unknown, 16:09:28Z) -> pending -> reconciliation_required -> confirmed (16:11:09Z) -> confirmed/delivered (16:11:19Z); the gateway resolved the ambiguous submit without resubmitting (one delegate transaction on chain). Receipt outputIndex 1; check resourceHashMatches true, x402 false.",
+  "idempotency": "Gateway 10626 stopped (SIGINT) and restarted in a new process (Blockfrost key typed by the operator); health 3/3 ready (1.8–2.0 s). 9R replay with the saved g5.key: 'Saved key found', same opId and txId, confirmed/delivered, resourceHashMatches true; gateway database holds exactly one operation (8e520d44…, confirmed, delivered, amount 2000000).",
+  "chain": "Independent Koios (lead agent and driver): fc7c75478d0d282c1c12bc3692a7d0c83e659bc39f3c901cd2085ea6fca27314 at block 5521080, depth 7 at review; fee 494061; outputs: merchant addr_test1vpdxugvj…n47xz 2000000 (no tokens), delegate change 3517407 (= 4011468 - 494061), account state fc7c75478d0d282c1c12bc3692a7d0c83e659bc39f3c901cd2085ea6fca27314#0 24000000 at the script address with marker, unspent, datum spent 6000000 of ceiling 10000000 (remaining 4000000), cap 3000000, expiry 1797233055336. Inputs fab23242…#0 and #2 spent; collateral 554d0e6e…#1 unspent (not consumed). Delegate address: exactly one transaction after fab23242.",
+  "accounting": "P0-10 reconciled_receipt: settled purchase 2000000, fee 494061 from the delegate fee input (outside purchase authority), spent 4000000 -> 6000000, principal 21000000 -> 19000000 (lovelace 26000000 -> 24000000, reserve 5000000).",
+  "history": "Attempt 1 (8, 15:25:03Z) refused by the 5 s gateway health deadline before any request; attempt 2 (8b, 15:45:09Z) stalled at the prompt (sudo use_pty in a pipe) and was stopped with no g5.key, 0 operations and unchanged chain (R2-reconcile.log). Neither sent anything.",
+  "evidence": {
+    "location": "H1 ~/warppact-ops/g5/logs (operator-local, sanitized: secret scan clean)",
+    "logSha256": {
+      "1-pinned-code.log": "02939362986eff344ba1583c5243a1d054c8be287ad88c4bb47dce0370dff395",
+      "11-hashes.log": "1035b0016db937859530aaf109b3a830c00eae8de0989c27b632a4d4361e41fc",
+      "11-koios.log": "0f844bafe9a71db9df8a146fff1c46627f534d4d75113fb3825edc9122ea9e6a",
+      "2-rotation.log": "70f2c023ceb26b2d1fecffff00fdb62285941b456a7e44c74ba495d7e0a5a792",
+      "3-database.log": "55044a6caa29357747c634f318a40fd5045326935b1b4c574b6b856da126de40",
+      "4-signer.log": "05248b9977b49054c981e86dd440cfb84a0e5ff184b92f3e4bf773ac09e6333a",
+      "5-gateway.log": "94010a532b25ce2fcc57675227b15ba9238fdbe74b860e0de5b6c8dddf0f4323",
+      "5b-health.log": "23bb0357ffdb7e978a07fb5009b4205db1b5f9ed168cd859286e1b739de31565",
+      "6-agent.log": "c120db71b0a03bd5b4376a0815149ee568a65228877f62cc6d7bafdda81c363e",
+      "7-preview.log": "8f892968539c7ccdee91f143ac72153f68c8ed93bfb15453c79460177c2249d4",
+      "8-buy-2.log": "21886d8a9c8868ee9f94fcfa6f88946f9c50ac9a7042b208dd491e848890c85e",
+      "8-buy-3.log": "fc263c491d6aa22ec7ff01481176db3a17f2f122f0cc804f449da718cae0b4b9",
+      "8-buy.log": "217ea270a220053518ecc1ed20a12e9a21fc766ce1ebb81f3fd7ebe5ca05fd52",
+      "8-diagnostics.log": "dec95163638a38b43a4584793445c2811c744524cd1c43854f5c3420741eea79",
+      "8R-precheck.log": "f0a580214a948637d58ab381e4742b9bccc0a669f9249c3183520112151c66ed",
+      "8c-driver.log": "134422c6985697f007db379c35be2fd06238775114aeae0f4e6cb53038782fad",
+      "9-gateway.log": "befbe2384b640384c837284b27ebc17563ac1398f444453dfa21cd34e4009555",
+      "9-repeat.log": "b4b0e41d51f446ffe94adc0aac48c0535df65fd55eea00f901b763e24dbb0356",
+      "P-preflight.log": "160135ce9ad2728b8d68e37cfd81a5e8d554d71462153f34e60d7173d2a95825",
+      "R2-reconcile.log": "7be72abad6da7859fe4d824b9fbb5f146573392b6be244d77edbe14fbada7c2f"
+    },
+    "operatorFiles": {
+      "G5-OPERATOR-COMMANDS.md": "d6b7a8c64f619cf9dd8bab942bc87fc95c31cf0d18d4ad78995fe45c4e95a197",
+      "g5-koios-check.mjs": "d36838981012c6b2393e7121d320d75e6629d82b1589d2e7c21b74f126ac204b"
+    }
+  },
+  "services": "Gateway and signer stopped by the driver at 16:12:19Z. The delegate fee input is now fc7c75478d0d282c1c12bc3692a7d0c83e659bc39f3c901cd2085ea6fca27314#2 (3517407); any further Pay (E05-T03, E06-T03 or demo) needs a new pool rotation, signer restart and a separate TL authorization.",
+  "limits": "No live Preprod rollback (WP-16 rollback_receipt) and no 8-way Preprod concurrency race (WP-13); those rest on E04-T03 (in-process) and E04-T02 (Yaci). Follow-up FU-E04-PROVIDER-HEALTH-TIMEOUT stays open.",
+  "released": "E05-T03 and E06-T03 START (G5) satisfied and released by the lead at this record. Live runs that pay still need a TL payment authorization and a rotation. E07 notified for G6/G7/G8 evidence."
+}
+```
+
+```json
+{
+  "id": "AUTH-E05-T03-G6-LIVE-MCP-PURCHASE",
+  "alias": "AUTH-G6-LIVE-MCP-PURCHASE (technical lead's name; the AUTH-E05-T03 prefix is the ID format the E05-T03 runner requires)",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T16:19:08.566704+00:00",
+  "approvedBy": "Technical lead (verbatim): AUTH-G6-LIVE-MCP-PURCHASE — APPROVED. I authorize one new Preprod direct ADA payment of exactly 2,000,000 lovelace through the E05 SDK/MCP execution path to the previously approved merchant. Conditions: Record this authorization in the canonical integration ledger before execution. Independently verify the current account state, remaining authority, collateral and fee UTxO. Authorize fee-input rotation to fc7c75478d0d282c1c12bc3692a7d0c83e659bc39f3c901cd2085ea6fca27314#2, containing 3,517,407 lovelace. Authorize one controlled signer restart and the required gateway startup. Complete all quarantine, readiness and preview checks. Use the working interactive PTY approach established during G5 recovery. Do not repeat the problematic sudo/tee confirmation pattern. I will provide sudo authentication, Blockfrost credentials and explicit payment confirmation directly through the terminal whenever required. Exactly one new payment. No blind retries or duplicate transactions. Preserve the existing G5 evidence. Independently verify G6 settlement, accounting, SDK/MCP execution provenance and all mandatory acceptance conditions.",
+  "scope": "Exactly one direct ADA Pay (D13, not x402) of 2000000 lovelace from preprod:34e38b24a09e7665458d89b346f8b6504f2218a0ad6f69747996cc3a.5750 (state fc7c75478d0d282c1c12bc3692a7d0c83e659bc39f3c901cd2085ea6fca27314#0) to addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz, requested by the E05-T03 runner through the E05 MCP stdio server and SDK as the agent OS user. Fee input rotation to fc7c75478d0d282c1c12bc3692a7d0c83e659bc39f3c901cd2085ea6fca27314#2 (3517407); collateral 554d0e6e8473fa586290d0a7ba2d9aab891fbc3150fcca4bcfcafb8c3220ef5e#1 unchanged; one signer restart (full 241 s quarantine) and gateway startup from the pinned G5 runtime 1ea5aa620c4048169d9c6748f3ed72a4206b48a1 (repo-g5). New gateway database g6.sqlite with principals e05-agent (read,preview,pay) and e05-reader (read); g5.sqlite and all G5 evidence untouched.",
+  "preVerification": "Lead agent, Koios read-only before recording: fc7c75478d0d282c1c12bc3692a7d0c83e659bc39f3c901cd2085ea6fca27314#0 24000000 at the script address, datum seq 4, reserve 5000000, ceiling 10000000, spent 6000000 (remaining 4000000), cap 3000000, expiry 1797233055336; fc7c75478d0d282c1c12bc3692a7d0c83e659bc39f3c901cd2085ea6fca27314#2 3517407 unspent; collateral 554d0e6e…#1 5000000 unspent; tip block 5521105.",
+  "procedure": "g5-driver.sh g6 phase (lead agent), with every privileged step at an operator terminal under script(1), never sudo inside a pipe; operator types sudo, the Blockfrost key and the payment confirmation. One-time marker per authorization; the runner's own marker also fails closed on a second payment.",
+  "notAuthorized": "x402 settlement; any second payment or new intent key after a payment request was sent; automatic or blind retry; owner wallet actions; key or token exposure; any other UTxO.",
+  "stop": "Any failure: stop and report. reconciliation_required: keep services running and the original intentKey; never delete markers or the database.",
+  "status": "Authorized; not yet executed."
+}
+```
+
+```json
+{
+  "id": "AUTH-G7-READONLY-CONSOLE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T16:19:08.566704+00:00",
+  "approvedBy": "Technical lead (verbatim): Once G6 produces its confirmed SDK/MCP operation and PRs #73 and #74 have merged, immediately coordinate E06-T03. Authorize the read-only G7 verification and one-time pairing flow. No additional G7 payment or owner wallet mutation is authorized.",
+  "scope": "E06-T03 read-only live console verification of the G6 SDK/MCP operation against the lead-run gateway, with one-time pairing codes issued by the lead (gateway CLI `pair`). No payment and no owner CIP-30 mutation.",
+  "prerequisites": "G6 accepted with a confirmed and delivered SDK/MCP operation; PRs #73 and #74 merged to develop.",
+  "status": "Authorized; not yet executed."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
