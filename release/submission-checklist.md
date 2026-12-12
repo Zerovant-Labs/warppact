@@ -1,0 +1,101 @@
+# WarpPact V0.1 Submission and Release Checklist (E07-R Draft)
+
+Release verification and submission guide for `Zerovant-Labs/warppact` synced to `origin/develop` `c1300db` (`12 December 2026`). Final submission SHA and `E07-T03` / `G8` / `G9` checks remain gated on `G5`, `G6`, and `G7`.
+
+## 1. Environment Setup and Reproducible Build
+
+### Pinned Toolchain Prerequisites
+
+- `Node.js` `v22.22.0` (`npm` `10.9.4`)
+- `Aiken` `v1.1.24` (`aiken v1.1.24+bacbeb3`) on `PATH` - required for validator builds/tests and for `@warppact/engine` script reconstruction (`just deploy-preprod`, `just recover-owner`); do **not** substitute Mesh `applyParamsToScript`.
+- `just` task runner (`Justfile`, `on-chain/Justfile`, `off-chain/Justfile`, `devnet/Justfile`)
+- `Yaci DevKit` `0.12.0` (`CARDANO_INIT_REQUIRE_DEVNET=1 just test`, Linux x64 or macOS arm64; keep ports `8080` and `10000` free)
+- `gitleaks` (for secret scanning)
+
+### Clean-Clone Verification Replay
+
+```bash
+npm ci --ignore-scripts
+just build
+just test-on-chain
+just test-foundation
+npm test --workspace @warppact/commerce
+node --test verification/E07/E07-Q.test.mjs verification/E07/E07-T01.test.mjs verification/E07/E07-T02.test.mjs verification/E07/E07-D.test.mjs
+CARDANO_INIT_REQUIRE_DEVNET=1 just test
+```
+
+### Private Runtime Configuration (`.env.example`)
+
+Copy `.env.example` to an external mode-`0600` environment file outside the repository (`WP_OPERATOR_ENV` when launching operator scripts). Never commit secrets, `BLOCKFROST_PROJECT_ID`, `.skey` envelopes, pairing codes, or agent tokens.
+
+Key runtime variables (see `.env.example` for full list):
+
+- Provider (`DEC-PROVIDER-FINAL`): `WP_NETWORK=preprod`, `WP_PROVIDER_URL=https://cardano-preprod.blockfrost.io/api/v0`, `BLOCKFROST_PROJECT_ID` (secret, external only), `WP_PREPROD_GENESIS_HASH=162d29c4e1cf6b8a84f2d692e67a3ac6bc7851bc3e6e4afe64d15778bed8bd86`.
+- Operator startup: `WP_MODE`, `WP_MANIFEST=release/preprod/manifest-v1.json`, `WP_OWNER_DESCRIPTOR`, `WP_DELEGATE_KEY_FILE`, `WP_AGENT_TOKEN_FILE`, `WP_PAIRING_FILE`, `WP_RUNTIME_DIR`, `WP_DB`, `WP_MERCHANT_DB`, `WP_SIGNER_SOCKET`, loopback ports `WP_WEB_PORT`, `WP_OWNER_PORT`, `WP_GATEWAY_PORT`, `WP_MERCHANT_PORT`.
+- Deployment-only (`E07-D`, human-gated): `WP_SMOKE_MODE=authorized`, `WP_OWNER_KEY_HASH`, `WP_OWNER_KEY_FILE`, `WP_DELEGATE_KEY_HASH`, `WP_MERCHANT_ADDRESS`, `WP_SPONSOR_CHANGE_ADDRESS`, `WP_REFERENCE_ADDRESS`, `WP_SEED_REF`, `WP_FEE_UTXO_REF`, `WP_REFERENCE_FEE_UTXO_REF`, `WP_COLLATERAL_UTXO_REF`, `WP_PRINCIPAL`, `WP_RESERVE`, `WP_SPONSOR_FLOAT`, `WP_DEPLOY_STATE_FILE`, `WP_DEPLOYMENT_CONFIRMATIONS`, `WP_REVIEWED_REFERENCE_DIGEST`, `WP_REVIEWED_CREATE_DIGEST`.
+
+## 2. Known Limitations and Incomplete Features
+
+1. **`P0-07` / `G4` x402 Protocol Commerce is `INCOMPLETE`:**
+   - Hosted facilitator `https://x402.preprod.cardanofoundation.org/verify` rejected our script-backed Preprod payment payload with `invalid_exact_cardano_payload_phase1_invalid` on tx `c45adba3e965ae5e4db6923118744d175b6d770c41b9e99efdd00c8c8998c747`.
+   - Per `DEC-B03-SELFHOST-REMOVED` (`D13`), the commercial purchase path uses **direct ADA payments fallback** instead of hosted x402 settlement (`fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739` confirmed `2000000` lovelace on Preprod; merchant delivery on Preprod is not yet live-exercised). WarpPact makes no x402 V0.1 compliance claim.
+2. **Preprod Infrastructure Window (`DEC-PROVIDER-FINAL`):**
+   - `release/frontend.mjs` targets `https://cardano-preprod.blockfrost.io/api/v0` exclusively. Blockfrost announced Preprod API shutdown on `30 December 2026`; live Preprod verification and judging demos must run before that shutdown.
+3. **Downstream Live Integration Pending (`E07-T03`):**
+   - Gateway live integration (`G5`), live Preprod MCP (`G6`), and live browser CIP-30 wallet integration (`G7`) remain `NOT_RUN` until their upstream PRs merge and `E07-T03` completes.
+4. **POSIX Exclusive Store & Agent Token Permissions:**
+   - `openStore` and the stdio MCP token reader enforce POSIX file ownership (`process.getuid()`) and `0600`/`0700` permissions; live operator deployments target Linux / macOS.
+5. **NPM Advisory Disposition:**
+   - Upstream transitive audit findings documented at F0 in `planning/decisions/F0-dependencies.md`; `@x402/core` Zod input sizes are bounded by `@warppact/commerce` before parsing.
+
+## 3. Published Preprod Evidence List
+
+### Deployed Validator and Smart Account (`E07-D`, `release/preprod/manifest-v1.json`)
+
+- Manifest SHA-256: `3284048e4f3b18c55e8119329aa3dfffa909312da05b4c26dfdbb5cee91eb17c`
+- Network & genesis hash: `preprod` / `162d29c4e1cf6b8a84f2d692e67a3ac6bc7851bc3e6e4afe64d15778bed8bd86`
+- Blueprint SHA-256: `ed71b822a6778832aaa1dbe95a6d38e5b43389b22aa72ad796065201b199baae`
+- Plutus version: `PlutusV3` (`parameters`: `ownerKeyHash` `d565800ae0dac7b5ff425a68a06603c9250395806f03fd60b5e7b09a`, `seedRef` `41eaf9ff13c48ea87cdd8739a256e6b1b92a68f503f665dab325ae84f04320b8#0`)
+- Applied script hash & marker policy ID: `0a58a5167aa073ddc95e619a546a18ea98754eeeb115de63cb6ea8c3`
+- Marker asset name: `5750` (account ID `preprod:0a58a5167aa073ddc95e619a546a18ea98754eeeb115de63cb6ea8c3.5750`)
+- Script address: `addr_test1wq993fgk02s88hwftese54r2rr4fsa2wa6c3thnredh23sc68vqc3`
+- Reference output: `a1b7dc91f159a82a0f181e454b9317ed2e4f51ed1a73e99b4ffd1642678e2580#0`
+- Account creation txId: `cdc2593f8fc5ed8c9dc71cc0ad1db09b8c96ac32ad4c5f91d1fdabc163e40245` (slot `141343747`, block `caf306ee95aec273278235cf319d3f705bbc3bb021b8ce2aaca92bd0ccf913af`, depth `>= 2`, source SHA `5d904f350c40c84e5009faf27e5489039d4193a8`)
+
+### Payment & Commerce Probe Evidence (`E02-P`, `E03-P`, `planning/progress/E03.md`)
+
+- Hosted x402 `/verify` FAIL candidate txId (not submitted): `c45adba3e965ae5e4db6923118744d175b6d770c41b9e99efdd00c8c8998c747` (`invalid_exact_cardano_payload_phase1_invalid`).
+- Authorized direct ADA fallback confirmed txId: `fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739` (`slot 141380298`, `2000000` lovelace -> `addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz`; resource payload hash `1de6a1a4e40b50d606c3aa14731a2fb859bb55f6f99f62f53028926029064ee8` delivered offline in tests; live merchant delivery on Preprod pending `G5`).
+
+### Verification Suites
+
+- Validator suite: `on-chain` (`aiken check`, `193` tests: `189` unit, `4` property).
+- V1 contract conformance: `shared/v1/tests/contract.test.mjs`, `tools/ownership/check.mjs`, `tools/ownership/imports.mjs`, `tools/ownership/artifacts.mjs`.
+- System & release suites: `verification/E07/E07-Q.test.mjs` (`11` tests), `verification/E07/E07-T01.test.mjs`, `verification/E07/E07-T02.test.mjs`, `verification/E07/E07-D.test.mjs`.
+
+## 4. Upstream Attribution and Verified Licenses
+
+- **Origin & Scaffold:** `cardano-init` `0.6.1` (`d2f47310b528a7e3818a5527cd1198009b8ad359`, initial `G0` commit `17559462a85b7fcbdba5f9c8489b6e06626edd64`, `Apache-2.0`).
+- **On-Chain Package (`on-chain/aiken.toml` & `on-chain/aiken.lock`):**
+  - `warppact/on-chain` `1.0.0`: `Apache-2.0`
+  - `input-output-hk/contracts-library-aiken` `0.2.0` (`v0.2.0`, `Apache-2.0` in package `aiken.toml`)
+  - `aiken-lang/stdlib` `v4.0.0` (pinned in `on-chain/aiken.lock`; `aiken.toml` omits a `license` field)
+- **Off-Chain Pinned Dependencies (`package-lock.json`):**
+  - `@contracts-library/meshjs` `0.2.0` (`Apache-2.0`)
+  - `@meshsdk/core`, `@meshsdk/core-cst`, `@meshsdk/common`, `@meshsdk/transaction` `2.0.1` (`Apache-2.0`)
+  - `@x402/cardano`, `@x402/core` `2.26.0` (`Apache-2.0`)
+  - `@harmoniclabs/cbor` `1.6.0` (`Apache-2.0`)
+  - `@modelcontextprotocol/sdk` `1.26.0` (`MIT`)
+  - `blakejs` `1.2.1` (`MIT`)
+  - `dotenv` `16.6.1` (`BSD-2-Clause`)
+  - `typescript` `5.9.3` (`Apache-2.0`), `esbuild` `0.27.3` (`MIT`), `playwright` `1.58.2` (`Apache-2.0`), `vitest` `2.1.9` (`MIT`)
+  - Note: root `package.json` and off-chain workspace `package.json` files currently omit an explicit `"license"` field. Zero undeclared pre-event code exists in this repository.
+
+## 5. Final Submission Gates (Before G9)
+
+- [ ] `G5` (`E04-T02`, `E04-T03`) merged on `develop`
+- [ ] `G6` (`E05-T03`) merged on `develop`
+- [ ] `G7` (`E06-T03`) merged on `develop`
+- [ ] `E07-T03` live verification suite executed and passed (`verification/E07/E07-T03.test.mjs`)
+- [ ] `G8` fresh-clone replay (`npm ci --ignore-scripts`, `just build`, `CARDANO_INIT_REQUIRE_DEVNET=1 just test`, `gitleaks`) passed on exact release commit
+- [ ] Exact final release SHA recorded on `main` / hackathon submission before `13 Dec 2026 18:00 UTC`
