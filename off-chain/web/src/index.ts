@@ -1,4 +1,7 @@
 /// <reference types="node" />
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
 import type {GatewayPort,OwnerPort,LiveConfig} from '@warppact/v1';
 import {openLive,requireLive,parseJson,schemas,ContractError,HTTP_STATUS} from '@warppact/v1';
 export type {GatewayPort,OwnerPort} from '@warppact/v1';
@@ -27,7 +30,6 @@ const CSP="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'sel
 const refuse=(code:ContractError['code'],message:string)=>new ContractError(code,message);
 
 async function assets(network:string):Promise<Map<string,{type:string;body:Uint8Array|string}>> {
- const {readFile}=process.getBuiltinModule('node:fs/promises'),{fileURLToPath}=process.getBuiltinModule('node:url');
  // dist/index.js and src/index.ts both sit one level below the package root.
  const file=(path:string)=>fileURLToPath(new URL('../'+path,import.meta.url));
  const {build}=await import('esbuild');
@@ -45,7 +47,6 @@ export async function startFrontendStack(config:FrontendConfig):Promise<Frontend
  requireLive(config);
  const network=config.network!,{webPort,ownerPort,gatewayPort}=config.ports;
  for(const port of [webPort,ownerPort,gatewayPort])if(!Number.isInteger(port)||port<0||port>65535)throw refuse('INVALID_INPUT','Invalid loopback port');
- const {createServer}=process.getBuiltinModule('node:http');
  let files;
  try{files=await assets(network);}
  catch{throw refuse('PROVIDER_UNAVAILABLE','The console could not be bundled; run npm ci and build the packages first');}
