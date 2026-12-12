@@ -2428,6 +2428,20 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "GITLEAKS-EXCEPTION-E02-OWNER-PKH",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T01:47:07Z",
+  "fingerprint": "b83c4f7a2a7f8edb6ffbccd974b2c9260679d7d7:verification/E02/owner-keyfile.mjs:generic-api-key:22",
+  "value": "Public owner payment key hash d565800ae0dac7b5ff425a68a06603c9250395806f03fd60b5e7b09a (Blake2b-224 of the owner verification key), already public in the allocation, ledger and A4 packet; not a credential.",
+  "scope": "Exact commit:path:rule:line, so it cannot suppress any other finding; E02 renamed the constant at fb6e698, so the current tree has no finding.",
+  "evidence": "lead gitleaks 8.24.3 over develop..feat/e02-wallet-engine: 1 finding without the entry, 0 with it; full --all history scan 0 with it."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
