@@ -35,7 +35,9 @@ export type ProbeOptions=AttemptOptions&{verify:ProbeVerifier;facilitatorProfile
   /** Absent means verify only. Settling is a payment and needs its own authorization. */
   settle?:{send:ProbeVerifier;authorization:string}};
 export type SettleResult={state:'success'|'pending'|'rejected'|'unknown';httpStatus:number|null;transaction:string|null;errorReason:string|null;responseSha256:string|null};
-export type FallbackOptions=AttemptOptions&{observe:ProbeObserver;authorization:string};
+export type FallbackOptions=AttemptOptions&{observe:ProbeObserver;authorization:string;
+  /** The merchant's resource for this purchase, frozen on disk before the only submission. */
+  report:()=>{resource:Resource;resourceHash:string}};
 type Marker={path:'facilitator'|'direct';accountId:string;purchaseId:string;payTo:string;amount:string;txId:string;
   inputRef:string;validToSlot:string;atMs:string;[key:string]:string};
 
@@ -220,6 +222,8 @@ export async function runDirectFallback(options:FallbackOptions) {
   const {account,quote}=await begin(options,clock);
   if(prior&&quote.purchaseId===prior.purchaseId)refuse('POLICY_DENIED','The fallback needs a new quote');
   const intent={kind:'direct' as const,amount:PROBE_TERMS.amount,payTo:PROBE_TERMS.payTo,asset:PROBE_TERMS.asset};
+  const report=options.report();
+  checkResource(report.resource,report.resourceHash);
   const preview=schemas.preview.parse(await wallet.preview(options.accountId,intent,null));
   if(preview.stateRef!==account.stateRef||preview.payTo!==PROBE_TERMS.payTo||preview.amount!==PROBE_TERMS.amount||preview.intent.kind!=='direct')
     refuse('STALE_STATE','Direct preview differs from the current state or terms');
@@ -228,11 +232,34 @@ export async function runDirectFallback(options:FallbackOptions) {
   const attempt=schemas.signedAttempt.parse(await wallet.authorizePay(draft,preview));
   if(attempt.inputRef!==draft.inputRef||attempt.validToSlot!==draft.validToSlot)refuse('SIGN_DENIED','Signed attempt differs from wallet draft');
   if(prior&&attempt.txId===prior.txId)refuse('POLICY_DENIED','The fallback must be a new transaction');
-  const marker=await commit(options,clock,'direct',quote,attempt,{authorization:options.authorization});
+  const marker=await commit(options,clock,'direct',quote,attempt,{authorization:options.authorization,resourceHash:report.resourceHash});
+  writeNew(join(directory,'direct.quote.json'),{quote,resource:report.resource,resourceHash:report.resourceHash});
   let submission:'acknowledged'|'unknown'='unknown';
   try {if(await wallet.submitDirect(attempt)===attempt.txId)submission='acknowledged';}
   catch { /* Outcome unknown: keep the marker and reconcile the original txId. */ }
   const evidence={...marker,submission,x402:false as const,completedAtMs:clock().toString()};
   writeNew(markerFile(directory,'direct')+'.result',evidence);
   return evidence;
+}
+
+/**
+ * The merchant's release for a direct payment. Read-only on the chain; it signs and submits nothing and is not x402.
+ * The bytes must hash to the value frozen with the attempt, or, for an attempt that froze nothing, to the value
+ * the caller recorded from that run. One direct marker releases one resource; a repeat returns the same bytes.
+ */
+export async function deliverDirect(observe:ProbeObserver,directory:string,rebuilt:{resource:Resource;resourceHash:string},txId:string) {
+  const marker=readMarker(directory,'direct');
+  if(marker.txId!==txId)refuse('INVALID_INPUT','Transaction differs from the direct attempt');
+  if(marker.payTo!==PROBE_TERMS.payTo||marker.amount!==PROBE_TERMS.amount)refuse('POLICY_DENIED','Direct attempt terms differ');
+  if(marker.resourceHash!==undefined&&marker.resourceHash!==rebuilt.resourceHash)refuse('INVALID_INPUT','Resource differs from the one frozen for this attempt');
+  const resource=checkResource(rebuilt.resource,rebuilt.resourceHash);
+  const record=join(directory,'direct.delivery.json');
+  const prior=existsSync(record)?parseJson(readFileSync(record,'utf8')) as {txId:string;resourceHash:string}:null;
+  if(prior&&(prior.txId!==txId||prior.resourceHash!==rebuilt.resourceHash))refuse('INVALID_INPUT','A different delivery is already recorded');
+  const observation=schemas.observation.parse(await observe(marker.txId,marker.inputRef,marker.validToSlot));
+  const delivered=confirmedPayment(marker,observation);
+  if(delivered&&!prior)writeNew(record,{txId,purchaseId:marker.purchaseId,resourceHash:rebuilt.resourceHash,depth:observation.depth,
+    deliveredAtMs:String(Date.now()),x402:false});
+  return {txId,kind:observation.kind,depth:observation.depth,delivered,resourceHash:rebuilt.resourceHash,x402:false as const,
+    resource:delivered?resource:null};
 }

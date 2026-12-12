@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
-import {existsSync,mkdtempSync,readFileSync,statSync,writeFileSync,chmodSync} from 'node:fs';
+import {existsSync,mkdtempSync,readFileSync,statSync,writeFileSync,chmodSync,unlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname,join} from 'node:path';
 import {createServer} from 'node:net';
@@ -336,4 +336,55 @@ test('signer status: a wrong MAC in either direction refuses before any quote',(
   await new Promise(done=>server.listen(path,done));
   try {await refusesBeforeQuote(s,()=>s.signerStatus({socketPath:path}),'PROVIDER_UNAVAILABLE');}
   finally {await new Promise(done=>server.close(done));}
+}));
+
+const payDirect=async s=>{
+  let frozenAtSubmit;
+  const wallet={...s.wallet,submitDirect:async attempt=>{s.calls.submit++;
+    frozenAtSubmit=JSON.parse(readFileSync(file(s,'direct.quote.json'),'utf8'));return attempt.txId;}};
+  const paid=await s.fallback({wallet});
+  return {paid,frozenAtSubmit,report:s.options.report()};
+};
+
+test('direct delivery: resource frozen before submit, released only at depth >= 2, replayed after',()=>run(async s=>{
+  const {paid,frozenAtSubmit,report}=await payDirect(s);
+  assert.equal(frozenAtSubmit.resourceHash,report.resourceHash);assert.equal(paid.resourceHash,report.resourceHash);
+  const deliver=(observe=s.provider.observe)=>c.deliverDirect(observe,s.directory,report,paid.txId);
+  const early=await deliver();
+  assert.equal(early.delivered,false);assert.equal(early.resource,null);
+  s.chain.addTx({hash:paid.txId,inputs:[{ref:paid.inputRef}],outputs:[{address:T.payTo,amount:[{unit:'lovelace',quantity:T.amount}]}]});
+  assert.equal((await deliver()).delivered,false,'depth 1');
+  assert.equal(existsSync(file(s,'direct.delivery.json')),false);
+  s.passSlots(5);
+  const late=await deliver();
+  assert.equal(late.delivered,true);assert.equal(late.x402,false);assert.deepEqual(late.resource,report.resource);
+  const record=readFileSync(file(s,'direct.delivery.json'),'utf8');
+  assert.equal((await deliver()).delivered,true);assert.equal(readFileSync(file(s,'direct.delivery.json'),'utf8'),record);
+  assert.equal(s.calls.submit,1);assert.equal(s.calls.sign,1);
+}));
+
+test('direct delivery: other transaction, other bytes, short output, failed script and odd observations release nothing',()=>run(async s=>{
+  const {paid,report}=await payDirect(s);
+  const other=c.createParameterReport({network:'preprod',point:{slot:'1',blockHash:'88'.repeat(32)},
+    parameters:{maxTxSize:'1',minFeeCoefficient:'1',minFeeConstant:'1',coinsPerUtxoByte:'1'}});
+  const output={index:'1',address:T.payTo,lovelace:T.amount,assets:{},datumHash:null};
+  const seen=(extra={})=>async()=>({kind:'included',point:{slot:'1',blockHash:'77'.repeat(32)},depth:'5',success:true,outputs:[output],...extra});
+  await assert.rejects(c.deliverDirect(seen(),s.directory,report,'ab'.repeat(32)),{code:'INVALID_INPUT'});
+  await assert.rejects(c.deliverDirect(seen(),s.directory,other,paid.txId),{code:'INVALID_INPUT'});
+  await assert.rejects(c.deliverDirect(seen(),s.directory,{...report,resource:other.resource},paid.txId),{code:'INVALID_INPUT'});
+  for(const extra of [{outputs:[{...output,lovelace:'1999999'}]},{outputs:[output,{...output,index:'2'}]},{success:false},
+    {kind:'conflicting',success:null,outputs:[]},{depth:'1'}])
+    assert.equal((await c.deliverDirect(seen(extra),s.directory,report,paid.txId)).delivered,false);
+  assert.equal(existsSync(file(s,'direct.delivery.json')),false);
+}));
+
+test('direct delivery: an attempt that froze nothing needs the hash recorded from its run',()=>run(async s=>{
+  const {paid,report}=await payDirect(s);
+  // As written by the pinned 2f4b0e1 script: no resourceHash in the marker and no quote file.
+  const {resourceHash,...old}=JSON.parse(readFileSync(file(s,'direct.json'),'utf8'));
+  writeFileSync(file(s,'direct.json'),JSON.stringify(old));unlinkSync(file(s,'direct.quote.json'));
+  s.chain.addTx({hash:paid.txId,inputs:[{ref:paid.inputRef}],outputs:[{address:T.payTo,amount:[{unit:'lovelace',quantity:T.amount}]}]});
+  s.passSlots(5);
+  await assert.rejects(c.deliverDirect(s.provider.observe,s.directory,{resource:report.resource,resourceHash:'00'.repeat(32)},paid.txId),{code:'INVALID_INPUT'});
+  assert.equal((await c.deliverDirect(s.provider.observe,s.directory,report,paid.txId)).delivered,true);
 }));
