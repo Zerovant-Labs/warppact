@@ -3021,6 +3021,22 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E03-P-DIRECT-FALLBACK",
+  "revision": "WP-PLAN-R2 (D13)",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T08:19:18Z",
+  "decision": "DEC-E03-P-DIRECT-FALLBACK",
+  "txId": "fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739",
+  "tlReport": "exit 0, submission acknowledged, disposition included, x402=false, delivery=null, resourceHash b23db44991c8e29a4972bb5fa2565de57ac144df4d8334e08a5ed783bdab6c59.",
+  "leadVerification": "Koios: block 5519791 b6c7e43e169a0653…, slot 141380298 (validity 141380260–141380380), tip 5519798 (depth >= 2). Inputs eabfae17…#0 (28000000) and #2 (4505529) only; collateral 554d0e6e…#1 not consumed; no mint; fee 494061. #0 account successor 26000000 + one 34e38b24…cc3a.5750, datum seq 3, spent 4000000, ceiling 10000000, cap 3000000, enabled, delegate/merchant/expiry unchanged; #1 merchant addr_test1vpdxugvj…n47xz exactly 2000000 plain ADA; #2 delegate change 4011468 (next fee UTxO). Value conserved. Probe c45adba3… still absent. E07-D account, fee headroom, owner collateral and owner change unspent.",
+  "status": "Authorized direct ADA fallback payment with a merchant quote and resource hash; NOT x402. Merchant delivery not exercised (delivery=null). Remaining authority 6000000 of 10000000. The running signer still holds pool fee eabfae17…#2 (now spent); any further Pay needs a new rotation and restart, not authorized.",
+  "downstream": "E03-T03 START still needs G2 (E02-T03 PR pending review). No further payment or signer restart authorized."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
