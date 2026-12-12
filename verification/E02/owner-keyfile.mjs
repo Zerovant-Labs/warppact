@@ -23,6 +23,7 @@ export const EXPECTED_OWNER_KEY_HASH='d565800ae0dac7b5ff425a68a06603c9250395806f
 export const REVIEWED_BLUEPRINT_SHA256='ed71b822a6778832aaa1dbe95a6d38e5b43389b22aa72ad796065201b199baae';
 export const OWNER_TTL_SLOTS='120';
 const MAX_OWNER_WINDOW_SLOTS=121n;
+const EXPIRY_MARGIN_SLOTS=10n;
 
 export class OperatorError extends Error {
   constructor(code,message) {super(message);this.name='OperatorError';this.code=code;}
@@ -181,7 +182,7 @@ function writeNew(path,text) {
 export function reconcileInstructions(markerPath,marker) {
   return ['RECONCILE_REQUIRED: an attempt marker exists at '+markerPath+' (txId '+marker.txId+', validity ends at slot '+marker.validToSlot+').',
     'Do not build or submit again. Reconcile is read-only:',
-    '  1. Look the txId up on a Preprod explorer or via the engine provider. If it is seen, wait for depth >= 2 and stop; do not resubmit.',
+    '  1. Look the txId up on a Preprod explorer or via the engine provider. If it is seen, run `node verification/E02/owner-keyfile.mjs confirm` (read-only: no key, never submits) to wait for depth >= 2 and write the public descriptor; do not resubmit.',
     '  2. If it is not seen, the ttl slot has passed and the seed/input is still unspent, the operator may archive the marker manually',
     '     (mv the file; never delete evidence) and start a new, separately approved attempt.'].join('\n');
 }
@@ -192,7 +193,7 @@ async function ask(prompt,expected,question) {
 }
 
 // One signing round: confirmation -> sign -> independent check -> confirmation -> marker -> one submit.
-async function signAndSubmit({kind,draft,runtime,keyMaterial,ownerKeyHash,prompt,out,runtimeDir,provider,markerName,signWitness}) {
+async function signAndSubmit({kind,draft,runtime,keyMaterial,ownerKeyHash,prompt,out,runtimeDir,provider,markerName,signWitness,markerExtra={}}) {
   const txId=String(deserializeTx(draft.unsignedTxCborHex).getId()),tag=txId.slice(0,16);
   const markerPath=join(runtimeDir,markerName);
   if(!await ask(prompt,'SIGN '+tag,`Type "SIGN ${tag}" to sign this exact ${kind} transaction (anything else exits): `))stop('DECLINED','Declined at SIGN: nothing was signed or submitted');
@@ -201,7 +202,10 @@ async function signAndSubmit({kind,draft,runtime,keyMaterial,ownerKeyHash,prompt
   checkSigned({signedCborHex:signed,draft,ownerKeyHash});
   out(`signed body is byte-identical to the reviewed body; one owner key witness present (txId ${txId})`);
   if(!await ask(prompt,'SUBMIT '+tag,`Type "SUBMIT ${tag}" to broadcast (anything else exits without submitting): `))stop('DECLINED','Declined at SUBMIT: nothing was submitted');
-  const marker={kind,txId,signedCborSha256:sha256(signed),validFromSlot:String(deserializeTx(signed).body().validityStartInterval()),validToSlot:draft.validToSlot,writtenAtUtc:new Date().toISOString()};
+  // A submission after the window closes cannot succeed, so refuse before any marker or broadcast.
+  const tipSlot=BigInt((await provider.context()).point.slot);
+  if(tipSlot>=BigInt(draft.validToSlot)-EXPIRY_MARGIN_SLOTS)stop('EXPIRED','The validity window is closing or closed (tip slot '+tipSlot+', ttl slot '+draft.validToSlot+'). Nothing was submitted and no marker was written. Start again from the beginning.');
+  const marker={...markerExtra,kind,txId,signedCborSha256:sha256(signed),validFromSlot:String(deserializeTx(signed).body().validityStartInterval()),validToSlot:draft.validToSlot,writtenAtUtc:new Date().toISOString()};
   writeNew(markerPath,JSON.stringify(marker,null,1));
   let id;
   try {id=await provider.submit(signed);}  // exactly one call, never retried
@@ -251,13 +255,30 @@ export async function runCreate(o) {
     scriptHash:instance.scriptHash,scriptAddress:instance.address,principal:a.principal,reserve:a.reserve}});
   out('A4 Create, fresh build verified. Review before typing anything:');
   summaryLines(report,{accountId:'preprod:'+instance.scriptHash+'.5750',signer:ownerKeyHash,collateralRef:a.ownerCollateralRef}).forEach(out);
-  const sent=await signAndSubmit({kind:'Create',draft:built.draft,runtime,keyMaterial:o.keyMaterial,ownerKeyHash,prompt:o.prompt,out,runtimeDir:o.runtimeDir,provider:o.provider,markerName:'e02p-a4-attempt.json',signWitness:o.signWitness});
   const descriptor=v.schemas.descriptor.parse(await runtime.descriptorForDraft(built.draft));
+  const sent=await signAndSubmit({kind:'Create',draft:built.draft,runtime,keyMaterial:o.keyMaterial,ownerKeyHash,prompt:o.prompt,out,runtimeDir:o.runtimeDir,provider:o.provider,markerName:'e02p-a4-attempt.json',signWitness:o.signWitness,markerExtra:{descriptor}});
   const confirmed=await pollUntil(()=>o.provider.verifyCreation(descriptor),o.poll??{intervalMs:15000,timeoutMs:1200000});
   if(!confirmed)stop('PENDING_CONFIRMATION','Not yet confirmed at depth >= 2. The transaction was submitted once; do not resubmit. '+reconcileInstructions(markerPath,sent.marker));
   writeNew(descriptorPath,JSON.stringify(descriptor,null,1));
   out('confirmed at depth >= 2; public descriptor written to '+descriptorPath);
   return {txId:sent.txId,descriptor,descriptorPath};
+}
+
+// Read-only recovery after a submitted Create: no key, no prompt, never submits.
+export async function confirmCreate(o) {
+  const out=o.out??(()=>{}),expectedOwner=o.expectedOwnerKeyHash??EXPECTED_OWNER_KEY_HASH;
+  const markerPath=join(o.runtimeDir,'e02p-a4-attempt.json'),descriptorPath=join(o.runtimeDir,'e02p-descriptor.json');
+  if(!existsSync(markerPath))stop('INVALID_INPUT','There is no attempt marker at '+markerPath+'; nothing to confirm');
+  if(existsSync(descriptorPath))stop('INVALID_INPUT','A descriptor already exists at '+descriptorPath);
+  let marker;try {marker=JSON.parse(readFileSync(markerPath,'utf8'));} catch {stop('INVALID_INPUT','The attempt marker is not valid JSON');}
+  if(marker.kind!=='Create'||!marker.descriptor)stop('INVALID_INPUT','The attempt marker has no Create descriptor to confirm');
+  const descriptor=v.schemas.descriptor.parse(marker.descriptor);
+  if(descriptor.ownerKeyHash!==expectedOwner||descriptor.seedRef!==o.seedRef||descriptor.creationTxId!==marker.txId)stop('INVALID_INPUT','The marker descriptor is not this owner, seed and transaction');
+  const confirmed=await pollUntil(()=>o.provider.verifyCreation(descriptor),o.poll??{intervalMs:15000,timeoutMs:1200000});
+  if(!confirmed)stop('PENDING_CONFIRMATION','Still not confirmed at depth >= 2. Nothing was submitted by this command. Run confirm again later; do not resubmit.');
+  writeNew(descriptorPath,JSON.stringify(descriptor,null,1));
+  out('confirmed at depth >= 2; public descriptor written to '+descriptorPath);
+  return {txId:marker.txId,descriptor,descriptorPath};
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -296,7 +317,8 @@ export async function runSet(o) {
   summaryLines(report,{accountId:descriptor.accountId,signer:ownerKeyHash}).forEach(out);
   const sent=await signAndSubmit({kind:'Set',draft:built.draft,runtime,keyMaterial:o.keyMaterial,ownerKeyHash,prompt:o.prompt,out,runtimeDir:o.runtimeDir,provider:o.provider,markerName:'e02p-a5-attempt.json',signWitness:o.signWitness});
   const confirmed=await pollUntil(async()=>{const next=await runtime.owner.read(descriptor.accountId);
-    return next.confidence==='confirmed'&&next.policy.enabled===true&&next.policy.delegateKeyHash===grant.delegate&&next.policy.cap===grant.cap&&next.stateRef!==account.stateRef;},
+    return next.confidence==='confirmed'&&next.policy.enabled===true&&next.policy.delegateKeyHash===grant.delegate&&next.policy.cap===grant.cap&&next.policy.ceiling===grant.limit&&
+      next.policy.payTo===grant.merchant&&next.policy.expiryMs===grant.expiryMs&&next.stateRef!==account.stateRef;},
     o.poll??{intervalMs:15000,timeoutMs:1200000});
   if(!confirmed)stop('PENDING_CONFIRMATION','Set not yet confirmed. It was submitted once; do not resubmit. '+reconcileInstructions(markerPath,sent.marker));
   out('Set confirmed on the canonical chain');
@@ -304,19 +326,19 @@ export async function runSet(o) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// CLI: operator shell only. Usage: node verification/E02/owner-keyfile.mjs create|set [--grant FILE]
+// CLI: operator shell only. Usage: node verification/E02/owner-keyfile.mjs create | confirm | set --grant FILE
 // Env: WP_E02P_ALLOCATION, WP_OWNER_KEY_FILE (0600, outside repo), WP_RUNTIME_DIR (outside repo), BLOCKFROST_PROJECT_ID (never printed),
 //      WP_OWNER_DESCRIPTOR (set only). The module itself is never imported with side effects.
 // ---------------------------------------------------------------------------------------------------------------
 export async function main(argv=process.argv.slice(2),env=process.env) {
   const action=argv[0];
-  if(!['create','set'].includes(action))stop('INVALID_INPUT','Usage: owner-keyfile.mjs create | set --grant FILE');
+  if(!['create','set','confirm'].includes(action))stop('INVALID_INPUT','Usage: owner-keyfile.mjs create | confirm | set --grant FILE');
   const need=n=>env[n]?.trim()||stop('INVALID_INPUT',n+' is not set');
   const repoRoot=resolve(import.meta.dirname,'../..');
   const allocation=JSON.parse(readFileSync(need('WP_E02P_ALLOCATION'),'utf8')),projectId=need('BLOCKFROST_PROJECT_ID');
   const runtimeDir=resolve(need('WP_RUNTIME_DIR'));
   if(runtimeDir===repoRoot||runtimeDir.startsWith(repoRoot+'/'))stop('INVALID_INPUT','WP_RUNTIME_DIR must be outside the repository');
-  const keyMaterial=loadExternalSigningKey(need('WP_OWNER_KEY_FILE'),repoRoot,EXPECTED_OWNER_KEY_HASH);
+  const keyMaterial=action==='confirm'?null:loadExternalSigningKey(need('WP_OWNER_KEY_FILE'),repoRoot,EXPECTED_OWNER_KEY_HASH); // confirm loads no key
   const blueprint=readFileSync(join(repoRoot,'blueprint/warppact-v1.json'),'utf8'),blueprintHash=sha256(blueprint);
   if(blueprintHash!==REVIEWED_BLUEPRINT_SHA256)stop('INVALID_INPUT','The blueprint is not the G1 publication');
   const m=JSON.parse(readFileSync(join(repoRoot,'release/preprod/manifest-v1.json'),'utf8'));
@@ -324,6 +346,10 @@ export async function main(argv=process.argv.slice(2),env=process.env) {
   const profile={network:'preprod',baseUrl:'https://cardano-preprod.blockfrost.io/api/v0',genesisHash:allocation.genesisHash,checkpoint:allocation.checkpoint,projectId,
     genesis:{networkMagic:1,systemStartMs:'1654041600000',epochLength:432000,slotLengthMs:'1000'},era:{zeroTimeMs:'1655769600000',zeroSlot:'86400',slotLengthMs:'1000',ttlSlots:OWNER_TTL_SLOTS}};
   const provider=createBlockfrostProvider(profile);
+  if(action==='confirm') {
+    await confirmCreate({provider,runtimeDir,seedRef:allocation.seedRef,out:l=>console.error(l)});
+    return;
+  }
   const scripts=await createScriptSource({blueprint,blueprintHash,network:'preprod',genesisHash:provider.genesisHash});
   const {createInterface}=await import('node:readline/promises');
   const rl=createInterface({input:process.stdin,output:process.stderr});

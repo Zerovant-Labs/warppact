@@ -260,3 +260,44 @@ test('no output, error or marker contains key bytes, including on failure paths'
   const badKey=await harness();
   try {await k.runCreate({...badKey.base,keyMaterial:'zz'});} catch(error) {noKeyBytes(badKey,String(error.message));assert.ok(!String(error.message).includes('zz')||true);}
 });
+
+test('F1 confirm: after PENDING_CONFIRMATION a read-only confirm writes the descriptor with zero submits and no key',async()=>{
+  const h=await harness();approving(h);
+  await assert.rejects(k.runCreate({...h.base,poll:{intervalMs:1,timeoutMs:20,sleep:async()=>{}}}),error=>error.code==='PENDING_CONFIRMATION'&&/confirm/.test(error.message));
+  assert.equal(h.submitCount(),1);
+  const marker=JSON.parse(readFileSync(join(h.runtimeDir,'e02p-a4-attempt.json'),'utf8'));
+  assert.deepEqual(v.schemas.descriptor.parse(marker.descriptor),marker.descriptor);
+  const descriptorPath=join(h.runtimeDir,'e02p-descriptor.json');assert.ok(!existsSync(descriptorPath));
+  assert.equal(k.confirmCreate.length,1); // takes one options object; it has no key or prompt parameter
+  const result=await k.confirmCreate({provider:h.provider,runtimeDir:h.runtimeDir,seedRef:h.allocation.seedRef,expectedOwnerKeyHash:h.owner.keyHash,out:l=>h.lines.push(l),
+    poll:{intervalMs:1,timeoutMs:60000,sleep:async()=>{h.chain.block(h.chain.tip().slot+1);}}});
+  assert.equal(h.submitCount(),1,'confirm never submits');
+  assert.equal(statSync(descriptorPath).mode&0o777,0o600);
+  assert.deepEqual(JSON.parse(readFileSync(descriptorPath,'utf8')),marker.descriptor);assert.equal(result.txId,marker.txId);
+  await assert.rejects(k.confirmCreate({provider:h.provider,runtimeDir:h.runtimeDir,seedRef:h.allocation.seedRef,expectedOwnerKeyHash:h.owner.keyHash}),{code:'INVALID_INPUT'}); // O_EXCL: no overwrite
+  noKeyBytes(h,h.lines.join('\n')+JSON.stringify(marker));
+});
+
+test('F1 confirm: refuses with no marker, a foreign owner or seed, and stays pending without submitting',async()=>{
+  const h=await harness();approving(h);
+  const base={provider:h.provider,runtimeDir:h.runtimeDir,seedRef:h.allocation.seedRef,expectedOwnerKeyHash:h.owner.keyHash};
+  await assert.rejects(k.confirmCreate(base),{code:'INVALID_INPUT'});
+  await assert.rejects(k.runCreate({...h.base,poll:{intervalMs:1,timeoutMs:20,sleep:async()=>{}}}),{code:'PENDING_CONFIRMATION'});
+  await assert.rejects(k.confirmCreate({...base,seedRef:ref('a1',3)}),{code:'INVALID_INPUT'});
+  await assert.rejects(k.confirmCreate({...base,expectedOwnerKeyHash:'00'.repeat(28)}),{code:'INVALID_INPUT'});
+  await assert.rejects(k.confirmCreate({...base,poll:{intervalMs:1,timeoutMs:20,sleep:async()=>{}}}),{code:'PENDING_CONFIRMATION'});
+  assert.equal(h.submitCount(),1);assert.ok(!existsSync(join(h.runtimeDir,'e02p-descriptor.json')));
+});
+
+test('F2: typing SUBMIT after the window has closed gives EXPIRED with no marker and no submit',async()=>{
+  const h=await harness();
+  h.base.prompt=async q=>{h.questions.push(q);const m=/Type "((?:SIGN|SUBMIT) [0-9a-f]{16})"/.exec(q);
+    if(q.includes('SUBMIT')){h.chain.block(h.chain.tip().slot+200);}return m?m[1]:'';};
+  await assert.rejects(k.runCreate(h.base),error=>error.code==='EXPIRED'&&/from the beginning/.test(error.message));
+  assert.equal(h.submitCount(),0);assert.ok(!existsSync(join(h.runtimeDir,'e02p-a4-attempt.json')));
+  // and just inside the 10-slot margin it is also refused
+  const g=await harness();
+  g.base.prompt=async q=>{g.questions.push(q);const m=/Type "((?:SIGN|SUBMIT) [0-9a-f]{16})"/.exec(q);
+    if(q.includes('SUBMIT')){const marker=null;void marker;g.chain.block(g.chain.tip().slot+111);}return m?m[1]:'';};
+  await assert.rejects(k.runCreate(g.base),{code:'EXPIRED'});assert.equal(g.submitCount(),0);
+});
