@@ -3472,6 +3472,64 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "G7-ACCEPTANCE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T17:31:37.228514+00:00",
+  "scope": "PASSED only within AUTH-G7-READONLY-CONSOLE: read-only live console verification of the G6 SDK/MCP operation plus one pairing flow. No payment, no owner wallet mutation. This is not acceptance of the full E06-T03 owner lifecycle.",
+  "authorization": "AUTH-G7-READONLY-CONSOLE; the technical lead's option A decision for PR #78 and one further pairing code for the rerun (12 Dec).",
+  "runs": [
+    {
+      "run": 1,
+      "startedUTC": "2026-12-12T17:00:30Z",
+      "result": "FAILED at the receipt view (2 pass, 1 fail)",
+      "cause": "off-chain/web/src/main.ts mounts the live console with receipts:null by design (receipts need an agent credential the console never holds), so the receipt route shows 'Receipt unavailable'; the E06-T03 test wrongly expected #wp-receipt-amount. Gateway refused nothing."
+    },
+    {
+      "run": 2,
+      "startedUTC": "2026-12-12T17:08:16Z",
+      "head": "f6ba752 (PR #78, merged as c1f86a24f9f9cc495cfe450de16328ff7a2e93a9)",
+      "result": "PASSED: 3 tests, 3 pass, 0 fail, 0 skipped",
+      "pairing": "last authorized code, used once, file deleted, never printed or logged"
+    }
+  ],
+  "runtime": "Console from develop 20bb5d8 (release/frontend.mjs, existing-account mode, no owner service) on 127.0.0.1:8541, proxying to the G6 gateway on 8540 (pinned runtime 1ea5aa620c4048169d9c6748f3ed72a4206b48a1). Console /health 200; its body reports ready:false because the owner upstream was deliberately not started.",
+  "verified": {
+    "network": "preprod badge, no fixture badge",
+    "account": "preprod:34e38b24a09e7665458d89b346f8b6504f2218a0ad6f69747996cc3a.5750",
+    "activity": "G6 operation 92ef7aed-43bd-4b09-b7ac-878e9d3aa86c shown Payment Confirmed, Delivery Delivered, tx b7983b098be67eae61993e767c9738e424908013410251d48e5b09ed18731ec6; one card; no unsettled operation shown as success",
+    "receiptRoute": "'Receipt unavailable' notice, no receipt fields, no canonical success wording, no x402 claim",
+    "leadCheck": "Lead agent re-hashed all evidence files, matched opId and txId to G6-ACCEPTANCE and inspected the 375px receipt-route screenshot."
+  },
+  "receipt": "NOT_SHOWN_BY_CONSOLE. Receipt evidence is the G6 SDK/MCP receipt recorded at G6-ACCEPTANCE, not this run.",
+  "notRun": "Live console revoke and recover (NOT_RUN). Owner lifecycle evidence remains the G2-G5 records in their original environment and scope; not restated as live G7.",
+  "requirementStatus": {
+    "P0-09": "PARTIAL against the original full owner lifecycle requirement (live revoke/recover and console receipt display not demonstrated in G7)",
+    "P0-07": "INCOMPLETE (x402 not implemented; direct ADA fallback only)",
+    "WP-13/WP-16": "unchanged: in-process and Yaci scope only"
+  },
+  "evidence": "Host H1, outside Git, /Users/integral0830/warppact-ops/g7/evidence: e06-t03-activity-desktop.png 335bff0bd1e6c99687188a83818d852fe4a9168ea04524dda7dc5929fe9cb80f, e06-t03-activity-phone.png b093e69e262b6795b668cb0429e09c682827e1f4563827a85be93f2509d49ed5, e06-t03-receipt-route-desktop.png e169401041117c567ec82debbd45a11ebf41ebee6b435750a89f35f66161795f, e06-t03-receipt-route-phone.png 8f31f3cbcd162d8bc89abdbc12237a5c4a0e2667e40fca855ac411de3a1986b0, e06-t03-summary.json 52300a0588b01eece8a30f1b2956ace3d17184584fd8b42c511e35eff00e4aaf; redacted run log b6babe7e1e73dbb346929fa79acd1f8d6db6d66f91e4c611b3cc9f5bb409f1b8.",
+  "services": "Console, gateway and signer stopped at 17:09:31Z; no live service running.",
+  "canonicalStatus": "Direct ADA payment confirmed and resource delivered (authorized fallback; not x402). x402 commerce is incomplete (P0-07).",
+  "released": "E07-T03 released: final mandatory-feature assessment and explicit limitations before G8."
+}
+```
+
+```json
+{
+  "id": "FU-CI-YACI-FAUCET",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "OPEN",
+  "recordedAtUTC": "2026-12-12T17:31:37.228514+00:00",
+  "issue": "CI strict job intermittently fails in the scaffold src/contract.integration.test.ts with Yaci devnet faucet 'Topup failed' or 'timed out waiting for the devnet node and indexer', before team code runs. Seen on PRs #75, #78, #80, #81 (12 Dec); reruns pass.",
+  "handling": "Rerun failed jobs only when the log shows this signature; any other strict failure blocks. Assigned to E07 for the G8 CI assessment."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
