@@ -1,4 +1,4 @@
-import {verifyReceipt,resourceBytes,type Delivery,type Operation,type Phase,type Receipt} from '@warppact/v1';
+import {ContractError,parseJson,schemas,verifyReceipt,resourceBytes,type ActivityPage,type Delivery,type Operation,type Phase,type Receipt} from '@warppact/v1';
 import {h,amount,code,field,list,notice} from './ui.js';
 import {href} from './routes.js';
 
@@ -55,4 +55,51 @@ export async function receiptView(input:Receipt):Promise<HTMLElement> {
  const preview=resourcePreview(receipt);
  if(preview)section.append(h('h3',null,'Delivered resource'),preview);
  return section;
+}
+
+// Same-origin JSON calls through the console server (src/index.ts). Anything that is not a V1 JSON
+// answer (an HTML fallback page, a proxy error, an unknown shape) fails closed as unavailable.
+export type Fetch=(input:string,init:RequestInit)=>Promise<Response>;
+const MAX_RESPONSE=1<<20;
+export async function callService<T>(send:Fetch,path:string,body:unknown,read:(value:unknown)=>T):Promise<T> {
+ const unavailable=()=>new ContractError('PROVIDER_UNAVAILABLE','The local service is not reachable');
+ let text:string,ok:boolean;
+ try{
+  const response=await send(path,{method:body===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',redirect:'error',
+   ...(body===undefined?{}:{headers:{'content-type':'application/json'},body:JSON.stringify(body)})});
+  if(!/^application\/json\b/i.test(response.headers.get('content-type')??''))throw unavailable();
+  ok=response.ok;text=await response.text();
+ }catch{throw unavailable();}
+ if(text.length>MAX_RESPONSE)throw unavailable();
+ let envelope;
+ try{
+  const value=parseJson(text);
+  if(ok)return read(value);
+  envelope=schemas.error.parse(value);
+ }catch{throw unavailable();}
+ throw new ContractError(envelope.code,envelope.message,envelope.opId,envelope.retryable);
+}
+
+// One-time codes. Each service issues its own; neither is ever stored by the console.
+export type PairTarget='owner'|'activity';
+export type Pair=(target:PairTarget,code:string)=>Promise<void>;
+export function normalizeCode(target:PairTarget,raw:string):string|null {
+ const code=raw.replace(/[\s-]/g,'');
+ if(target==='owner')return /^[0-9a-f]{64}$/i.test(code)?code.toLowerCase():null;
+ return /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{12}$/i.test(code)?code.toUpperCase():null;
+}
+
+// Read-only activity from the gateway's paired owner routes. It can sign nothing.
+export function activityClient(send:Fetch):{pair(code:string):Promise<void>;activity(accountId:string,cursor:string|null):Promise<ActivityPage>} {
+ return {
+  pair:code=>callService(send,'/gateway/owner/v1/session',{code},value=>{
+   if(typeof (value as {accountId?:unknown}|null)?.accountId!=='string')throw new Error('shape');
+  }),
+  activity:(accountId,cursor)=>callService(send,
+   `/gateway/owner/v1/activity/${encodeURIComponent(accountId)}${cursor===null?'':`?cursor=${encodeURIComponent(cursor)}`}`,undefined,value=>{
+    const page=schemas.activity.parse(value);
+    if(page.items.some(op=>op.accountId!==accountId))throw new Error('scope');
+    return page;
+   }),
+ };
 }

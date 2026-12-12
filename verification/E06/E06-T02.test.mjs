@@ -11,6 +11,7 @@ import {createServer} from 'node:http';
 import {existsSync,readFileSync} from 'node:fs';
 import {build} from 'esbuild';
 import {chromium} from 'playwright';
+import {buildOnce} from '../E02/fixtures.mjs';
 
 const WEB='off-chain/web',OUT=`${WEB}/dist/e06-t02`;
 const PORT=Number(process.env.WP_WEB_PORT??8561)+1;
@@ -24,13 +25,13 @@ const PREVIEW_LOVELACE=3000000n;
 let server,browser,owner,v1;
 
 function tsc(project){
- const r=spawnSync(process.execPath,['node_modules/typescript/bin/tsc','-p',project],{encoding:'utf8'});
+ const r=spawnSync(process.execPath,['node_modules/typescript/bin/tsc','--noEmit','-p',project],{encoding:'utf8'});
  assert.equal(r.status,0,`tsc -p ${project}\n${r.stdout}${r.stderr}`);
 }
 
 before(async()=>{
  assert.ok(existsSync(`${WEB}/index.html`),'run from the repository root');
- tsc('shared/v1');
+ await buildOnce(); // V1 and the engine browser entry the console imports
  tsc(WEB);
  const common={bundle:true,target:'es2022',logLevel:'silent'};
  await build({...common,entryPoints:[`${WEB}/tests/fixture-entry.ts`],outfile:`${OUT}/fixture/app.js`,format:'esm',platform:'browser'});
@@ -60,14 +61,15 @@ function walletScript(variant){
  return `(()=>{const v=${JSON.stringify(variant)};if(v==='none')return;
  window.wpCalls=[];let reads=0;
  const utxo='82825820'+'44'.repeat(32)+'00'+'82581d60'+'11'.repeat(28)+'1a05f5e100';
+ const collateral='82825820'+'aa'.repeat(32)+'00'+'82581d60'+'11'.repeat(28)+'1a3b9aca00';
  window.cardano={testwallet:{name:'Test Wallet',apiVersion:'0.1.0',icon:'',isEnabled:async()=>false,
   enable:async()=>({
    getNetworkId:async()=>0,
    getChangeAddress:async()=>{reads++;return '60'+(v==='switch'&&reads>1?'99'.repeat(28):'11'.repeat(28));},
-   getUtxos:async()=>v==='empty'?[]:[utxo],
-   getCollateral:async()=>[utxo],
+   getUtxos:async()=>v==='empty'?[collateral]:[collateral,utxo],
+   getCollateral:async()=>[collateral],
    signTx:async(tx,partial)=>{window.wpCalls.push(['signTx',tx,partial]);if(v==='decline')throw {code:2,info:'User declined'};return '80';},
-   submitTx:async tx=>{window.wpCalls.push(['submitTx',tx]);return '${SUBMITTED}';},
+   submitTx:async tx=>{window.wpCalls.push(['submitTx',tx]);if(v==='refuse')throw {code:1,info:'Refused'};if(v==='lost')throw {code:2,info:'Failure'};return '${SUBMITTED}';},
   })}};})();`;
 }
 
@@ -202,6 +204,26 @@ test('sign_refused: declined signature submits nothing and returns to the form',
  await page.waitForSelector('#wp-action-dialog:not([open])',{state:'attached'});
  assert.equal(await page.locator('#wp-submissions').count(),0);
  await close();
+});
+
+test('submit_outcome: only an explicit refusal says nothing was sent; anything else stays unknown',async()=>{
+ const r=await open(`/accounts/${ENC}`,{wallet:'refuse'});
+ await connect(r.page);await openAction(r.page,'wp-action-fund');
+ await r.page.fill('#wp-fund-principal','1');
+ await r.page.click('#wp-action-dialog button[type="submit"]');await r.page.click('#wp-sign');
+ await r.page.waitForSelector('.notice:has-text("Submission refused")');
+ await r.close();
+ const u=await open(`/accounts/${ENC}`,{wallet:'lost'});
+ await connect(u.page);await openAction(u.page,'wp-action-fund');
+ await u.page.fill('#wp-fund-principal','1');
+ await u.page.click('#wp-action-dialog button[type="submit"]');await u.page.click('#wp-sign');
+ await u.page.waitForSelector('#wp-outcome-unknown');
+ assert.match(await text(u.page,'#wp-outcome-unknown'),/outcome unknown[\s\S]*Do not repeat/i);
+ assert.equal(await u.page.locator('#wp-submitted').count(),0,'never shown as submitted');
+ await u.page.click('#wp-done');
+ await u.page.waitForSelector('#wp-submissions');
+ assert.match(await text(u.page,'#wp-submissions'),/Fund account \(outcome unknown\)/);
+ await u.close();
 });
 
 test('stale_sequence_forces_review: a state change after review blocks signing',async()=>{
