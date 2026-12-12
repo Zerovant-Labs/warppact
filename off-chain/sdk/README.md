@@ -48,12 +48,14 @@ The example below exercises the x402-shaped fixture path. It does not demonstrat
 WP_AGENT_TOKEN_FILE=... WP_GATEWAY_PORT=... node off-chain/sdk/examples/purchase.mjs <accountId> [intentKey]
 ```
 
-Direct ADA integration uses `verification/E05/E05-T03.test.mjs`. Its default run uses the real gateway with a scripted chain, including a lost submission acknowledgement, MCP restart, identical-key replay, denial and redaction. Every transaction in this mode is fabricated. A direct receipt has `delivery:"none"` and null resource/hash fields; it does not establish merchant delivery.
+Direct ADA integration uses `verification/E05/E05-T03.test.mjs`. Its default run uses the real gateway with a scripted chain and merchant, including a lost submission acknowledgement, MCP restart, identical-key replay, denial and redaction. Every transaction in this mode is fabricated.
 
-The live path requires an accepted G5 ledger record releasing E05-T03, its full producer SHA already merged locally, and the E04 operator's tested devnet handoff. Set `WP_E05_T03_RUN=devnet`, `WP_NETWORK=devnet`, `WP_E05_G5_SHA`, `WP_E05_ACCOUNT`, `WP_E05_AMOUNT`, `WP_E05_PAY_TO`, `WP_E05_INTENT_KEY`, `WP_E05_DENIED_KEY`, `WP_AGENT_TOKEN_FILE`, `WP_E05_READ_TOKEN_FILE` and `WP_GATEWAY_PORT` in the operator shell, then run:
+A direct payment of exactly the reference merchant's price to its address buys `report-v1`: the receipt then reports `delivery` and the resource hash. Any other direct payment has `delivery:"none"` and no resource. This is not x402.
+
+The live path pays on Preprod and fails closed unless the ledger holds `G5-ACCEPTANCE` releasing E05-T03 and an approved `AUTH-E05-T03…` record naming the account, merchant and price, with the gateway running. Build first (`npm ci`, `just build`), then set `WP_E05_T03_RUN=preprod`, `WP_NETWORK=preprod`, `WP_E05_G5_SHA` (the G5 producer pin, already merged), `WP_E05_AUTH_ID`, `WP_E05_ACCOUNT`, `WP_E05_INTENT_KEY`, `WP_E05_DENIED_KEY`, `WP_E05_MARKER_FILE`, `WP_AGENT_TOKEN_FILE`, `WP_E05_READ_TOKEN_FILE` and `WP_GATEWAY_PORT`, and run from the repository root:
 
 ```sh
 node --test verification/E05/E05-T03.test.mjs
 ```
 
-The intent keys must be distinct persisted UUIDv4 values. The read token must belong to a separate read-only principal on the same account. The runner rejects Preprod and missing release settings before connecting. It prints a sanitized summary; keep the original payment key after any interrupted or unknown outcome. Resource delivery and live fault-injected reconciliation still require E04's separate handoff evidence; this runner cannot qualify them from a direct receipt.
+The intent keys are distinct persisted UUIDv4 values. The read token belongs to a separate read-only principal on the same account. The marker file is created just before the payment and binds the authorization to its key: keep it, and after any interrupted or unknown outcome run again with the same settings, which only replays that request.
