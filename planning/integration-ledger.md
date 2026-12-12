@@ -2412,6 +2412,22 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "DEC-CI-OPTIMIZATION",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "IN_PROGRESS",
+  "recordedAtUTC": "2026-12-12T01:45:47Z",
+  "approvedBy": "technical lead",
+  "p0": "strict needs classify only (if classify succeeded); ci-required unchanged. Lead PR #55 (281d8f7) was correctly refused by the trusted ownership check because verify.yml and E07-T01 are E07-owned; PR closed, commit reverted on foundation/f0 (86b8b18); identical patch reassigned to E07 (path owner).",
+  "p0Evidence": "E07-T01 10/10, mutation 1 fail; evaluateRequiredGate fail-closed for fast failure/cancel, strict cancel, classify failure, required NOT_RUN.",
+  "baseline": "run 48910685417: classify 12 s, fast 374 s, strict 600 s, ci-required 10 s; wall 1009 s.",
+  "p2Profile": "strict step 576 s: just build 29 s; Aiken rebuild 13 s and aiken test 47 s; E01 node suites 20 s; MeshJS unit 18 s; Yaci start 56 s; scaffold contract.integration.test.ts 373 s (two setPaused cycles each waiting PROPOSE_TTL_MS=180 s, about 360 s); post suites 16 s.",
+  "p2Candidates": "(1) off-chain/src (lead-owned) devnet test: shorter proposal TTL on devnet only, about 300 s saving; needs TL decision because it is scaffold behaviour. (2) Duplicate Aiken compiles in just test (about 25 s). (3) Strict artifact misses devnet/.yaci-devnet.log (upload-artifact excludes hidden files): observability fix, E07-owned."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
