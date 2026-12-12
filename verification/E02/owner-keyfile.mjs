@@ -19,7 +19,7 @@ import * as v from '@warppact/v1';
 import {accountTransition,createBlockfrostProvider,createEngineRuntime,createScriptSource} from '@warppact/engine';
 import {deriveSigningKeyHash,loadExternalSigningKey} from '../../release/frontend.mjs';
 
-export const EXPECTED_OWNER_KEY_HASH='d565800ae0dac7b5ff425a68a06603c9250395806f03fd60b5e7b09a';
+export const EXPECTED_OWNER_PKH='d565800ae0dac7b5ff425a68a06603c9250395806f03fd60b5e7b09a';
 export const REVIEWED_BLUEPRINT_SHA256='ed71b822a6778832aaa1dbe95a6d38e5b43389b22aa72ad796065201b199baae';
 export const OWNER_TTL_SLOTS='120';
 const MAX_OWNER_WINDOW_SLOTS=121n;
@@ -232,7 +232,7 @@ const summaryLines=(report,extra)=>Object.entries({...extra,...report}).map(([k,
 // A4 Create
 // ---------------------------------------------------------------------------------------------------------------
 export async function runCreate(o) {
-  const out=o.out??(()=>{}),expectedOwner=o.expectedOwnerKeyHash??EXPECTED_OWNER_KEY_HASH;
+  const out=o.out??(()=>{}),expectedOwner=o.expectedOwnerKeyHash??EXPECTED_OWNER_PKH;
   const markerPath=join(o.runtimeDir,'e02p-a4-attempt.json'),descriptorPath=join(o.runtimeDir,'e02p-descriptor.json');
   if(existsSync(markerPath))stop('RECONCILE_REQUIRED',reconcileInstructions(markerPath,JSON.parse(readFileSync(markerPath,'utf8'))));
   if(existsSync(descriptorPath))stop('INVALID_INPUT','A descriptor already exists at '+descriptorPath+'; refusing to create a second account');
@@ -266,7 +266,7 @@ export async function runCreate(o) {
 
 // Read-only recovery after a submitted Create: no key, no prompt, never submits.
 export async function confirmCreate(o) {
-  const out=o.out??(()=>{}),expectedOwner=o.expectedOwnerKeyHash??EXPECTED_OWNER_KEY_HASH;
+  const out=o.out??(()=>{}),expectedOwner=o.expectedOwnerKeyHash??EXPECTED_OWNER_PKH;
   const markerPath=join(o.runtimeDir,'e02p-a4-attempt.json'),descriptorPath=join(o.runtimeDir,'e02p-descriptor.json');
   if(!existsSync(markerPath))stop('INVALID_INPUT','There is no attempt marker at '+markerPath+'; nothing to confirm');
   if(existsSync(descriptorPath))stop('INVALID_INPUT','A descriptor already exists at '+descriptorPath);
@@ -285,7 +285,7 @@ export async function confirmCreate(o) {
 // A5 Set (prepared; not run until the TL approves a grant file)
 // ---------------------------------------------------------------------------------------------------------------
 export async function runSet(o) {
-  const out=o.out??(()=>{}),expectedOwner=o.expectedOwnerKeyHash??EXPECTED_OWNER_KEY_HASH;
+  const out=o.out??(()=>{}),expectedOwner=o.expectedOwnerKeyHash??EXPECTED_OWNER_PKH;
   const markerPath=join(o.runtimeDir,'e02p-a5-attempt.json');
   if(existsSync(markerPath))stop('RECONCILE_REQUIRED',reconcileInstructions(markerPath,JSON.parse(readFileSync(markerPath,'utf8'))));
   const a=o.allocation;
@@ -338,7 +338,7 @@ export async function main(argv=process.argv.slice(2),env=process.env) {
   const allocation=JSON.parse(readFileSync(need('WP_E02P_ALLOCATION'),'utf8')),projectId=need('BLOCKFROST_PROJECT_ID');
   const runtimeDir=resolve(need('WP_RUNTIME_DIR'));
   if(runtimeDir===repoRoot||runtimeDir.startsWith(repoRoot+'/'))stop('INVALID_INPUT','WP_RUNTIME_DIR must be outside the repository');
-  const keyMaterial=action==='confirm'?null:loadExternalSigningKey(need('WP_OWNER_KEY_FILE'),repoRoot,EXPECTED_OWNER_KEY_HASH); // confirm loads no key
+  const keyMaterial=action==='confirm'?null:loadExternalSigningKey(need('WP_OWNER_KEY_FILE'),repoRoot,EXPECTED_OWNER_PKH); // confirm loads no key
   const blueprint=readFileSync(join(repoRoot,'blueprint/warppact-v1.json'),'utf8'),blueprintHash=sha256(blueprint);
   if(blueprintHash!==REVIEWED_BLUEPRINT_SHA256)stop('INVALID_INPUT','The blueprint is not the G1 publication');
   const m=JSON.parse(readFileSync(join(repoRoot,'release/preprod/manifest-v1.json'),'utf8'));
