@@ -2957,6 +2957,33 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E03-P",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T08:15:00Z",
+  "decision": "DEC-E03-P-PROBE",
+  "disposition": "Probe completed with a definitive hosted verify FAIL: HTTP 200, isValid false, invalidReason invalid_exact_cardano_payload_phase1_invalid; settle NOT_INVOKED; disposition retired; exit 0. TxId c45adba3e965ae5e4db6923118744d175b6d770c41b9e99efdd00c8c8998c747.",
+  "leadVerification": "Koios 08:14Z: c45adba3… not on chain; account state eabfae17…#0, delegate fee eabfae17…#2 and collateral 554d0e6e…#1 unspent; tip slot 141380017, past the 120-slot validity.",
+  "meaning": "E03-P (probe disposition) is complete; the result is a no-go for hosted x402 with the WarpPact script-funded payer. Root cause of the phase-1 rejection is not established (facilitator-side script-payer support vs. payload shape); no retry is authorized."
+}
+```
+
+```json
+{
+  "id": "B03-NO-GO",
+  "revision": "WP-PLAN-R2 (D12, D13)",
+  "owner": "lead",
+  "state": "RECORDED",
+  "recordedAtUTC": "2026-12-12T08:15:00Z",
+  "approvedBy": "technical lead",
+  "decision": "Per D13 the hosted no-go activates the authorized direct ADA fallback immediately; there is no self-hosted step. P0-07 and G4 are flagged INCOMPLETE for x402: no x402 compliance or live x402 commerce claim may be made. G5/G6/G7 live-commerce claims remain incomplete; demonstrations use authorized direct ADA only, labelled as such.",
+  "fallbackPayment": "Not authorized; request DEC-E03-P-DIRECT-FALLBACK pending."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
