@@ -109,7 +109,7 @@ WarpPact (`Zerovant Labs`) is an agent-native programmable Cardano smart-account
 ### Status and Explicit Incomplete Disclosure (`x402`)
 
 - **x402 commerce (`P0-07` / `G4`) is `INCOMPLETE`:** in `E03-P`, the hosted Preprod facilitator `https://x402.preprod.cardanofoundation.org/verify` definitively rejected the script-backed payment payload (`invalid_exact_cardano_payload_phase1_invalid`, tx candidate `c45adba3e965ae5e4db6923118744d175b6d770c41b9e99efdd00c8c8998c747`). WarpPact makes **no** x402 V0.1 compliance claim.
-- **Commercial fallback:** under `DEC-B03-SELFHOST-REMOVED` (`D13`), the commercial purchase path uses **direct ADA payments fallback** (`fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739` confirmed `2000000` lovelace on Preprod -> `addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz`; live Preprod merchant delivery is not yet exercised).
+- **Canonical commerce status (`PR #67`):** Direct ADA payment confirmed and resource delivered (authorized fallback; not x402). x402 commerce is incomplete (`P0-07`). Transaction: `fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739` (`2000000` lovelace -> `addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz`; authorized operator-run `deliverDirect` at `a61eaa4` verified `delivered=true`, `depth=173`, `resourceHash` `b23db44991c8e29a4972bb5fa2565de57ac144df4d8334e08a5ed783bdab6c59`). Gateway integration (`G5`) remains separate and incomplete.
 - **Pending live integrations:** `E07-T03` (full live Preprod / gateway / MCP / browser CIP-30 E2E) waits for upstream `G5` (`E04`), `G6` (`E05`), and `G7` (`E06`).
 
 ### Published Preprod Addresses and Transactions (`release/preprod/manifest-v1.json`)

@@ -1,6 +1,6 @@
 # WarpPact V0.1 Submission and Release Checklist (E07-R Draft)
 
-Release verification and submission guide for `Zerovant-Labs/warppact` synced to `origin/develop` `c1300db` (`12 December 2026`). Final submission SHA and `E07-T03` / `G8` / `G9` checks remain gated on `G5`, `G6`, and `G7`.
+Release verification and submission guide for `Zerovant-Labs/warppact` synced to `origin/develop` `b597044` (`12 December 2026`). Final submission SHA and `E07-T03` / `G8` / `G9` checks remain gated on `G5`, `G6`, and `G7`.
 
 ## 1. Environment Setup and Reproducible Build
 
@@ -38,7 +38,7 @@ Key runtime variables (see `.env.example` for full list):
 
 1. **`P0-07` / `G4` x402 Protocol Commerce is `INCOMPLETE`:**
    - Hosted facilitator `https://x402.preprod.cardanofoundation.org/verify` rejected our script-backed Preprod payment payload with `invalid_exact_cardano_payload_phase1_invalid` on tx `c45adba3e965ae5e4db6923118744d175b6d770c41b9e99efdd00c8c8998c747`.
-   - Per `DEC-B03-SELFHOST-REMOVED` (`D13`), the commercial purchase path uses **direct ADA payments fallback** instead of hosted x402 settlement (`fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739` confirmed `2000000` lovelace on Preprod; merchant delivery on Preprod is not yet live-exercised). WarpPact makes no x402 V0.1 compliance claim.
+   - Direct ADA payment confirmed and resource delivered (authorized fallback; not x402). x402 commerce is incomplete (`P0-07`). Transaction: `fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739` (`2000000` lovelace ADA-only to `addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz`; authorized operator-run `deliverDirect` at `a61eaa4` verified `delivered=true`, `depth=173`, `resourceHash=b23db44991c8e29a4972bb5fa2565de57ac144df4d8334e08a5ed783bdab6c59`). Gateway commerce integration (`G5` / `E04-T02`, `E04-T03`) remains separate and incomplete.
 2. **Preprod Infrastructure Window (`DEC-PROVIDER-FINAL`):**
    - `release/frontend.mjs` targets `https://cardano-preprod.blockfrost.io/api/v0` exclusively. Blockfrost announced Preprod API shutdown on `30 December 2026`; live Preprod verification and judging demos must run before that shutdown.
 3. **Downstream Live Integration Pending (`E07-T03`):**
@@ -62,10 +62,11 @@ Key runtime variables (see `.env.example` for full list):
 - Reference output: `a1b7dc91f159a82a0f181e454b9317ed2e4f51ed1a73e99b4ffd1642678e2580#0`
 - Account creation txId: `cdc2593f8fc5ed8c9dc71cc0ad1db09b8c96ac32ad4c5f91d1fdabc163e40245` (slot `141343747`, block `caf306ee95aec273278235cf319d3f705bbc3bb021b8ce2aaca92bd0ccf913af`, depth `>= 2`, source SHA `5d904f350c40c84e5009faf27e5489039d4193a8`)
 
-### Payment & Commerce Probe Evidence (`E02-P`, `E03-P`, `planning/progress/E03.md`)
+### Payment & Commerce Probe Evidence (`E02-P`, `E03-P`, `G4` in PR #67)
 
 - Hosted x402 `/verify` FAIL candidate txId (not submitted): `c45adba3e965ae5e4db6923118744d175b6d770c41b9e99efdd00c8c8998c747` (`invalid_exact_cardano_payload_phase1_invalid`).
-- Authorized direct ADA fallback confirmed txId: `fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739` (`slot 141380298`, `2000000` lovelace -> `addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz`; resource payload hash `1de6a1a4e40b50d606c3aa14731a2fb859bb55f6f99f62f53028926029064ee8` delivered offline in tests; live merchant delivery on Preprod pending `G5`).
+- Authorized direct ADA fallback confirmed txId: `fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739` (`slot 141380298`, `2000000` lovelace -> `addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz`, `seq 3`, `spent 4000000/10000000`).
+- Authorized operator-run `deliverDirect` delivery check at `a61eaa4` (`PR #67` `G4`): `kind=included`, `depth=173`, `delivered=true`, `x402=false`, `exit=0`; `cardano-parameters-v1` (Preprod `slot 141380193`) `resourceHash` `b23db44991c8e29a4972bb5fa2565de57ac144df4d8334e08a5ed783bdab6c59` (archived snapshot SHA-256 `c47d2b1ec5c32da908ea7b9385be7e225e2736a3ff9f29b097fb691515039cdb`). Separate live gateway integration (`G5` / `E04-T02`, `E04-T03`) remains incomplete.
 
 ### Verification Suites
 

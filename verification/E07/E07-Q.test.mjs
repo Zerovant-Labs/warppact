@@ -919,38 +919,100 @@ test(`E07-Q system suite v${SYSTEM_SUITE_VERSION}`, async (t) => {
       const clockMs = BigInt(1700000120000);
       provider.setClockMs(clockMs);
 
-      // 1. WP-13 concurrent_limit: concurrent requests on same account allow at most one active attempt
+      // 1. WP-13 concurrent_limit: deterministic lock gate + reversed/delayed digest ordering
       {
         const store = openTestStore('wp13.sqlite');
-        let releaseSubmit;
-        const inFlight = new Promise((res) => { releaseSubmit = res; });
-        let submitCount = 0;
-        const gatingWallet = {
-          ...provider.walletPort,
-          async submitDirect(attempt) {
-            submitCount += 1;
-            await inFlight;
-            return attempt.txId;
-          },
-        };
-        const gw = gatewayPkg.createGateway({ store, wallet: gatingWallet, commerce: null, network: 'devnet', clock: () => clockMs, finalityDepth: 10n });
-        const auth = gatewayPkg.createAuth(store, randomBytes(32), () => clockMs);
-        auth.registerPrincipal('agent13', provider.accountId, ['read', 'preview', 'pay']);
-        const principal = { principalId: 'agent13', accountId: provider.accountId, scopes: ['read', 'preview', 'pay'] };
-        const merchantPayTo = (await provider.walletPort.read(provider.accountId)).policy.payTo;
-        const intentA = { kind: 'direct', amount: '2000000', payTo: merchantPayTo, asset: 'lovelace' };
-        const k1 = randomUUID();
-        const k2 = randomUUID();
+        try {
+          let submitCount = 0;
+          let releaseSubmit;
+          let signalEntered;
+          const submitEntered = new Promise((res) => { signalEntered = res; });
+          const inFlight = new Promise((res) => { releaseSubmit = res; });
+          const gatingWallet = {
+            ...provider.walletPort,
+            async submitDirect(attempt) {
+              submitCount += 1;
+              signalEntered?.();
+              await inFlight;
+              return attempt.txId;
+            },
+          };
+          const gw = gatewayPkg.createGateway({ store, wallet: gatingWallet, commerce: null, network: 'devnet', clock: () => clockMs, finalityDepth: 10n });
+          const auth = gatewayPkg.createAuth(store, randomBytes(32), () => clockMs);
+          auth.registerPrincipal('agent13', provider.accountId, ['read', 'preview', 'pay']);
+          const principal = { principalId: 'agent13', accountId: provider.accountId, scopes: ['read', 'preview', 'pay'] };
+          const merchantPayTo = (await provider.walletPort.read(provider.accountId)).policy.payTo;
+          const intentA = { kind: 'direct', amount: '2000000', payTo: merchantPayTo, asset: 'lovelace' };
+          const k1 = randomUUID();
+          const k2 = randomUUID();
 
-        const p1 = gw.request(principal, provider.accountId, intentA, k1);
-        await new Promise((r) => setTimeout(r, 20));
-        const p2 = gw.request(principal, provider.accountId, intentA, k2);
-        await assert.rejects(p2, { code: 'BUSY' });
-        releaseSubmit();
-        const r1 = await p1;
-        assert.equal(r1.operation.phase, 'submitted');
-        assert.equal(submitCount, 1);
-        store.close();
+          let p1;
+          try {
+            p1 = gw.request(principal, provider.accountId, intentA, k1);
+            await submitEntered;
+            await assert.rejects(gw.request(principal, provider.accountId, intentA, k2), { code: 'BUSY' });
+          } finally {
+            releaseSubmit?.();
+          }
+          const r1 = await p1;
+          assert.equal(r1.operation.phase, 'submitted');
+          assert.equal(submitCount, 1);
+        } finally {
+          store.close();
+        }
+      }
+
+      // 1b. WP-13 reversed/delayed digest ordering: request started first completes digest second and is refused BUSY
+      {
+        const store = openTestStore('wp13-delayed-digest.sqlite');
+        const origDigest = globalThis.crypto.subtle.digest.bind(globalThis.crypto.subtle);
+        let submitCount = 0;
+        let digestCalls = 0;
+        let signalFirstDigestEntered;
+        let releaseFirstDigest;
+        const firstDigestEntered = new Promise((res) => { signalFirstDigestEntered = res; });
+        const holdFirstDigest = new Promise((res) => { releaseFirstDigest = res; });
+        globalThis.crypto.subtle.digest = async (alg, data) => {
+          digestCalls += 1;
+          const callNo = digestCalls;
+          if (callNo === 1) {
+            signalFirstDigestEntered();
+            await holdFirstDigest;
+          }
+          const out = await origDigest(alg, data);
+          if (callNo === 2) releaseFirstDigest();
+          return out;
+        };
+        try {
+          const gatingWallet = {
+            ...provider.walletPort,
+            async submitDirect(attempt) {
+              submitCount += 1;
+              return attempt.txId;
+            },
+          };
+          const gw = gatewayPkg.createGateway({ store, wallet: gatingWallet, commerce: null, network: 'devnet', clock: () => clockMs, finalityDepth: 10n });
+          const auth = gatewayPkg.createAuth(store, randomBytes(32), () => clockMs);
+          auth.registerPrincipal('agent13rev', provider.accountId, ['read', 'preview', 'pay']);
+          const principal = { principalId: 'agent13rev', accountId: provider.accountId, scopes: ['read', 'preview', 'pay'] };
+          const merchantPayTo = (await provider.walletPort.read(provider.accountId)).policy.payTo;
+          const intentFirst = { kind: 'direct', amount: '2000000', payTo: merchantPayTo, asset: 'lovelace' };
+          const intentSecond = { kind: 'direct', amount: '1500000', payTo: merchantPayTo, asset: 'lovelace' };
+
+          const pFirst = gw.request(principal, provider.accountId, intentFirst, randomUUID());
+          await firstDigestEntered;
+          const pSecond = gw.request(principal, provider.accountId, intentSecond, randomUUID());
+          const [resFirst, resSecond] = await Promise.allSettled([pFirst, pSecond]);
+          assert.equal(resSecond.status, 'fulfilled');
+          assert.equal(resSecond.value.operation.phase, 'submitted');
+          assert.equal(resFirst.status, 'rejected');
+          assert.equal(resFirst.reason.code, 'BUSY');
+          assert.equal(submitCount, 1);
+        } finally {
+          releaseFirstDigest?.();
+          globalThis.crypto.subtle.digest = origDigest;
+          store.close();
+        }
       }
 
       // 2. WP-12 ambiguous_restart & DB restart: lost ACK -> close DB -> restart -> same intentKey reconciles once
@@ -1218,9 +1280,11 @@ test(`E07-Q system suite v${SYSTEM_SUITE_VERSION}`, async (t) => {
       const issued = auth.issueToken('mcpagent');
       const sentinel = `E07Q_SECRET_SENTINEL_${issued.token}`;
 
+      let gatewayReadCount = 0;
       const leakingWallet = {
         ...prov.walletPort,
         async read() {
+          gatewayReadCount += 1;
           throw new Error(`Upstream boom containing ${sentinel}`);
         },
       };
@@ -1249,6 +1313,7 @@ test(`E07-Q system suite v${SYSTEM_SUITE_VERSION}`, async (t) => {
 
       // On POSIX, also run the real stdio MCP server binary with 0600 WP_AGENT_TOKEN_FILE
       if (process.platform !== 'win32') {
+        const countBeforeStdio = gatewayReadCount;
         const tokFile = join(dir, 'agent.token');
         writeFileSync(tokFile, `${issued.token}\n`, { mode: 0o600 });
         const child = spawn(
@@ -1272,9 +1337,16 @@ test(`E07-Q system suite v${SYSTEM_SUITE_VERSION}`, async (t) => {
         });
         child.stdin.end();
         await new Promise((r) => child.once('exit', r));
-        for (const line of stdout.trim().split('\n')) JSON.parse(line);
+        const messages = stdout.trim().split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line));
+        const toolReply = messages.find((m) => m.id === 2);
+        assert.ok(toolReply, 'stdio MCP server must emit JSON-RPC reply for id:2');
+        assert.equal(toolReply.error, undefined, 'stdio MCP server must return tool result, not protocol error');
+        assert.equal(toolReply.result?.isError, true, 'stdio MCP tool reply must mark redacted gateway failure as error');
+        assert.equal(toolReply.result?.structuredContent?.error?.code, 'PROVIDER_UNAVAILABLE');
+        assert.equal(gatewayReadCount > countBeforeStdio, true, 'stdio MCP tool call must trigger real gateway read');
         assert.equal(stdout.includes(issued.token), false);
         assert.equal(stdout.includes('E07Q_SECRET_SENTINEL'), false);
+        assert.equal(stdout.includes('Upstream boom'), false);
         assert.equal(stderr.includes(issued.token), false);
         assert.equal(stderr.includes('E07Q_SECRET_SENTINEL'), false);
       }

@@ -1,13 +1,13 @@
 # WarpPact V0.1 Acceptance Record (E07-R Draft)
 
-Prepared on branch `feat/e07-verification-release` synced to `origin/develop` `c1300db` (`12 December 2026`). This record captures observed gate status, invariant coverage, live Preprod evidence, explicit `INCOMPLETE` disclosures, and remaining `NOT_RUN` items prior to `E07-T03`, `G8`, and `G9`.
+Prepared on branch `feat/e07-verification-release` synced to `origin/develop` `b597044` (`12 December 2026`). This record captures observed gate status, invariant coverage, live Preprod evidence, explicit `INCOMPLETE` disclosures, and remaining `NOT_RUN` items prior to `E07-T03`, `G8`, and `G9`.
 
 ## 1. Product and Protocol Status Summary
 
 - **Product identity:** WarpPact (`warppact` repository) - agent-native Cardano programmable smart-account wallet (`on-chain` Aiken Plutus V3 validators, `@warppact/v1`, `@warppact/engine`, `@warppact/commerce`, `@warppact/gateway`, `@warppact/sdk`, `@warppact/web`).
-- **x402 commerce status (`P0-07` / `G4`):** **`INCOMPLETE`**. The authorized `E03-P` verify probe against the hosted Preprod facilitator (`https://x402.preprod.cardanofoundation.org/verify`) definitively failed (`invalid_exact_cardano_payload_phase1_invalid` for tx `c45adba3e965ae5e4db6923118744d175b6d770c41b9e99efdd00c8c8998c747`). Under `DEC-B03-DEADLINE` and `DEC-B03-SELFHOST-REMOVED` (`D13`), WarpPact does **not** claim x402 compliance; the commercial payment flow uses the **direct ADA payments fallback** instead.
+- **Canonical commerce status (`PR #67`, `P0-07` / `G4`):** Direct ADA payment confirmed and resource delivered (authorized fallback; not x402). x402 commerce is incomplete (`P0-07`). Transaction: `fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739`. In `E03-P`, hosted `/verify` against `https://x402.preprod.cardanofoundation.org/verify` failed (`invalid_exact_cardano_payload_phase1_invalid` for tx `c45adba3e965ae5e4db6923118744d175b6d770c41b9e99efdd00c8c8998c747`). Gateway commerce integration (`G5` / `E04-T02`, `E04-T03`) remains separate and incomplete.
 
-## 2. Gate Ledger Snapshot (Observed up to `c1300db`)
+## 2. Gate Ledger Snapshot (Observed up to `b597044`)
 
 | Gate / Milestone | Status | Merge / Reference | Summary |
 |---|---|---|---|
@@ -19,7 +19,7 @@ Prepared on branch `feat/e07-verification-release` synced to `origin/develop` `c
 | `E07-D` | `PASSED` | PR #46 (`b450fa6`) | Live Preprod script reference + account creation in `release/preprod/manifest-v1.json`. |
 | `E02-T01..T03` / `G2` | `PASSED` | PR #64 (`52b9008`) | Engine construction, delegate signer quarantine, devnet + Preprod refusal guards. |
 | `G3` (`E04-T01`, `E05-T01..T02`, `E06-T01..T02`) | `PASSED` | `develop` (`e8b1626`, `448082f`, ...) | Gateway SQLite FSM, TypeScript SDK & stdio MCP server, web console fixtures. |
-| `E03-T03` / `E03-P` (`G4`) | `PASSED under D13` (`x402 INCOMPLETE`) | PR #65 (`c1300db`) | Hosted x402 `/verify` `FAIL`; direct ADA fallback tx confirmed (`fab23242...`); offline replay proof `27 pass, 1 todo`. |
+| `E03-T03` / `E03-P` (`G4`) | `PASSED` (direct ADA fallback only; `x402 INCOMPLETE`) | PR #65 (`c1300db`), PR #67 (`b597044`) | Hosted x402 `/verify` `FAIL`; Preprod direct ADA fallback `fab23242...` confirmed and authorized operator-run `deliverDirect` at `a61eaa4` verified `delivered=true`, `depth=173`, `resourceHash` `b23db44991c8e29a4972bb5fa2565de57ac144df4d8334e08a5ed783bdab6c59`. |
 | `E07-Q` (increments 1-2) | `IN_PROGRESS` (pending merge) | `feat/e07-verification-release` | Independent system checks (`11 pass, 0 fail` local); 3 live integration checks explicitly `NOT_RUN`. |
 | `G5` (`E04-T02`, `E04-T03`) | `PENDING` | Not merged | Live gateway + commerce/signer integration. |
 | `G6` (`E05-T03`) | `PENDING` | Not merged | Live MCP runtime integration against live gateway. |
@@ -37,10 +37,10 @@ Prepared on branch `feat/e07-verification-release` synced to `origin/develop` `c
 | `P0-04` | Policy lifecycle | `PASS` | On-chain `Set`/`Revoke`, non-resetting `spent`, Preprod `Set` tx confirmed (`E02-P` A4). |
 | `P0-05` | Wallet engine | `PASS` | `@warppact/engine` deterministic `WalletPort`/`OwnerPort` (`E02-T01..T03`, `E07-Q` submit outcomes & `WP-11`). |
 | `P0-06` | Agent gateway | `PARTIAL` (`G5` pending) | `@warppact/gateway` SQLite FSM/locks/auth tested locally (`E04-T01`, `E07-Q`); live signer/commerce wiring awaits `G5`. |
-| `P0-07` | Commerce | **`INCOMPLETE`** | **x402 `INCOMPLETE`** (`invalid_exact_cardano_payload_phase1_invalid`); direct ADA fallback confirmed on Preprod (`fab23242...`); merchant delivery not yet live-exercised on Preprod. |
+| `P0-07` | Commerce | `PARTIAL` (**x402 `INCOMPLETE`**) | Direct ADA payment confirmed and resource delivered (`fab23242...`, `deliverDirect` `delivered=true`, `depth=173`, `resourceHash` `b23db44991c8e29a4972bb5fa2565de57ac144df4d8334e08a5ed783bdab6c59`, authorized fallback; not x402). x402 commerce is incomplete (`P0-07`, `invalid_exact_cardano_payload_phase1_invalid`); gateway commerce integration (`G5`) remains separate and incomplete. |
 | `P0-08` | Developer integration | `PARTIAL` (`G6` pending) | `@warppact/sdk` client + MCP stdio server (`E05-T01..T02`, `E07-Q WP-15`); live Preprod MCP awaits `G6`. |
 | `P0-09` | Web wallet | `PARTIAL` (`G7` pending) | `@warppact/web` UI + tests (`E06-T01..T02`); live CIP-30 Preprod browser awaits `G7`. |
-| `P0-10` | Accounting | `PASS` | Canonical integer lovelace accounting, `spending`/`reserved`, SQLite reconciliation (`E04-T01`, `E07-Q WP-12/16`). |
+| `P0-10` | Accounting | `PARTIAL` (`G5` pending) | Precursor SQLite/unit accounting and rollback tests pass locally (`E04-T01`, `E07-Q WP-12/16`); accountable `G5` `reconciled_receipt` live integration remains open. |
 | `P0-11` | Verification | `IN_PROGRESS` | `E07-T01`, `E07-T02`, `E07-D`, `E07-Q` passing locally; `E07-T03` waits for `G5`/`G6`/`G7`. |
 | `P0-12` | Delivery | `IN_PROGRESS` | `E07-R` release documentation prepared; `G8`/`G9` final replay and SHA selection remain. |
 
