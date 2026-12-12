@@ -2778,6 +2778,31 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E02-P-A6",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T07:45:12Z",
+  "decision": "DEC-E02-P-A6",
+  "evidence": "Signer process pid 16936 runs as warppactsigner from /opt/warppact-e02p/repo (ba8eecb) under env -i, started 2026-12-12T07:39:40Z; TL-reported authenticated health READY with quarantine end 07:43:42.460Z (>= 241 s after process start). Public signer-config.json: source state 943cff44…409c#0, authority end 1797233055336 (2026-12-14T07:24:15.336Z), delegate 40bb7bf2…5d92, payTo addr_test1vpdxugvj…n47xz, pool fee 554d0e6e…#0 and collateral 554d0e6e…#1, ttlSlots 120, layout uids 702/703/704 gid 705.",
+  "gap": "Lead cannot read the signer directory or query status directly (no sudo); READY is the TL's health output, consistent with process start time."
+}
+```
+
+```json
+{
+  "id": "E03-PR42-MERGED",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T07:45:12Z",
+  "merge": "PR #42 head 3e5fa00 (tree 0e70e87e) merged to develop 2f4b0e193945e68b9c09e86c86714fc9654d0726, tree equal; CI run 48947995612 green.",
+  "review": "Signer status swap: quote only on authenticated READY; BUSY, unreachable, wrong secret and bad-MAC READY refuse before any quote, sign or send. Lead cold commerce 63/63; ignoring status caught. Earlier mutations at 22652ad caught. This is E03-P preparation, not E03-P evidence."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
