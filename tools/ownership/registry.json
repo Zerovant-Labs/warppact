@@ -277,6 +277,8 @@
     "verification/E02/owner-keyfile.test.mjs": "E02",
     "verification/E02/prepare-funding.mjs": "E02",
     "verification/E02/prepare-funding.test.mjs": "E02",
+    "verification/E02/signer-launch.mjs": "E02",
+    "verification/E02/signer-launch.test.mjs": "E02",
     "verification/E03/E03-P.test.mjs": "E03",
     "verification/E03/E03-T01.test.mjs": "E03",
     "verification/E03/E03-T02.test.mjs": "E03",

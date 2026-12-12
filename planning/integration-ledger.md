@@ -2665,6 +2665,21 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "DEC-A6-SIGNER-LAUNCHER",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T07:17:42Z",
+  "approvedBy": "technical lead",
+  "decision": "The live delegate signer launcher is assigned to E02 as part of A6, in new E02 paths verification/E02/signer-launch.mjs and its test (registered here). It reuses the accepted signer implementation off-chain/engine/src/signer.ts and the protected H1 runtime; no signer implementation in E03 or E04 (gateway main.ts 'signer' stays E04-T02 and is not used for A6).",
+  "requirements": "Preserve signer identity, IPC authentication, filesystem permissions and the 241 s quarantine; verifiable readiness via an authenticated IPC status call (a manual WP_SIGNER_READY flag alone is insufficient); E03 receives non-secret connection settings and the confirmed post-A7 account state; offline launcher tests before any live startup authorization.",
+  "secretScan": "PR #42 at 23d68cc: merchant key hash is a literal public value; local gitleaks over the PR range found no leaks; no exception or renaming involved.",
+  "notApproved": "A5, A6 signer startup, A7 payment and live x402 settlement."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
