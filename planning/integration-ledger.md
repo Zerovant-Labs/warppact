@@ -3079,6 +3079,35 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "DEVNET-WINDOW-LEAD-G2",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T08:43:00Z",
+  "record": "Lead window 08:40–08:43Z on H1 (ports verified free at 08:40:29Z): ephemeral yaci-devkit up --enable-yaci-store in scratch worktree; stopped by task id; afterwards no listeners on 8080/10000/1337/3001 and no yaci/cardano-node processes. No /opt, signer, warppact-ops or Preprod access."
+}
+```
+
+```json
+{
+  "id": "G2",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T08:43:00Z",
+  "task": "E02-T03",
+  "pr": 64,
+  "head": "39f807d367c3155d0af2127993565b74e1838b4f",
+  "mergedSha": "52b900864dc43fbced7047142e1c1e94ba1bed70",
+  "ci": "run 48952850455 classify/fast/strict/ci-required green; develop tree == reviewed head tree",
+  "leadVerification": "Cold r60 at 39f807d: E02 suite 106 pass / 0 fail / 1 skip (devnet case offline). Seven compiling guard-removal mutations in blockfrost.ts (epoch default, mint-count default, datum-json stripping, valid_contract adaptation, previousBlocks walk, seed collateral default, output collateral default) each fail E02-T03. Live Yaci run WP_E02_DEVNET=1 node --test verification/E02/E02-T03.test.mjs: 20/20 pass, 0 skip, exit 0, log sha256 57e112791c243938da06c1b05eae3dcc1c6196ed5ca241d0a243394f860601e9. blockfrost.ts sha256 392bd208…adaf (devnet-gated; NOT installed under /opt — live Preprod stays on ba8eecb / repo-e03 2f4b0e1).",
+  "limits": "Preprod half of P0-05 not rerun under G2 (Preprod real operations evidenced by E02-P A4/A5/A7 and the direct fallback). Yaci has no consumed_by_tx, so devnet observation reports unknown where Preprod reports conflicting.",
+  "released": "E03-T03 (direct-ADA G4 evidence; START G2 met), E04-T02 (START G2 and G3 met). E06-T03 still needs G5."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
