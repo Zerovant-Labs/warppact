@@ -158,4 +158,4 @@ Use the line that matches the evidence. Root README and web copy belong to their
 
 - **Now:** "x402 payment from the WarpPact script account is not yet verified. Commerce runs against local test fixtures only."
 - **Fallback activated, no confirmed payment:** "x402 commerce is incomplete (P0-07, G4 not passed). No direct ADA payment has been confirmed."
-- **Fallback activated, payment confirmed:** "x402 commerce is incomplete (P0-07, G4 not passed). The merchant was paid with a direct ADA payment from the script account on Cardano Preprod. This is not an x402 payment: no facilitator verified or settled it, and no paid resource delivery is claimed. Transaction: `<txId>`."
+- **Fallback activated, payment confirmed:** "Direct ADA payment confirmed (authorized fallback; not x402). Merchant delivery not exercised." Add: "x402 commerce is incomplete (P0-07, G4 not passed). Transaction: `<txId>`."
