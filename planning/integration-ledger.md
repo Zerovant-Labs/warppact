@@ -2377,6 +2377,24 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "DEC-E02-P-A4",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T01:33:59Z",
+  "approvedBy": "technical lead",
+  "answers": "E02-P-A4-REQUEST",
+  "authorization": "One Create transaction for preprod:34e38b24a09e7665458d89b346f8b6504f2218a0ad6f69747996cc3a.5750, conditional on fresh verification against the DR-4P/DR-4V evidence: seed 554d0e6e…#2, script address addr_test1wq6w8zey…pudnu, 30 tADA, single marker, initial datum d8798a01001a004c4b40d87a800000d87a8000d87a8000, owner-only signer d565…b09a, fee and collateral within the reviewed bounds (collateral 41eaf9ff…#2).",
+  "preserve": "E07-D account cdc2593f…#0 and the owner fee-headroom UTxO cdc2593f…#1 must not be spent.",
+  "conditions": "No automatic retries; canonical confirmation at depth ≥ 2; save the public account descriptor.",
+  "notGranted": "A5, A6, A7 and all subsequent transactions.",
+  "openQuestion": "The DR-4 page signs through a CIP-30 wallet; the E02-P owner identity is the E07-D owner key file under the task-only exception. Signing path to be confirmed by the TL before execution.",
+  "status": "Authorized; not yet executed."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
