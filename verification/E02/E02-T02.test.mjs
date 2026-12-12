@@ -1,13 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {readFileSync} from 'node:fs';
+import {readFileSync,readdirSync} from 'node:fs';
 
-for (const args of [['node_modules/typescript/bin/tsc','-p','shared/v1'],['node_modules/typescript/bin/tsc','-p','off-chain/engine'],
-  ['node_modules/esbuild/bin/esbuild','off-chain/engine/src/browser.ts','--bundle','--platform=browser','--format=esm','--outfile=off-chain/engine/dist/browser.bundle.js','--log-level=warning']]) {
-  const result=spawnSync(process.execPath,args,{encoding:'utf8'});
-  assert.equal(result.status,0,result.stdout+result.stderr);
-}
+import {buildOnce} from './fixtures.mjs';
+await buildOnce();
 const v=await import('../../shared/v1/dist/index.js');
 const f=await import('../../shared/v1/dist/testing.js');
 const e=await import('../../off-chain/engine/dist/index.js');
@@ -161,8 +158,41 @@ test('descriptor derivation matches canonical Aiken application and rejects chan
   await assert.rejects(e.createScriptSource({blueprint,blueprintHash:'00'.repeat(32),network:'preprod',genesisHash:descriptor.genesisHash}),{code:'INVALID_INPUT'});
 });
 
+test('G1 conformance: published instances and golden vectors are reproduced without regeneration',async()=>{
+  const blueprint=fixtures.fixtureBlueprint(),vectors=fixtures.g1Vectors();
+  assert.equal(await v.sha256(blueprint),fixtures.G1.sha256);
+  const source=await e.createScriptSource({blueprint,blueprintHash:fixtures.G1.sha256,network:'preprod',genesisHash:descriptor.genesisHash});
+  assert.equal(vectors.instances.length,2);
+  for (const inst of vectors.instances) {
+    assert.deepEqual(v.parameterData(inst.ownerKeyHash,inst.seedRef).map(v.dataToCbor),inst.parametersCbor,inst.name);
+    const derived=await source.derive(inst.ownerKeyHash,inst.seedRef);
+    assert.equal(derived.scriptHash,inst.scriptHash,inst.name);
+    assert.equal(inst.markerPolicyId,inst.scriptHash);assert.equal(inst.markerAssetNameHex,'5750');
+    assert.equal(Buffer.from(v.addressBytes(derived.address)).toString('hex'),inst.testnetEnterpriseAddressHex,inst.name);
+    assert.equal('preprod:'+derived.scriptHash+'.5750',inst.accountId);
+    const published={accountId:inst.accountId,ownerKeyHash:inst.ownerKeyHash,seedRef:inst.seedRef,scriptHash:inst.scriptHash,
+      blueprintHash:fixtures.G1.sha256,creationTxId:'66'.repeat(32),genesisHash:descriptor.genesisHash};
+    assert.equal((await source.verify(published)).scriptHash,inst.scriptHash);
+  }
+  // The golden datum and action vectors round-trip byte for byte through the V1 codecs.
+  for (const [name,item] of Object.entries(vectors.vectors.datum)) if (item.cbor) {
+    const datum=e.decodeDatum(item.data);
+    assert.equal(v.dataToCbor(v.datumData(datum)),item.cbor,'datum '+name);
+    assert.deepEqual(v.datumData(datum),item.data,'datum '+name);
+  }
+  const merchant=v.enterpriseAddress('33'.repeat(28)),actions={Fund:{kind:'Fund',deltaPrincipal:'10000000',deltaReserve:'0'},
+    Set:{kind:'Set',limit:'25000000',delegate:'22'.repeat(28),cap:'5000000',merchant,expiryMs:'1797163200000'},
+    Pay:{kind:'Pay',amount:'3000000'},Revoke:{kind:'Revoke'},Withdraw:{kind:'Withdraw',amount:'1000000'},Close:{kind:'Close'}};
+  assert.deepEqual(Object.keys(vectors.vectors.spend),Object.keys(actions));
+  for (const [name,item] of Object.entries(vectors.vectors.spend)) assert.equal(v.dataToCbor(v.actionData(actions[name])),item.cbor,'spend '+name);
+  for (const [name,item] of Object.entries(vectors.vectors.mint)) assert.equal(v.dataToCbor(v.mintData(name)),item.cbor,'mint '+name);
+  // Identity stays on the pinned Aiken path: no engine module applies parameters through Mesh.
+  for (const file of readdirSync('off-chain/engine/dist').filter(n=>n.endsWith('.js')))
+    assert.doesNotMatch(readFileSync('off-chain/engine/dist/'+file,'utf8'),/applyParamsToScript/,file);
+});
+
 test('real unsigned CBOR: Create, administrative transitions and Close use external costs',async()=>{
-  const base=await fixtures.fixtureBuildInputs(e,v,f),m=await import('@meshsdk/core');
+  const base=await fixtures.fixtureBuildInputs(e,v,f),m=await fixtures.fixtureMesh();
   const created=await e.buildUnsigned({...base,account:null,state:null,action:{kind:'Create',ownerKeyHash:f.ownerKeyHash,seedRef:f.seedRef,principal:'100000000',reserve:'5000000'}});
   assert.equal(created.summary.action,'Create');assert.equal(created.summary.parameters.seedRef,f.seedRef);
   assert.equal(created.draft.inputRef,f.seedRef);assert.match(created.draft.bodyCborHex,/^[0-9a-f]+$/);
@@ -198,7 +228,7 @@ test('cost_separation: Pay preserves reserve and rejects under-minimum outputs a
 });
 
 test('fresh owner runtime discovers descriptors without gateway state and refuses stale wallet inputs',async()=>{
-  const base=await fixtures.fixtureBuildInputs(e,v,f),m=await import('@meshsdk/core'),c=await import('@meshsdk/core-cst');
+  const base=await fixtures.fixtureBuildInputs(e,v,f),m=await fixtures.fixtureMesh(),c=await import('@meshsdk/core-cst');
   const source=await e.createScriptSource({blueprint:fixtures.fixtureBlueprint(),blueprintHash:base.instance.blueprintHash,network:'devnet',genesisHash:'cc'.repeat(32)});
   const imported={accountId:base.account.accountId,ownerKeyHash:f.ownerKeyHash,seedRef:f.seedRef,scriptHash:base.instance.scriptHash,
     blueprintHash:base.instance.blueprintHash,creationTxId:'66'.repeat(32),genesisHash:'cc'.repeat(32)};
@@ -265,7 +295,7 @@ test('offline_gateway_recovery: fresh standalone service discovers, builds Close
   for (const file of ['recovery','owner','owner-server','blockfrost','descriptor','mesh']) {
     assert.doesNotMatch((await import('node:fs')).readFileSync(`off-chain/engine/dist/${file}.js`,'utf8'),/gateway|signer\.js|@warppact\/(sdk|commerce|mcp)/);
   }
-  const m=await import('@meshsdk/core'),c=await import('@meshsdk/core-cst'),core=c;
+  const m=await fixtures.fixtureMesh(),c=await import('@meshsdk/core-cst'),core=c;
   const key=await fixtures.fixtureOwnerKey(),owner=key.keyHash,ownerAddress=v.enterpriseAddress(owner);
   const blueprint=fixtures.fixtureBlueprint(),blueprintHash=await v.sha256(blueprint);
   const chain=fixtures.fakeChain(),ada=q=>[{unit:'lovelace',quantity:q}];
