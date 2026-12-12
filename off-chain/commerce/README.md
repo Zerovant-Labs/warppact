@@ -26,7 +26,7 @@ The fixture facade translates the pinned facilitator `/verify` and `/settle` env
 
 ## E03-P probe runbook
 
-**Status: wiring written and tested offline; not run, not authorized.** Nothing below starts before (1) the lead formally accepts E02-P and (2) the lead gives a separate probe and signing authorization. Live x402 settlement is **not** approved: the script below only verifies unless `WP_SETTLE_AUTHORIZATION` is set. E03-T03 and G4 stay gated as in [the assignment](../../planning/execution/E03-X402-COMMERCE.md).
+**Status: run once on Preprod on 2026-12-12: hosted `/verify` returned FAIL (`invalid_exact_cardano_payload_phase1_invalid`), settle not invoked, attempt retired. Do not rerun without a new TL decision.** x402 (P0-07) stays **INCOMPLETE**; live settlement is not approved. The text below is the runbook as prepared; its gates apply to any new run. E03-T03 x402 stays gated as in [the assignment](../../planning/execution/E03-X402-COMMERCE.md).
 
 ### Deadline and budget (lead directive D12)
 
@@ -142,7 +142,7 @@ E03-T03 additionally needs G2, its own authorization and live merchant, provider
 
 ## Direct ADA fallback
 
-**Status: written and tested offline, not activated, nothing executed.** A restricted Pay from the same script account to the same merchant. It keeps every ledger restriction and is **not x402**.
+**Status: activated after the hosted no-go and run once on Preprod (`fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739`). Any further payment needs a new TL decision.** A restricted Pay from the same script account to the same merchant. It keeps every ledger restriction and is **not x402**.
 
 1. The lead records activation (B03 failure or exhausted budget) and separately authorizes one payment. E02-P accepted; A5 confirmed with an unexpired mandate.
 2. Run the script above with `WP_PROBE_MODE=direct` and the same `WP_PROBE_DIR`.
@@ -154,7 +154,7 @@ The script marks its direct attempt after signing and before the single `submitD
 
 ## Merchant delivery for a confirmed direct payment
 
-**Status: written and tested offline; not run. A run needs its own TL decision.** It is G4 resource evidence for the direct ADA fallback and is **not x402**: no HTTP 402 exchange, no facilitator, no signer, no submission. The reference merchant's release check runs once against the chain ([`deliverDirect`](src/probe.ts)) and writes `direct.delivery.json`.
+**Status: run once on Preprod (`DEC-E03-T03-DELIVERY`): delivered, depth 173, direct ADA, not x402. P0-07 x402 stays INCOMPLETE. Another run needs its own TL decision.** It is G4 resource evidence for the direct ADA fallback: no HTTP 402 exchange, no facilitator, no signer, no submission. The reference merchant's release check ran once against the chain ([`deliverDirect`](src/probe.ts)) and wrote `direct.delivery.json`.
 
 The attempt run with the script pinned at `2f4b0e1` kept its resource only in memory. Its bytes can only be rebuilt from the `snapshot.json` that run used, so preserve that file and never rerun a probe or direct block over it. A rebuilt resource is released only if its hash equals the one printed by that run. Attempts made with the current code freeze `direct.quote.json` before submitting.
 
@@ -194,6 +194,6 @@ DELIVER
 
 Use the line that matches the evidence. Root README and web copy belong to their owners.
 
-- **Now:** "x402 payment from the WarpPact script account is not yet verified. Commerce runs against local test fixtures only."
+- **Now:** "Direct ADA payment confirmed and resource delivered (authorized fallback; not x402). x402 commerce is incomplete (P0-07). Transaction: `fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739`."
 - **Fallback activated, no confirmed payment:** "x402 commerce is incomplete (P0-07, G4 not passed). No direct ADA payment has been confirmed."
 - **Fallback activated, payment confirmed:** "Direct ADA payment confirmed (authorized fallback; not x402). Merchant delivery not exercised." Add: "x402 commerce is incomplete (P0-07, G4 not passed). Transaction: `<txId>`."
