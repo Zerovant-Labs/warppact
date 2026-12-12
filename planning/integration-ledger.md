@@ -2885,6 +2885,19 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E03-P-COMMANDS-REVIEW",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "READY_FOR_REVIEW",
+  "recordedAtUTC": "2026-12-12T07:59:39Z",
+  "file": "~/warppact-ops/e03p-operator-commands.md sha256 e20a2fdd…74ad, pin develop 2f4b0e1; all 18 listed file hashes verified by lead at the pin; extracted probe script 4321d2db…9bea and snapshot script 85d47d05…c28a read in full.",
+  "review": "Snapshot: two read-only Blockfrost GETs written 0600 to the probe dir. Probe: separate root-owned repo-e03 copy (running signer repo untouched); gateway-user env -i with tools PATH; status READY required before quote; locally created quote for the registered merchant terms (2000000 to addr_test1vpdxugvj…n47xz); verify-only (WP_SETTLE_AUTHORIZATION absent under env -i); typed SEND-2-TADA-BYTES before execution; marker before the single /verify send; read-only reconcile up to 10 min; never resubmits.",
+  "needs": "Signer rotation READY, then TL payment authorization for the probe (signed 2 tADA bytes handed to the hosted facilitator)."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
