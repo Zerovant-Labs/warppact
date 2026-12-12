@@ -437,14 +437,23 @@ jobs:
             echo "strict_status=NOT_RUN" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Collect Yaci devnet log
+        # upload-artifact v4.6 skips hidden files, so copy the dot-file to a visible name. Runs on success and
+        # failure; it never feeds strict.log or its SHA-256. A local devnet log carries no provider secret.
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/ci-strict
+          if [ -f devnet/.yaci-devnet.log ]; then
+            cp devnet/.yaci-devnet.log /tmp/ci-strict/yaci-devnet.log
+          fi
+
       - name: Upload strict verification artifacts
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ci-strict-report
-          path: |
-            /tmp/ci-strict/
-            devnet/.yaci-devnet.log
+          path: /tmp/ci-strict/
           if-no-files-found: ignore
 
   ci-required:

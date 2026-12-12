@@ -90,6 +90,16 @@ test('verify.yml pins actions to 40-hex SHAs, disables credential persistence, i
   assert.doesNotMatch(strictSection, /needs:\s*\[[^\]]*fast/);
   assert.match(strictSection, /\n    if: \$\{\{ needs\.classify\.result == 'success' \}\}\n/);
   assert.doesNotMatch(strictSection, /\n    if: \$\{\{ always\(\)/);
+  // DEC-CI-OPTIMIZATION-02: the hidden devnet log is copied to a visible name on success and failure, before the upload.
+  const collectIdx = strictSection.indexOf('- name: Collect Yaci devnet log');
+  const uploadIdx = strictSection.indexOf('- name: Upload strict verification artifacts');
+  assert.ok(collectIdx > 0 && collectIdx < uploadIdx, 'devnet log copy step precedes the artifact upload');
+  const collectStep = strictSection.slice(collectIdx, uploadIdx);
+  assert.match(collectStep, /\n        if: always\(\)\n/);
+  assert.match(collectStep, /cp devnet\/\.yaci-devnet\.log \/tmp\/ci-strict\/yaci-devnet\.log/);
+  const uploadStep = strictSection.slice(uploadIdx);
+  assert.match(uploadStep, /path: \/tmp\/ci-strict\/\n/);
+  assert.doesNotMatch(uploadStep, /devnet\/\.yaci-devnet\.log/);
   assert.match(strictSection, /npm ci --ignore-scripts/);
 
   // R1: ci-ownership.mjs must not symlink head node_modules into trusted root
