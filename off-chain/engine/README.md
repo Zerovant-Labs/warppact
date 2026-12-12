@@ -18,7 +18,7 @@ Status note: the paragraphs above describe the E02-T01 state. E02-T02 (builders,
 
 ## E02-P delegate signer backend: integration requirements
 
-Prepared, **not implemented**. Real E02-P work waits for E07-D acceptance. Nothing here changes a shared V1 type.
+Implemented in `src/signer.ts` and verified with synthetic keys after explicit A3 approval. Live account creation, policy grant, real-key use and payment submission retain A4–A7 approvals. The V1 interface is the existing `authorizePay` contract.
 
 **Placement.** E02 implements `createDelegateSigner(config)` in `off-chain/engine/src/signer.ts`, an E02-owned registry path, and exports it from the engine entry point. It returns E04's `SignerBackend`, which is `Pick<WalletPort,'authorizePay'>` and resolves to the V1 `SignedAttempt` `{txId, signedCborHex, inputRef, validToSlot}`.
 
@@ -35,6 +35,9 @@ Prepared, **not implemented**. Real E02-P work waits for E07-D acceptance. Nothi
 - `accounts`: per account ID, the script hash and enterprise script address, delegate key hash, granted merchant address and policy expiry. They come from the deployment manifest descriptor and the owner's Set grant. This is the same set as the worker's `accounts`.
 - `pool`: the same `feeRefs` and `collateralRef` as the gateway's `delegateFunds`. The operator funds the pool with at most 10 ADA in total and no automatic refill.
 - `era` (zero time, zero slot, slot length) and `clock`.
+- The concrete `accounts` object is keyed by account ID, with values `{scriptHash, scriptAddress, delegateKeyHash, payTo, expiryMs}`. `pool` is `{feeRefs, collateralRef}`. Configuration is copied and validated at construction. `clock` returns wall time in integer milliseconds. Production callers omit `monotonicClock`, which defaults to `process.hrtime.bigint()` converted to milliseconds. Synthetic tests inject it. `clockSkewMarginMs` defaults to `"30000"` and is bounded to `(0, 120000]`.
+- The returned backend exposes `quarantineEnded: Promise<void>` for E04's fixed startup/end log lines. The fixed 241-second quarantine uses monotonic elapsed time and resolves through its timer even without a signing request. A timer cannot shorten the quarantine when wall time changes.
+- Live wiring must perform the mandatory operator time-sync check before starting the privileged process. The provider-free backend receives verified key bytes through E04's preflight. E04-T02 owns process wiring and request-time chain skew checks.
 
 **Checks before signing.** These use only the draft and preview bytes, with no provider. Any failure refuses with `SIGN_DENIED`, or `STALE_STATE` for expiry.
 1. **Request:** draft and preview parse; the account is configured; `draft.inputRef` equals `preview.stateRef`; the preview has not expired; the asset is `lovelace`.
@@ -69,10 +72,12 @@ The worker re-checks `inputRef` and `validToSlot`, and the engine's `authorizePa
 - `payDraftFacts` in `verification/E02/fixtures.mjs` decodes these facts from a draft alone.
 - The preparation cases in `verification/E02/E02-P.test.mjs` assert them on a synthetic unsigned draft, evaluated by Aiken against the published script.
 
-**E02-P will add, in order:**
-1. Synthetic-key unit cases, where each mutated check is refused.
-2. A loopback worker-and-client round trip with a synthetic key and account.
-3. The real seam, using the operator's key file, only on the authorized host after E07-D.
+**Implementation evidence and remaining live seam:**
+1. Synthetic-key cases check signing, byte preservation, financial refusals, per-input conflict handling, separate accounts, timing boundaries and safe errors.
+2. A scoped loopback worker/client round trip uses a generated test key and the normal engine entry points.
+3. The real seam remains gated on the independently approved account, Set grant, DR-5 and real-key/submission authorizations. Unit tests create no live evidence.
+
+The pinned Node 22.22.0 APIs supply Ed25519 signing and monotonic timing. Existing `assemble` verifies the signature and proves byte preservation. Installed Mesh 2.0.1 CBOR APIs are checked against their source/types. [Node Ed25519 signing](https://nodejs.org/download/release/v22.22.0/docs/api/crypto.html#cryptosignalgorithm-data-key-callback), [Node monotonic clock](https://nodejs.org/download/release/v22.22.0/docs/api/process.html#processhrtimebigint), [Mesh transaction APIs](https://github.com/MeshJS/mesh/blob/main/packages/mesh-transaction/README.md)
 
 ## macOS A1 provisioning with existing identities
 
@@ -859,7 +864,7 @@ With these values, one 2 tADA purchase leaves 8 tADA of lifetime authority. Rema
 - **DEC-E02-SIGNER:** refuse a conflicting body for the same account input, keep identical-attempt idempotency, and fail closed across restarts. Placement and durability must be agreed with E04 and approved by the lead before implementation (below).
 - **Key hand-off:** the backend takes the key material that E04's `prepareSignerEnvironment` returns, and never reopens the key file.
 
-## Signer equivocation guard: approved design (DEC-E02-SIGNER), not yet implemented
+## Signer equivocation guard: approved design and implementation (DEC-E02-SIGNER)
 
 **Approved by the technical lead (DEC-E02-SIGNER) for the hackathon, as designed at `791a016`:** per-input keying, a fixed 241 s monotonic quarantine, no durable record, and existing reconciliation.
 - **Conditions:** the time-sync check is mandatory and fails closed, the residual limitations are documented in the runbook, and V1 interfaces and financial invariants stay unchanged.
@@ -876,7 +881,7 @@ Review history (`DEC-E02-SIGNER-REVIEW`, PR #21, 2026-12-11 20:09Z):
 - **Recorded limitation S7:** "one signer process per key" is operational only, enforced by the runbook and the socket check, not by code.
 - **Closed:** S1–S3 were accepted in review at `791a016`, and the technical lead then approved the design.
 
-Prepared, **not implemented**. E02 changes no E04 file, no V1 interface and nothing in the gateway's reconciliation.
+The backend implements the approved D1 guard in `src/signer.ts`. E04 process wiring and gateway reconciliation remain owned by E04-T02. D2 is retained below as historical design discussion and has no implementation.
 
 **Threat.** The delegate key signs two different Pay bodies that spend the same account input. Only one can be included. But if the one that lands is not the attempt the gateway committed, reconciliation reads the chain as `conflicting`, releases the reservation, and a retried purchase can pay the merchant twice (WP-12). Ways this can happen:
 - a gateway bug;

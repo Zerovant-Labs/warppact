@@ -136,20 +136,20 @@ export async function aikenSimulate(chain,txHex,{dir}) {
 // Synthetic payer setup: an account created and granted on a fake chain (Create, then Set),
 // plus a delegate operating pool of one 5 ADA fee UTxO and a separate 5 ADA ADA-only collateral
 // UTxO. All keys are the shared synthetic hashes; nothing here can sign.
-export async function fixturePayer(e,v,f,{dir}) {
+export async function fixturePayer(e,v,f,{dir,delegateKeyHash=f.delegateKeyHash}) {
   const chain=fakeChain(),blueprint=fixtureBlueprint();
   await fixtureChainParams(chain);
   chain.setEvaluate(async body=>({result:{EvaluationResult:Object.fromEntries((await aikenSimulate(chain,String(body),{dir}))
     .map(u=>[u.tag+':'+u.index,{memory:u.mem,steps:u.steps}]))}}));
   const scripts=await e.createScriptSource({blueprint,blueprintHash:G1.sha256,network:'devnet',genesisHash:chain.profile.genesisHash});
   const instance=await scripts.derive(f.ownerKeyHash,f.seedRef),marker=instance.scriptHash+'5750';
-  const ada=q=>[{unit:'lovelace',quantity:q}],ownerAddress=v.enterpriseAddress(f.ownerKeyHash),delegateAddress=v.enterpriseAddress(f.delegateKeyHash);
+  const ada=q=>[{unit:'lovelace',quantity:q}],ownerAddress=v.enterpriseAddress(f.ownerKeyHash),delegateAddress=v.enterpriseAddress(delegateKeyHash);
   const stateValue=[...ada('105000000'),{unit:marker,quantity:'1'}],datumCbor=d=>v.dataToCbor(v.datumData(d));
   chain.block(5);
   chain.addTx({hash:'66'.repeat(32),mint:1,inputs:[{ref:f.seedRef,address:ownerAddress,amount:ada('110000000')}],
     outputs:[{address:instance.address,amount:stateValue,inline_datum:datumCbor(f.initialDatum)}]});
   chain.block(6);
-  chain.addTx({hash:'67'.repeat(32),inputs:[{ref:'66'.repeat(32)+'#0'}],outputs:[{address:instance.address,amount:stateValue,inline_datum:datumCbor(f.datum)}]});
+  chain.addTx({hash:'67'.repeat(32),inputs:[{ref:'66'.repeat(32)+'#0'}],outputs:[{address:instance.address,amount:stateValue,inline_datum:datumCbor({...f.datum,delegate:delegateKeyHash})}]});
   chain.addTx({hash:'d0'.repeat(32),outputs:[{address:delegateAddress,amount:ada('5000000')},{address:delegateAddress,amount:ada('5000000')},
     {address:delegateAddress,amount:[...ada('2000000'),{unit:'77'.repeat(28)+'01',quantity:'9'}]},{address:ownerAddress,amount:ada('5000000')},
     {address:delegateAddress,amount:ada('1000000')}]});
