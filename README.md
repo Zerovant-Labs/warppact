@@ -86,9 +86,9 @@ CI runs via `.github/workflows/verify.yml` under the D11 tiered verification pol
 ```bash
 just verify-fast                          # Build, Aiken checks, V1 conformance, ownership, imports, artifacts, unit and task tests
 just verify-strict                        # Consecutive just build and CARDANO_INIT_REQUIRE_DEVNET=1 just test (requires Linux x64 or macOS arm64 for Yaci DevKit)
-just frontend                             # Fail-closed single-command operator stack launcher (requires live prereqs and downstream live packages)
+just frontend                             # Fail-closed console launcher (requires running owner or gateway service, or pass --with-owner with WP_PAIRING_FILE)
 just deploy-preprod                       # Fail-closed Preprod deployment workflow (requires WP_SMOKE_MODE=authorized, Aiken v1.1.24, external BLOCKFROST_PROJECT_ID, isolated accounts)
-just recover-owner                        # Standalone loopback owner recovery service (requires pinned Aiken v1.1.24, external provider, manifest, descriptor, pairing file)
+just recover-owner                        # Standalone loopback owner service: fresh CIP-30 Create (WP_OWNER_KEY_HASH, 0 descriptors) or independent recovery (WP_OWNER_DESCRIPTOR)
 node release/frontend.mjs --deploy-preflight # Verify E07-D Preprod readiness, G1 blueprint digest, isolated accounts, and active blockers
 node --test verification/E07/E07-T02.test.mjs # Run E07-T02 independent system harness, deterministic rollback fixture, and preflight checks
 node --test verification/E07/E07-D.test.mjs # Run E07-D script reconstruction (Aiken v1.1.24), reference publish, Creation draft, and confirmation checks

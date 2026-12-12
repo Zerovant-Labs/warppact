@@ -1552,4 +1552,534 @@ if (isMainExecution()) {
     assert.match(importGuard.stdout, /^devnet:[0-9a-f]{56}\.5750\r?\n$/);
     assert.ok(!importGuard.stdout.includes('TAP version'), 'Importing E07-T02 harness must not trigger test suite');
   });
+
+  test('first_account_launcher_config_and_process_separation: validates first-account bootstrap without descriptor and isolates owner child env', async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'wp-e07-t02-first-acct-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const ownerKeyHash = '11'.repeat(28);
+    const otherKeyHash = '22'.repeat(28);
+    const pairingPath = join(dir, 'pairing.json');
+    const badPairingInsideRepo = resolve(ROOT, '.pairing-inside-repo-test.json');
+    const manifestPath = join(dir, 'manifest.json');
+    const descriptorPath = join(dir, 'descriptor.json');
+    const secretSentinel = 'bf_first_account_secret_sentinel_771';
+    const genesisHash = preflight.PREPROD_DEFAULTS.shelleyGenesisHash;
+
+    writeFileSync(pairingPath, JSON.stringify({ operatorCode: 'ab'.repeat(32) }));
+    writeFileSync(manifestPath, JSON.stringify({ network: 'preprod', genesisHash }));
+    writeFileSync(
+      descriptorPath,
+      JSON.stringify({
+        accountId: `preprod:${'33'.repeat(28)}.5750`,
+        ownerKeyHash,
+        seedRef: `${'44'.repeat(32)}#0`,
+        genesisHash,
+      }),
+    );
+
+    // 1. Fresh preprod config without descriptor, fundedInput, or ownerKeyHash stays fail-closed.
+    assert.throws(
+      () =>
+        preflight.resolveFrontendConfig(
+          {
+            WP_NETWORK: 'preprod',
+            WP_PROVIDER_URL: preflight.PREPROD_DEFAULTS.providerUrl,
+            BLOCKFROST_PROJECT_ID: secretSentinel,
+          },
+          ROOT,
+        ),
+      { code: 'PROVIDER_UNAVAILABLE' },
+    );
+
+    // 2. Non-official Preprod genesis override and conflicting owner scope fail closed.
+    assert.throws(
+      () =>
+        preflight.resolveFrontendConfig(
+          {
+            WP_NETWORK: 'preprod',
+            WP_OWNER_KEY_HASH: ownerKeyHash,
+            WP_PREPROD_GENESIS_HASH: 'ff'.repeat(32),
+            WP_PROVIDER_URL: preflight.PREPROD_DEFAULTS.providerUrl,
+            BLOCKFROST_PROJECT_ID: secretSentinel,
+          },
+          ROOT,
+        ),
+      { code: 'NETWORK_MISMATCH' },
+    );
+    assert.throws(
+      () =>
+        preflight.resolveFrontendConfig(
+          {
+            WP_NETWORK: 'preprod',
+            WP_MANIFEST: manifestPath,
+            WP_OWNER_DESCRIPTOR: descriptorPath,
+            WP_OWNER_KEY_HASH: otherKeyHash,
+            WP_PROVIDER_URL: preflight.PREPROD_DEFAULTS.providerUrl,
+            BLOCKFROST_PROJECT_ID: secretSentinel,
+          },
+          ROOT,
+        ),
+      { code: 'SCOPE_DENIED' },
+    );
+
+    // 3. Fresh owner with WP_OWNER_KEY_HASH (no WP_OWNER_DESCRIPTOR, no WP_FUNDED_INPUT, no WP_MANIFEST) resolves cleanly.
+    const freshEnv = {
+      WP_NETWORK: 'preprod',
+      WP_OWNER_KEY_HASH: ownerKeyHash,
+      WP_PROVIDER_URL: preflight.PREPROD_DEFAULTS.providerUrl,
+      BLOCKFROST_PROJECT_ID: secretSentinel,
+      WP_PAIRING_FILE: pairingPath,
+      WP_WEB_PORT: '8581',
+      WP_OWNER_PORT: '8582',
+      WP_GATEWAY_PORT: '8583',
+    };
+    const cfg = preflight.resolveFrontendConfig(freshEnv, ROOT);
+    assert.equal(cfg.network, 'preprod');
+    assert.equal(cfg.bootstrapMode, 'first-account');
+    assert.equal(cfg.descriptorCount, 0);
+    assert.equal(cfg.fundedInput, null);
+    assert.equal(cfg.ownerKeyHash, ownerKeyHash);
+    assert.equal(cfg.manifest.genesisHash, genesisHash);
+    assert.ok(!JSON.stringify(cfg).includes(secretSentinel), 'Config JSON must never carry secret values');
+
+    // 4. CLI --check and --with-owner --check succeed cleanly without secrets; bad/missing pairing fails closed.
+    const checkRes = spawnSync(process.execPath, ['release/frontend.mjs', '--check', '--with-owner'], {
+      cwd: ROOT,
+      env: { ...process.env, ...freshEnv },
+      encoding: 'utf8',
+    });
+    assert.equal(checkRes.status, 0, checkRes.stderr);
+    assert.match(checkRes.stdout, /first-account, 0 descriptor\(s\)/);
+    assert.ok(!checkRes.stdout.includes(secretSentinel));
+    assert.ok(!checkRes.stderr.includes(secretSentinel));
+
+    const missingPairingRes = spawnSync(process.execPath, ['release/frontend.mjs', '--check', '--with-owner'], {
+      cwd: ROOT,
+      env: { ...process.env, ...freshEnv, WP_PAIRING_FILE: '' },
+      encoding: 'utf8',
+    });
+    assert.notEqual(missingPairingRes.status, 0);
+    assert.match(missingPairingRes.stderr, /PROVIDER_UNAVAILABLE/);
+
+    await assert.rejects(
+      preflight.startFrontend({
+        env: { ...freshEnv, WP_PAIRING_FILE: badPairingInsideRepo },
+        repoRoot: ROOT,
+        launchOwner: true,
+      }),
+      { code: 'INVALID_INPUT' },
+    );
+
+    // 5. buildOwnerChildEnv strictly excludes signer, gateway DB, owner keyfile, and mnemonic secrets.
+    const childEnv = preflight.buildOwnerChildEnv({
+      ...freshEnv,
+      WP_DELEGATE_KEY_FILE: '/tmp/delegate.skey',
+      WP_AGENT_TOKEN_FILE: '/tmp/agent.token',
+      WP_OWNER_KEY_FILE: '/tmp/owner.skey',
+      WP_SIGNER_SOCKET: '/tmp/signer.sock',
+      WP_DB: '/tmp/gateway.sqlite',
+      WP_MERCHANT_DB: '/tmp/merchant.sqlite',
+      WP_OPERATOR_ENV: '/tmp/operator.env',
+      MNEMONIC: 'abandon abandon abandon',
+    });
+    for (const forbidden of [
+      'WP_DELEGATE_KEY_FILE',
+      'WP_AGENT_TOKEN_FILE',
+      'WP_OWNER_KEY_FILE',
+      'WP_SIGNER_SOCKET',
+      'WP_DB',
+      'WP_MERCHANT_DB',
+      'WP_OPERATOR_ENV',
+      'MNEMONIC',
+    ]) {
+      assert.equal(Object.hasOwn(childEnv, forbidden), false, `Owner child env must strip ${forbidden}`);
+    }
+    assert.equal(childEnv.WP_OWNER_KEY_HASH, ownerKeyHash);
+
+    // 6. startOwnerRecovery works on preprod with WP_OWNER_KEY_HASH and 0 descriptors (pinned Shelley genesis + checkpoint).
+    const preprodOwner = await preflight.startOwnerRecovery({
+      repoRoot: ROOT,
+      port: 0,
+      env: {
+        WP_NETWORK: 'preprod',
+        WP_OWNER_KEY_HASH: ownerKeyHash,
+        WP_PAIRING_FILE: pairingPath,
+        WP_PROVIDER_URL: preflight.PREPROD_DEFAULTS.providerUrl,
+        BLOCKFROST_PROJECT_ID: secretSentinel,
+      },
+      browserBundle: 'export {};',
+      fetchImpl: async (url) => {
+        const path = new URL(url).pathname;
+        if (path.endsWith('/genesis')) {
+          return Response.json({
+            network_magic: 1,
+            epoch_length: preflight.PREPROD_DEFAULTS.epochLength,
+            slot_length: preflight.PREPROD_DEFAULTS.slotLength,
+            system_start: preflight.PREPROD_DEFAULTS.systemStartSec,
+          });
+        }
+        if (path.endsWith('/blocks/latest')) {
+          return Response.json({
+            hash: 'ee'.repeat(32),
+            height: Number(preflight.PREPROD_DEFAULTS.checkpoint.height) + 10,
+            slot: Number(preflight.PREPROD_DEFAULTS.checkpoint.slot) + 10,
+            epoch: 200,
+          });
+        }
+        if (path.endsWith(`/blocks/${preflight.PREPROD_DEFAULTS.checkpoint.height}`)) {
+          return Response.json({
+            hash: preflight.PREPROD_DEFAULTS.checkpoint.hash,
+            height: Number(preflight.PREPROD_DEFAULTS.checkpoint.height),
+            slot: Number(preflight.PREPROD_DEFAULTS.checkpoint.slot),
+            epoch: 199,
+          });
+        }
+        return Response.json({}, { status: 404 });
+      },
+    });
+    try {
+      assert.equal(preprodOwner.bootstrapMode, 'first-account');
+      assert.equal(preprodOwner.descriptorsCount, 0);
+      assert.equal(preprodOwner.ownerKeyHash, ownerKeyHash);
+      const pairRes = await fetch(`${preprodOwner.origin}/owner/v1/session`, {
+        method: 'POST',
+        headers: { origin: preprodOwner.origin, 'content-type': 'application/json' },
+        body: JSON.stringify({ code: 'ab'.repeat(32) }),
+      });
+      assert.equal(pairRes.status, 200);
+      const cookie = pairRes.headers.get('set-cookie').split(';')[0];
+      const acctsRes = await fetch(`${preprodOwner.origin}/owner/v1/accounts`, { headers: { cookie } });
+      assert.equal(acctsRes.status, 200);
+      assert.deepEqual(await acctsRes.json(), []);
+    } finally {
+      await preprodOwner.close();
+    }
+  });
+
+  test('first_account_and_recovery_browser_journey: fresh owner with 0 descriptors reaches Create and recovers independently across separated OS processes', { timeout: 180000 }, async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'wp-e07-t02-first-browser-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+    const [{ chromium }, e02Fixtures, ownerKeyfile, meshCst] = await Promise.all([
+      import('playwright'),
+      import('../E02/fixtures.mjs'),
+      import('../E02/owner-keyfile.mjs'),
+      import('@meshsdk/core-cst'),
+    ]);
+
+    const ADA = 1_000_000n;
+    const ownerKey = await e02Fixtures.fixtureOwnerKey();
+    const ownerAddress = v1.enterpriseAddress(ownerKey.keyHash);
+    const genesisHash = 'dd'.repeat(32);
+    const systemStartMs = BigInt(Math.floor(Date.now() / 1000) - 120) * 1000n;
+    const chain = e02Fixtures.fakeChain({ genesisHash, systemStartMs });
+    chain.profile.era.ttlSlots = '120';
+    await e02Fixtures.fixtureChainParams(chain);
+    chain.setEvaluate(async (body) => ({
+      result: {
+        EvaluationResult: Object.fromEntries(
+          (await e02Fixtures.aikenSimulate(chain, String(body), { dir })).map((u) => [
+            `${u.tag}:${u.index}`,
+            { memory: u.mem, steps: u.steps },
+          ]),
+        ),
+      },
+    }));
+    chain.block(60);
+    chain.block(120);
+
+    let fundedSeq = 0;
+    const fundAddress = (address, lovelace) => {
+      const hash = (++fundedSeq).toString(16).padStart(64, 'e');
+      chain.addTx({ hash, outputs: [{ address, amount: [{ unit: 'lovelace', quantity: String(lovelace) }] }] });
+      chain.block(chain.tip().slot + 1);
+      return `${hash}#0`;
+    };
+    const settle = () => {
+      for (let i = 0; i < 3; i++) chain.block(chain.tip().slot + 1);
+    };
+    const submitTx = (hex) => {
+      const tx = meshCst.deserializeTx(hex);
+      const body = tx.body();
+      const id = String(tx.getId());
+      chain.addTx({
+        hash: id,
+        mint: body.mint()?.size ? 1 : 0,
+        inputs: body.inputs().values().map((inp) => ({ ref: `${inp.transactionId()}#${Number(inp.index())}` })),
+        outputs: body.outputs().map((out) => ({
+          address: out.address().toBech32(),
+          amount: [
+            { unit: 'lovelace', quantity: out.amount().coin().toString() },
+            ...[...(out.amount().multiasset()?.entries() ?? [])].map(([u, q]) => ({
+              unit: String(u),
+              quantity: q.toString(),
+            })),
+          ],
+          inline_datum: out.datum()?.asInlineData()?.toCbor() ?? null,
+        })),
+      });
+      return id;
+    };
+    const unspentFor = (address) =>
+      [...chain.txs.values()].flatMap((txRec) =>
+        txRec.outputs
+          .filter((out) => out.address === address && out.consumed_by_tx === null)
+          .map((out) => ({
+            txHash: txRec.hash,
+            outputIndex: out.output_index,
+            address,
+            value: Object.fromEntries(out.amount.map((a) => [a.unit, BigInt(a.quantity)])),
+          })),
+      );
+
+    fundAddress(ownerAddress, 200n * ADA);
+    const collateralRef = fundAddress(ownerAddress, 5n * ADA);
+
+    const chainServer = createServer(async (req, res) => {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const rawBody = Buffer.concat(chunks).toString('utf8');
+      const targetUrl = `http://127.0.0.1${req.url ?? '/'}`;
+      const upstream =
+        req.url === '/tx/submit' && req.method === 'POST'
+          ? Response.json(submitTx(rawBody))
+          : await chain.fetch(targetUrl, {
+              method: req.method,
+              headers: req.headers,
+              ...(chunks.length > 0 ? { body: rawBody } : {}),
+            });
+      res.writeHead(upstream.status, { 'content-type': 'application/json' });
+      res.end(Buffer.from(await upstream.arrayBuffer()));
+    });
+    await new Promise((resolveListen) => chainServer.listen(0, '127.0.0.1', resolveListen));
+    t.after(() => new Promise((resolveClose) => chainServer.close(() => resolveClose())));
+    const chainPort = chainServer.address().port;
+
+    const freePort = () =>
+      new Promise((resolvePort, rejectPort) => {
+        const srv = createServer();
+        srv.once('error', rejectPort);
+        srv.listen(0, '127.0.0.1', () => {
+          const { port } = srv.address();
+          srv.close(() => resolvePort(port));
+        });
+      });
+
+    const operatorCode = 'cd'.repeat(32);
+    const pairingPath = join(dir, 'owner-pairing.json');
+    writeFileSync(pairingPath, JSON.stringify({ operatorCode }), { mode: 0o600 });
+
+    const [webPort, ownerPort, gatewayPort] = [await freePort(), await freePort(), await freePort()];
+    const firstAccountEnv = {
+      ...process.env,
+      WP_NETWORK: 'devnet',
+      WP_GENESIS_HASH: genesisHash,
+      WP_OWNER_KEY_HASH: ownerKey.keyHash,
+      WP_OWNER_DESCRIPTOR: '',
+      WP_FUNDED_INPUT: '',
+      WP_MANIFEST: '',
+      WP_PAIRING_FILE: pairingPath,
+      WP_PROVIDER_URL: `http://127.0.0.1:${chainPort}`,
+      WP_WEB_PORT: String(webPort),
+      WP_OWNER_PORT: String(ownerPort),
+      WP_GATEWAY_PORT: String(gatewayPort),
+      // Deliberate signer/gateway paths: isolated owner/console processes must ignore and never require them.
+      WP_DELEGATE_KEY_FILE: join(dir, 'nonexistent-delegate.skey'),
+      WP_AGENT_TOKEN_FILE: join(dir, 'nonexistent-agent.tok'),
+      WP_OWNER_KEY_FILE: join(dir, 'nonexistent-owner.skey'),
+    };
+
+    const browser = await chromium.launch();
+    t.after(() => browser.close());
+
+    // Step A: launch via `launchOwner: true` (--with-owner equivalent) with zero existing accounts and create first account via CIP-30 UI.
+    const stack1 = await preflight.startFrontend({ env: firstAccountEnv, repoRoot: ROOT, launchOwner: true });
+    let downloadedDescriptor = null;
+    try {
+      const ownerHealth = await (await fetch(`http://127.0.0.1:${ownerPort}/health`)).json();
+      assert.equal(ownerHealth.service, 'warppact-owner');
+      assert.equal(ownerHealth.network, 'devnet');
+      assert.equal(ownerHealth.ready, true);
+      assert.equal(stack1.bootstrapMode, 'first-account');
+      assert.equal(stack1.descriptorCount, 0);
+
+      const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+      try {
+        const refOf = (u) => `${u.txHash}#${u.outputIndex}`;
+        const toCbor = (u) => ownerKeyfile.utxoCbor(u, ownerAddress);
+        await context.exposeFunction('wpTestWallet', async (method, arg) => {
+          const mine = unspentFor(ownerAddress);
+          if (method === 'utxos') return mine.map(toCbor);
+          if (method === 'collateral') return mine.filter((u) => refOf(u) === collateralRef).map(toCbor);
+          if (method === 'sign') return ownerKey.witnessSet(Buffer.from(meshCst.deserializeTx(arg).body().toCbor(), 'hex').toString('hex'));
+          return submitTx(arg);
+        });
+        await context.addInitScript({
+          content: `window.cardano={testwallet:{name:'Test Wallet',apiVersion:'1',enable:async()=>({getNetworkId:async()=>0,getChangeAddress:async()=>'60${ownerKey.keyHash}',getUtxos:()=>wpTestWallet('utxos'),getCollateral:()=>wpTestWallet('collateral'),signTx:tx=>wpTestWallet('sign',tx),submitTx:tx=>wpTestWallet('submit',tx)})}};`,
+        });
+
+        const page = await context.newPage();
+        const pageErrors = [];
+        page.on('pageerror', (err) => pageErrors.push(err.message));
+
+        await page.goto(`${stack1.origin}/`);
+        await page.waitForSelector('#wp-pair-form[data-target="owner"]');
+        assert.equal(await page.locator('#wp-network').innerText(), 'Local devnet');
+
+        await page.fill('#wp-pair-code', operatorCode);
+        await page.keyboard.press('Enter');
+        await page.waitForSelector('.notice:has-text("No accounts yet")');
+
+        const bundleText = await (await fetch(`${stack1.origin}/assets/app.js`)).text();
+        assert.ok(!bundleText.includes(operatorCode), 'Operator pairing code must never enter browser bundle');
+        assert.doesNotMatch(bundleText, /WP_DELEGATE_KEY_FILE|BLOCKFROST|createOwnerFixture/);
+
+        await page.click('#wp-connect');
+        await page.click('[data-wallet="testwallet"]');
+        await page.waitForSelector('#wp-wallet-state.ok');
+
+        await page.click('#wp-nav a[href="/accounts/new"]');
+        await page.fill('#wp-principal-input', '25');
+        await page.click('button:text("Review transaction")');
+        await page.waitForSelector('#wp-review-title');
+        const accountId = await page.locator('#wp-review-account').innerText();
+        assert.match(accountId, /^devnet:[0-9a-f]{56}\.5750$/);
+        assert.ok((await page.locator('.outputs li').count()) >= 1);
+
+        await page.click('#wp-sign');
+        await page.waitForSelector('#wp-done');
+        const [download] = await Promise.all([page.waitForEvent('download'), page.click('#wp-save-descriptor')]);
+        downloadedDescriptor = JSON.parse(readFileSync(await download.path(), 'utf8'));
+        assert.equal(downloadedDescriptor.accountId, accountId);
+        assert.equal(downloadedDescriptor.creationTxId, await page.locator('#wp-submitted-tx').innerText());
+
+        await page.click('#wp-done');
+        settle();
+        await page.click(`a[href="/accounts/${encodeURIComponent(accountId)}"]`);
+        await page.waitForSelector('#wp-principal');
+        assert.match(await page.locator('#wp-principal').innerText(), /25\.000000 ADA/);
+        assert.deepEqual(pageErrors, []);
+      } finally {
+        await context.close();
+      }
+    } finally {
+      await stack1.close();
+    }
+
+    await assert.rejects(fetch(stack1.origin));
+    await assert.rejects(fetch(`http://127.0.0.1:${ownerPort}/health`));
+
+    // Step B: reproduce the documented two-terminal independent recovery flow (`just recover-owner` -> `just frontend`).
+    const descPath = join(dir, 'downloaded-descriptor.json');
+    writeFileSync(descPath, JSON.stringify(downloadedDescriptor, null, 2));
+    const [webPort2, ownerPort2, gatewayPort2] = [await freePort(), await freePort(), await freePort()];
+
+    const { spawn } = await import('node:child_process');
+    const recoveryChild = spawn(process.execPath, ['release/frontend.mjs', '--recover-owner'], {
+      cwd: ROOT,
+      env: {
+        PATH: process.env.PATH,
+        SystemRoot: process.env.SystemRoot,
+        COMSPEC: process.env.COMSPEC,
+        TMP: tmpdir(),
+        TEMP: tmpdir(),
+        WP_NETWORK: 'devnet',
+        WP_GENESIS_HASH: genesisHash,
+        WP_OWNER_DESCRIPTOR: descPath,
+        WP_PAIRING_FILE: pairingPath,
+        WP_PROVIDER_URL: `http://127.0.0.1:${chainPort}`,
+        WP_OWNER_PORT: String(ownerPort2),
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const childLogs = [];
+    recoveryChild.stdout.on('data', (d) => childLogs.push(d.toString('utf8')));
+    recoveryChild.stderr.on('data', (d) => childLogs.push(d.toString('utf8')));
+    t.after(() => {
+      if (recoveryChild.exitCode === null) recoveryChild.kill('SIGKILL');
+    });
+
+    const waitDeadline = Date.now() + 15000;
+    while (Date.now() < waitDeadline) {
+      assert.equal(recoveryChild.exitCode, null, `Recovery child exited early: ${childLogs.join('')}`);
+      try {
+        const res = await fetch(`http://127.0.0.1:${ownerPort2}/health`);
+        if (res.ok) break;
+      } catch {
+        // Wait for loopback listener.
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+
+    const stack2 = await preflight.startFrontend({
+      repoRoot: ROOT,
+      env: {
+        WP_NETWORK: 'devnet',
+        WP_GENESIS_HASH: genesisHash,
+        WP_OWNER_DESCRIPTOR: descPath,
+        WP_PROVIDER_URL: `http://127.0.0.1:${chainPort}`,
+        WP_WEB_PORT: String(webPort2),
+        WP_OWNER_PORT: String(ownerPort2),
+        WP_GATEWAY_PORT: String(gatewayPort2),
+      },
+    });
+    try {
+      assert.equal(stack2.bootstrapMode, 'existing-account');
+      assert.equal(stack2.descriptorCount, 1);
+
+      const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+      try {
+        const refOf = (u) => `${u.txHash}#${u.outputIndex}`;
+        const toCbor = (u) => ownerKeyfile.utxoCbor(u, ownerAddress);
+        await context.exposeFunction('wpRecoverWallet', async (method, arg) => {
+          const mine = unspentFor(ownerAddress);
+          if (method === 'utxos') return mine.map(toCbor);
+          if (method === 'collateral') return mine.filter((u) => refOf(u) === collateralRef).map(toCbor);
+          if (method === 'sign') return ownerKey.witnessSet(Buffer.from(meshCst.deserializeTx(arg).body().toCbor(), 'hex').toString('hex'));
+          return submitTx(arg);
+        });
+        await context.addInitScript({
+          content: `window.cardano={testwallet:{name:'Test Wallet',apiVersion:'1',enable:async()=>({getNetworkId:async()=>0,getChangeAddress:async()=>'60${ownerKey.keyHash}',getUtxos:()=>wpRecoverWallet('utxos'),getCollateral:()=>wpRecoverWallet('collateral'),signTx:tx=>wpRecoverWallet('sign',tx),submitTx:tx=>wpRecoverWallet('submit',tx)})}};`,
+        });
+
+        const page = await context.newPage();
+        await page.goto(`${stack2.origin}/`);
+        await page.waitForSelector('#wp-pair-form[data-target="owner"]');
+        await page.fill('#wp-pair-code', operatorCode);
+        await page.keyboard.press('Enter');
+        await page.waitForSelector(`a[href="/accounts/${encodeURIComponent(downloadedDescriptor.accountId)}"]`);
+
+        await page.click('#wp-connect');
+        await page.click('[data-wallet="testwallet"]');
+        await page.waitForSelector('#wp-wallet-state.ok');
+
+        await page.click(`a[href="/accounts/${encodeURIComponent(downloadedDescriptor.accountId)}"]`);
+        await page.waitForSelector('#wp-action-close');
+        await page.click('#wp-action-close');
+        assert.match(await page.locator('#wp-close-payout').innerText(), /30\.000000 ADA/);
+        await page.check('#wp-close-confirm');
+        await page.click('#wp-action-dialog button[type="submit"]');
+        await page.waitForSelector('#wp-review-title');
+        await page.click('#wp-sign');
+        await page.waitForSelector('#wp-done');
+        const closeTxId = await page.locator('#wp-submitted-tx').innerText();
+        await page.click('#wp-done');
+        settle();
+
+        const recovered = chain.txs
+          .get(closeTxId)
+          .outputs.filter((out) => out.address === ownerAddress)
+          .reduce((sum, out) => sum + BigInt(out.amount[0].quantity), 0n);
+        assert.ok(recovered >= 30n * ADA, `Expected >= 30 ADA recovered, got ${recovered}`);
+
+        await page.click('#wp-refresh');
+        await page.waitForSelector('.notice:has-text("No account output on chain")');
+      } finally {
+        await context.close();
+      }
+    } finally {
+      await stack2.close();
+      if (recoveryChild.exitCode === null) recoveryChild.kill('SIGTERM');
+    }
+  });
 }
