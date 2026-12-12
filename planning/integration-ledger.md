@@ -2998,6 +2998,17 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "DEVNET-WINDOW-E02-T03-1",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T08:16:54Z",
+  "teardown": "E02 report: used 08:05–08:16Z; Yaci process group 19458 gone; no listeners on 8080/10000/1337/3001/1442; stale yaci-cli.pid removed; no /opt, signer, warppact-ops or Preprod access. E02-T03 4/4 on real Yaci (E02-reported, pending PR evidence and lead review). Devnet-only Yaci Store adaptations in engine blockfrost.ts must leave Preprod behaviour unchanged; live Preprod operations stay on installed pinned code until re-review."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
