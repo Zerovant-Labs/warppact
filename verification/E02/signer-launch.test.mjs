@@ -62,7 +62,7 @@ async function harness({submitStatus=200}={}) {
   const scripts=await e.createScriptSource({blueprint,blueprintHash:fixtures.G1.sha256,network:'devnet',genesisHash:chain.profile.genesisHash});
   const clock=()=>BigInt(chain.profile.genesis.systemStartMs)+BigInt(chain.tip().slot)*1000n;
   const allocation={ownerAddress,delegateVkeyCborHex:'5820'+delegate.publicKey.toString('hex'),merchantAddress:v.enterpriseAddress(merchant.keyHash),
-    seedRef:ref('a1',0),ownerCollateralRef:ref('a1',1),ownerFeeHeadroomRef:ref('a1',2),feeRef:ref('d0',0),collateralRef:ref('d0',1),principal:'25000000',reserve:'5000000',payAmount:'2000000'};
+    seedRef:ref('a1',0),ownerCollateralRef:ref('a1',1),ownerFeeHeadroomRef:ref('a1',2),feeRef:ref('d0',0),collateralRef:ref('d0',1),principal:'25000000',reserve:'5000000'}; // like the live allocation, no payAmount
   const manifest={e07dSeedRef:ref('e7',0),e07dScriptHash:'0a'.repeat(28),e07dAccountRef:ref('e7',9)};
   const runtimeDir=mkdtempSync(join(dir,'rt-'));
   const lines=[],questions=[];
@@ -173,6 +173,7 @@ test('A7 pay: refused while BUSY; then one signed, confirmed Pay through the liv
     await assert.rejects(s.runPay(options),{code:'NOT_READY'});
     assert.equal(h.questions.length,0);assert.equal(h.state.submits,0);
     live.mono.now=241000n;
+    await assert.rejects(s.previewPay({...h.common,allocation:{...h.allocation,payAmount:'2000001'}}),{code:'INVALID_INPUT'});
     const preview=await s.previewPay(h.common);
     assert.equal(preview.spentAfter,'2000000');assert.equal(preview.remainingAfter,'8000000');assert.equal(h.state.submits,0);
     await assert.rejects(s.runPay({...options,prompt:async()=>''}),{code:'DECLINED'});

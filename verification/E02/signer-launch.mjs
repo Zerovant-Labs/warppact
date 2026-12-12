@@ -177,16 +177,17 @@ export function verifyPay({draft,account,utxos,expect,nowSlot}) {
 
 export async function preparePay(o,signer) {
   const a=o.allocation,descriptor=v.schemas.descriptor.parse(o.descriptor);
-  if(a.payAmount!==PAY_AMOUNT)stop('INVALID_INPUT','The allocation payAmount is not the approved '+PAY_AMOUNT);
+  // The approved amount is fixed here; an allocation that names another one is refused.
+  if(a.payAmount!==undefined&&a.payAmount!==PAY_AMOUNT)stop('INVALID_INPUT','The allocation payAmount is not the approved '+PAY_AMOUNT);
   const pool={feeRefs:[a.feeRef],collateralRef:a.collateralRef};
   const runtime=await engineRuntime(o,descriptor,signer,pool);
   const {account,delegateKeyHash}=await readAuthorizedAccount(o,runtime,descriptor);
   const {utxos}=await delegatePool(o,delegateKeyHash,[account.stateRef,...pool.feeRefs,pool.collateralRef]);
-  const preview=await runtime.wallet.preview(descriptor.accountId,{kind:'direct',amount:a.payAmount,payTo:a.merchantAddress,asset:'lovelace'},null);
+  const preview=await runtime.wallet.preview(descriptor.accountId,{kind:'direct',amount:PAY_AMOUNT,payTo:a.merchantAddress,asset:'lovelace'},null);
   const draft=await runtime.wallet.buildPay(preview,account.stateRef);
   const instance=await o.scripts.verify(descriptor),ctx=await o.provider.context();
   const upperTimeMs=String(BigInt(ctx.era.zeroTimeMs)+(BigInt(draft.validToSlot)-BigInt(ctx.era.zeroSlot))*BigInt(ctx.era.slotLengthMs));
-  const report=verifyPay({draft,account,utxos,nowSlot:ctx.point.slot,expect:{accountId:descriptor.accountId,delegateKeyHash,merchant:a.merchantAddress,amount:a.payAmount,
+  const report=verifyPay({draft,account,utxos,nowSlot:ctx.point.slot,expect:{accountId:descriptor.accountId,delegateKeyHash,merchant:a.merchantAddress,amount:PAY_AMOUNT,
     feeRefs:pool.feeRefs,collateralRef:pool.collateralRef,preserved:preservedRefs(a,o.manifest),scriptHash:instance.scriptHash,scriptAddress:instance.address,
     e07dScriptHash:o.manifest.e07dScriptHash,upperTimeMs}});
   return {runtime,draft,preview,report,account,delegateKeyHash,descriptor};
