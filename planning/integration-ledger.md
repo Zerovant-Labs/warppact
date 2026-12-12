@@ -2350,6 +2350,33 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E02-P-A4-REQUEST",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "READY_FOR_REVIEW",
+  "recordedAtUTC": "2026-12-12T01:32:34Z",
+  "procedure": "off-chain/engine/README.md lines 515–637 at ba6ec01 (section sha256 ad3c7052…942d)",
+  "dr4p": {
+    "file": "/Users/integral0830/warppact-ops/a4-preview.20261212T013003Z/a4-create-preview.json",
+    "sha256": "8c7d2fd4a3d16dfdb6224248699bef7bee53d697047057c8d748ce3824b7b7e3",
+    "builtAtUtc": "2026-12-12T01:30:38Z",
+    "operator": "TL, live Preprod reads, nothing signed"
+  },
+  "dr4vLead": "Block 2 at ba6ec01 on the file: all checks passed.",
+  "independentLead": [
+    "txId c05dfe00f3da7d3b040f118ce86fe078b6f8a04aa35e36a251e7a6c99f06c6bf = blake2b-256 of bodyCborHex; body embedded; witness set has no vkeys",
+    "E07 release decoder (describeUnsignedTransaction): input 554d0e6e…#2 9914.658174 tADA (owner); outputs #0 30 tADA + 1 marker 34e38b24…5750 to addr_test1wq6w8zey…pudnu, datum d8798a01001a004c4b40d87a800000d87a8000d87a8000, no script ref; #1 9884.204586 tADA owner change; fee 0.453588; conserved",
+    "collateral 41eaf9ff…#2 5 tADA (owner), total 0.680382, return 4.319618 to owner; sole signer owner d565…b09a; mint exactly 1 marker; no reference inputs",
+    "validity 141355835–141355865 (01:30:35–01:31:05 UTC, expired preview)",
+    "Applied script 34e38b24…cc3a re-derived both by the engine and by the pinned Aiken v1.1.24 path from the G1 blueprint with owner d565…b09a and seed 554d0e6e…#2; independent from E07-D (0a58…c3)"
+  ],
+  "requestedApproval": "A4: owner signs one Create for preprod:34e38b24a09e7665458d89b346f8b6504f2218a0ad6f69747996cc3a.5750 via the DR-4 page, rebuilt fresh at signing; the page summary must match this review (seed, script address, 30 tADA, marker, fee ≈0.45 tADA ≤ 2, collateral 41eaf9ff…#2 at risk ≤ 0.69 tADA).",
+  "notGranted": "A5, Pay, live smoke."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
