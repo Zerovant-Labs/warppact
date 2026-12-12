@@ -20,8 +20,8 @@ export type {BlockfrostConfig,BlockfrostProfile,ProviderDiagnostic,SubmitOutcome
 export {listenOwner} from './owner-server.js';
 export {startRecovery} from './recovery.js';
 export type {RecoveryConfig} from './recovery.js';
-export {createDelegateSigner} from './signer.js';
-export type {DelegateSignerConfig,DelegateSignerBackend,SignerAccount} from './signer.js';
+export {createDelegateSigner,serveSignerStatus,querySignerStatus} from './signer.js';
+export type {DelegateSignerConfig,DelegateSignerBackend,SignerAccount,SignerStatus,SignerStatusOptions} from './signer.js';
 export type {AccountProvider,AccountSnapshot,AccountOutput} from './provider.js';
 export function inject(wallet:WalletPort):WalletPort {return wallet;}
 export type DelegateSigner=Pick<WalletPort,'authorizePay'>;

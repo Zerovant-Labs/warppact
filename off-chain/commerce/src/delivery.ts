@@ -28,7 +28,7 @@ export function createParameterReport(value:ParameterSnapshot):{resource:Resourc
   const hash=resourceHash(bytes);checkResource(resource,hash);return {resource,resourceHash:hash};
 }
 
-export function confirmedPayment(quote:Quote,value:Observation):boolean {
+export function confirmedPayment(quote:Pick<Quote,'payTo'|'amount'>,value:Observation):boolean {
   const observed=schemas.observation.parse(value);
   if(observed.kind!=='included'||observed.success!==true||parseQuantity(observed.depth)<2n) return false;
   const outputs=observed.outputs.filter(output=>output.address===quote.payTo);
