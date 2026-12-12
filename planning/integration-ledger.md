@@ -2395,6 +2395,23 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "DEC-E02-P-OWNER-SIGNING",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T01:35:43Z",
+  "approvedBy": "technical lead",
+  "decision": "No verified CIP-30 wallet controls owner d565…b09a; the owner is the protected owner.skey under the existing E02-P key-file exception. E02 implements an operator-only Create (A4) key-file signing procedure and prepares the Set (A5) procedure on the same infrastructure, without executing either.",
+  "requirements": "Reuse engine builders, DR-4P/DR-4V checks and A2 signing primitives; fresh rebuild and verification; exact owner key-hash check; separate transaction-bound SIGN and SUBMIT confirmations; signed body unchanged; durable attempt marker before broadcast; exactly one submission, no automatic retry; canonical depth ≥ 2; public descriptor saved; synthetic-key tests; independent lead review.",
+  "paths": "verification/E02/owner-keyfile.mjs, verification/E02/owner-keyfile.test.mjs registered to E02 (lead registry change).",
+  "preserve": "E07-D account, owner collateral 41eaf9ff…#2 (collateral only) and fee headroom cdc2593f…#1 unchanged.",
+  "notSubstitute": "CIP-30 owner acceptance remains a separate mandatory requirement.",
+  "authorization": "Implementation authorized; A4 signing and broadcast remain subject to the reviewed operator procedure and transaction-specific approval; A5 not authorized."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
