@@ -162,6 +162,53 @@ test('delegate pool: more than 10 ADA, other tokens, a spent collateral or a mal
     await assert.rejects(open(pool),code('INVALID_INPUT'));
 });
 
+test('health deadline: a slow or retried provider read is not reported as not ready, and a refusal has a reason',async t=>{
+  const READY={ready:true},BUSY={state:'BUSY'},reasons=[],world={now:0,answer:async()=>READY,signer:async()=>({state:'READY'}),probes:0};
+  const check=g.createReadiness({probe:()=>{world.probes++;return world.answer();},signerStatus:()=>world.signer(),
+    onChange:reason=>reasons.push(reason),deadlineMs:40,freshMs:60000,now:()=>world.now});
+  const gates=[],held=()=>new Promise((resolve,reject)=>gates.push({resolve,reject}));
+  const settle=()=>new Promise(done=>setTimeout(done,5));
+
+  // Nothing is known yet, so a late answer is not ready. The same read then serves the next caller.
+  world.answer=held;
+  assert.equal(await check(),false);
+  const joined=check();
+  assert.equal(world.probes,1,'one provider read at a time');
+  gates[0].resolve(READY);
+  assert.equal(await joined,true);
+
+  world.now=60000;
+  assert.equal(await check(),true,'a slow read keeps the last good answer');
+  world.now=60001;
+  assert.equal(await check(),false,'but only for a minute');
+  gates[1].resolve(READY);await settle();
+  assert.deepEqual([world.probes,await check()],[2,true]);
+  gates[2].resolve(READY);await settle();
+
+  // A real refusal is never covered by an older answer, also not for the next slow read.
+  for(const answer of [async()=>({ready:false}),async()=>{throw new v.ContractError('NETWORK_MISMATCH','other chain');},async()=>{throw new Error('secret');}]){
+    world.answer=answer;
+    assert.equal(await check(),false);
+  }
+  world.answer=held;
+  assert.equal(await check(),false);
+  gates.at(-1).resolve(READY);await settle();
+
+  world.answer=async()=>READY;
+  world.signer=async()=>BUSY;assert.equal(await check(),false);
+  world.signer=async()=>{throw new Error('secret');};assert.equal(await check(),false);
+  world.signer=held;assert.equal(await check(),false,'a silent signer never counts as ready');
+  world.signer=async()=>({state:'READY'});assert.equal(await check(),true);
+  assert.deepEqual(reasons,['provider_timeout',null,'provider_timeout',null,'provider_unavailable','network_mismatch','provider_unavailable',
+    'provider_timeout','signer_busy','signer_unavailable',null]);
+});
+
+test('health deadline: /health waits out provider retries that took longer than five seconds in G5',async t=>{
+  const c=await setup(t),{health}=c.provider;
+  c.provider.health=async()=>{await new Promise(done=>setTimeout(done,5500));return health();};
+  assert.equal((await c.http('/health')).body.ready,true);
+});
+
 test('signer quarantine: BUSY is terminal for its key, health says so, and a new key pays afterwards',async t=>{
   const c=await setup(t,{quarantined:true});
   const health=async()=>(await c.http('/health')).body.ready;
