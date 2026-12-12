@@ -1,0 +1,190 @@
+// E03-P wiring, offline: real engine, real E02 signer and IPC over a synthetic Preprod-shaped chain.
+// Synthetic key, in-process fake provider, no network. This is not E03-P evidence.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {generateKeyPairSync} from 'node:crypto';
+import {existsSync,mkdtempSync,readFileSync,statSync,writeFileSync,chmodSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {blake2b} from 'blakejs';
+import {buildOnce,fakeChain,fixtureBlueprint,fixtureChainParams,aikenSimulate,G1} from '../../../verification/E02/fixtures.mjs';
+
+// The E02 fixtures resolve paths from the repository root; `npm test` starts in the package.
+process.chdir(new URL('../../..',import.meta.url).pathname);
+await buildOnce();
+const v=await import('@warppact/v1'),f=await import('@warppact/v1/testing'),e=await import('@warppact/engine');
+const c=await import('../dist/index.js');
+const {startSignerWorker,createSignerClient}=await import('@warppact/gateway');
+const T=c.PROBE_TERMS,enc=value=>new TextEncoder().encode(JSON.stringify(value));
+// Preprod slot config: zero time 1655769600000 at slot 86400.
+const SYSTEM_START=1654041600000n,SLOT_ZERO=1655769600000n-86400000n,NOW=1797163000000n;
+const slotOf=ms=>Number((ms-SLOT_ZERO)/1000n);
+
+async function stack() {
+  const pair=generateKeyPairSync('ed25519');
+  const publicKey=Buffer.from(pair.publicKey.export({format:'jwk'}).x,'base64url');
+  const seed=Buffer.from(pair.privateKey.export({format:'jwk'}).d,'base64url');
+  const keyHash=Buffer.from(blake2b(publicKey,undefined,28)).toString('hex');
+  const delegateKey=Buffer.from(JSON.stringify({type:'PaymentSigningKeyShelley_ed25519',cborHex:'5820'+seed.toString('hex')}));
+  const chain=fakeChain({systemStartMs:SLOT_ZERO,epochLength:432000});
+  await fixtureChainParams(chain);
+  const work=mkdtempSync(join(tmpdir(),'e03p-'));
+  chain.setEvaluate(async body=>({result:{EvaluationResult:Object.fromEntries((await aikenSimulate(chain,String(body),{dir:work}))
+    .map(u=>[u.tag+':'+u.index,{memory:u.mem,steps:u.steps}]))}}));
+  const genesisHash=chain.profile.genesisHash;
+  const scripts=await e.createScriptSource({blueprint:fixtureBlueprint(),blueprintHash:G1.sha256,network:'preprod',genesisHash});
+  const instance=await scripts.derive(f.ownerKeyHash,f.seedRef),marker=instance.scriptHash+'5750';
+  const ada=q=>[{unit:'lovelace',quantity:q}],delegateAddress=v.enterpriseAddress(keyHash);
+  const state=[...ada('105000000'),{unit:marker,quantity:'1'}],cbor=d=>v.dataToCbor(v.datumData(d));
+  const granted={...f.datum,delegate:keyHash,merchant:T.payTo,expiryMs:String(NOW+86400000n)};
+  const tip=slotOf(NOW);
+  chain.block(tip-20);
+  chain.addTx({hash:'66'.repeat(32),mint:1,inputs:[{ref:f.seedRef,address:v.enterpriseAddress(f.ownerKeyHash),amount:ada('110000000')}],
+    outputs:[{address:instance.address,amount:state,inline_datum:cbor(f.initialDatum)}]});
+  chain.block(tip-19);
+  chain.addTx({hash:'67'.repeat(32),inputs:[{ref:'66'.repeat(32)+'#0'}],outputs:[{address:instance.address,amount:state,inline_datum:cbor(granted)}]});
+  chain.addTx({hash:'d0'.repeat(32),outputs:[{address:delegateAddress,amount:ada('5000000')},{address:delegateAddress,amount:ada('5000000')}]});
+  for(let slot=tip-5;slot<=tip;slot++)chain.block(slot);
+  const fetch=async(url,init)=>{
+    const u=new URL(url),path=u.pathname.replace(/^\/api\/v0/,'');
+    if(path==='/genesis')return new Response(JSON.stringify({network_magic:1,system_start:Number(SYSTEM_START/1000n),epoch_length:432000,slot_length:1}),{headers:{'content-type':'application/json'}});
+    return chain.fetch('http://127.0.0.1/api/v1'+path+u.search,init);
+  };
+  const clock=()=>SLOT_ZERO+BigInt(chain.tip().slot)*1000n;
+  const era={zeroTimeMs:'1655769600000',zeroSlot:'86400',slotLengthMs:'1000',ttlSlots:'90'};
+  const provider=e.createBlockfrostProvider({network:'preprod',baseUrl:'https://cardano-preprod.blockfrost.io/api/v0',projectId:'synthetic',genesisHash,
+    checkpoint:chain.profile.checkpoint,genesis:{networkMagic:1,systemStartMs:String(SYSTEM_START),epochLength:432000,slotLengthMs:'1000'},era,fetch,retry:{attempts:1}});
+  const accountId='preprod:'+instance.scriptHash+'.5750';
+  const pool={feeRefs:['d0'.repeat(32)+'#0'],collateralRef:'d0'.repeat(32)+'#1'};
+  let monotonic=0n;
+  const backend=e.createDelegateSigner({delegateKey,accounts:{[accountId]:{scriptHash:instance.scriptHash,scriptAddress:instance.address,
+    delegateKeyHash:keyHash,payTo:T.payTo,expiryMs:granted.expiryMs}},pool,era,clock,monotonicClock:()=>monotonic});
+  monotonic=241000n;
+  const socketPath=join(mkdtempSync(join(tmpdir(),'e03p-ipc-')),'s.sock'),secret=Buffer.alloc(32,0x21);
+  const worker=await startSignerWorker({socketPath,secret,accounts:new Set([accountId]),backend,clock});
+  const signer=createSignerClient({socketPath,secret});
+  const runtime=e.createEngineRuntime({ownerKeyHash:f.ownerKeyHash,provider,scripts,clock,delegateFunds:pool,signer,
+    descriptors:[{accountId,ownerKeyHash:f.ownerKeyHash,seedRef:f.seedRef,scriptHash:instance.scriptHash,blueprintHash:G1.sha256,creationTxId:'66'.repeat(32),genesisHash}]});
+  const calls={sign:0,submit:0,quote:0,send:0};
+  const wallet={...runtime.wallet,
+    authorizePay:(d,p)=>{calls.sign++;return runtime.wallet.authorizePay(d,p);},
+    submitDirect:a=>{calls.submit++;return runtime.wallet.submitDirect(a);}};
+  const directory=mkdtempSync(join(tmpdir(),'e03p-state-'));
+  const requestQuote=async()=>{calls.quote++;return c.createQuote(crypto.randomUUID(),{payTo:T.payTo,amount:T.amount},clock());};
+  const options={wallet,directory,accountId,spentInputs:['66'.repeat(32)+'#0'],signerReady:async()=>true,requestQuote,clock,
+    facilitatorProfile:'synthetic',verify:async()=>{calls.send++;return {status:200,body:enc({isValid:true})};}};
+  const passSlots=count=>{const from=chain.tip().slot;chain.block(from+count);chain.block(from+count+1);chain.block(from+count+2);};
+  return {chain,provider,clock,wallet,runtime,options,calls,directory,worker,accountId,passSlots,
+    fallback:extra=>c.runDirectFallback({...options,observe:provider.observe,authorization:'synthetic lead reference',...extra})};
+}
+const run=async body=>{const s=await stack();try{await body(s);}finally{await s.worker.close();}};
+const file=(s,name)=>join(s.directory,name);
+
+test('probe: one real signed attempt, one send, facilitator path recorded first and 0600',()=>run(async s=>{
+  let atSend;
+  const evidence=await c.runProbe({...s.options,verify:async body=>{s.calls.send++;atSend=JSON.parse(readFileSync(file(s,'facilitator.json'),'utf8'));
+    const sent=JSON.parse(body);assert.equal(sent.paymentRequirements.amount,'2000000');return {status:200,body:enc({isValid:true})};}});
+  assert.equal(atSend.path,'facilitator');assert.equal(atSend.txId,evidence.txId);
+  assert.equal(evidence.verifyVerdict,'PASS');assert.equal(evidence.settleResult,'NOT_INVOKED');
+  assert.equal(statSync(file(s,'facilitator.json')).mode&0o777,0o600);
+  assert.equal(readFileSync(file(s,'facilitator.json'),'utf8').includes('signedCbor'),false);
+  assert.deepEqual(s.calls,{sign:1,submit:0,quote:1,send:1});assert.equal(s.chain.submitted.length,0);
+  await assert.rejects(c.runProbe(s.options),{code:'RECONCILE_REQUIRED'});
+  assert.deepEqual(s.calls,{sign:1,submit:0,quote:1,send:1});
+}));
+
+test('probe: the engine refuses to submit the facilitator bytes',()=>run(async s=>{
+  let signed;const wallet={...s.wallet,authorizePay:async(d,p)=>signed=await s.wallet.authorizePay(d,p)};
+  await c.runProbe({...s.options,wallet});
+  await assert.rejects(s.runtime.wallet.submitDirect(signed),{code:'SCOPE_DENIED'});
+  assert.equal(s.chain.submitted.length,0);
+}));
+
+test('probe: a lost response stays UNKNOWN with no retry',()=>run(async s=>{
+  const evidence=await c.runProbe({...s.options,verify:async()=>{s.calls.send++;throw new Error('lost');}});
+  assert.equal(evidence.verifyVerdict,'UNKNOWN');assert.equal(evidence.httpStatus,null);assert.equal(s.calls.send,1);
+  await assert.rejects(c.runProbe(s.options),{code:'RECONCILE_REQUIRED'});assert.equal(s.calls.send,1);
+}));
+
+test('probe: every terms mismatch and a short quote are refused before signing',()=>run(async s=>{
+  const good=()=>c.createQuote(crypto.randomUUID(),{payTo:T.payTo,amount:T.amount},s.clock());
+  const other=v.enterpriseAddress('33'.repeat(28));
+  const altered=[
+    {...good(),payTo:other},{...good(),amount:'3000000'},{...good(),asset:'other'},{...good(),network:'preview'},
+    {...good(),requirements:{...good().requirements,network:'cardano:mainnet'}},
+    c.createQuote(crypto.randomUUID(),{payTo:other,amount:T.amount},s.clock()),
+    c.createQuote(crypto.randomUUID(),{payTo:T.payTo,amount:'3000000'},s.clock()),
+    c.createQuote(crypto.randomUUID(),{payTo:T.payTo,amount:T.amount},s.clock()-61000n),
+  ];
+  for(const quote of altered)await assert.rejects(c.runProbe({...s.options,requestQuote:async()=>quote}));
+  assert.equal(s.calls.sign,0);assert.equal(existsSync(file(s,'facilitator.json')),false);
+  assert.equal(v.addressKeyHash(T.payTo),T.merchantHash);
+}));
+
+test('probe: no quote while the signer is not ready, and BUSY leaves no marker',()=>run(async s=>{
+  await assert.rejects(c.runProbe({...s.options,signerReady:async()=>false}),{code:'BUSY'});
+  assert.equal(s.calls.quote,0);assert.equal(s.calls.sign,0);
+  const busy={...s.wallet,authorizePay:async()=>{s.calls.sign++;throw new v.ContractError('BUSY','quarantine');}};
+  await assert.rejects(c.runProbe({...s.options,wallet:busy}),{code:'BUSY'});
+  assert.equal(s.calls.sign,1);assert.equal(s.calls.send,0);assert.equal(existsSync(file(s,'facilitator.json')),false);
+}));
+
+test('probe: only the fresh confirmed state is spendable; spent, stale and moved inputs are refused',()=>run(async s=>{
+  const current=(await s.wallet.read(s.accountId)).stateRef;
+  await assert.rejects(c.runProbe({...s.options,spentInputs:[current]}),{code:'STALE_STATE'});
+  await assert.rejects(c.runProbe({...s.options,spentInputs:[]}),{code:'INVALID_INPUT'});
+  const stale={...s.wallet,preview:async(...args)=>({...await s.wallet.preview(...args),stateRef:'66'.repeat(32)+'#0'})};
+  await assert.rejects(c.runProbe({...s.options,wallet:stale}),{code:'STALE_STATE'});
+  assert.equal(s.calls.sign,0);
+  let reads=0;
+  const moved={...s.wallet,read:async id=>{const account=await s.wallet.read(id);return ++reads>1?{...account,stateRef:'99'.repeat(32)+'#0'}:account;}};
+  await assert.rejects(c.runProbe({...s.options,wallet:moved}),{code:'STALE_STATE'});
+  assert.equal(s.calls.send,0);assert.equal(existsSync(file(s,'facilitator.json')),false);
+}));
+
+test('probe: a directory readable by others is refused',()=>run(async s=>{
+  chmodSync(s.directory,0o750);
+  await assert.rejects(c.runProbe(s.options),{code:'INVALID_INPUT'});assert.equal(s.calls.sign,0);
+}));
+
+test('fallback: refused until the facilitator txId is absent and past ttl, then a new single submit',()=>run(async s=>{
+  const first=await c.runProbe(s.options);
+  await assert.rejects(s.fallback(),{code:'RECONCILE_REQUIRED'});
+  assert.equal((await c.reconcileProbe(s.provider.observe,s.directory)).disposition,'held');
+  s.passSlots(200);
+  assert.equal((await c.reconcileProbe(s.provider.observe,s.directory)).disposition,'retired');
+  // The fake provider acknowledges a different hash: the outcome is unknown and is not retried.
+  let seen;
+  const wallet={...s.wallet,submitDirect:async attempt=>{s.calls.submit++;seen=JSON.parse(readFileSync(file(s,'direct.json'),'utf8'));
+    assert.equal(seen.txId,attempt.txId);return attempt.txId;}};
+  const second=await s.fallback({wallet});
+  assert.equal(seen.path,'direct');assert.equal(second.submission,'acknowledged');assert.equal(second.x402,false);
+  assert.notEqual(second.txId,first.txId);assert.notEqual(second.purchaseId,first.purchaseId);
+  assert.equal(s.calls.submit,1);assert.equal(s.calls.send,1);
+  await assert.rejects(s.fallback({wallet}),{code:'RECONCILE_REQUIRED'});assert.equal(s.calls.submit,1);
+  await assert.rejects(c.runProbe(s.options),{code:'RECONCILE_REQUIRED'});
+}));
+
+test('fallback: an included facilitator attempt blocks a second payment',()=>run(async s=>{
+  const first=await c.runProbe(s.options);
+  s.chain.addTx({hash:first.txId,inputs:[{ref:first.inputRef}],outputs:[{address:T.payTo,amount:[{unit:'lovelace',quantity:T.amount}]}]});
+  s.passSlots(200);
+  assert.equal((await c.reconcileProbe(s.provider.observe,s.directory)).disposition,'included');
+  await assert.rejects(s.fallback(),{code:'RECONCILE_REQUIRED'});assert.equal(s.calls.submit,0);
+}));
+
+test('fallback: unknown submission keeps the marker; a corrupt prior marker fails closed',()=>run(async s=>{
+  const lost={...s.wallet,submitDirect:async()=>{s.calls.submit++;throw new v.ContractError('RECONCILE_REQUIRED','lost');}};
+  const result=await s.fallback({wallet:lost});
+  assert.equal(result.submission,'unknown');assert.equal(s.calls.submit,1);assert.ok(existsSync(file(s,'direct.json')));
+  writeFileSync(file(s,'facilitator.json'),'{}',{mode:0o600});
+  await assert.rejects(c.reconcileProbe(s.provider.observe,s.directory),{code:'INVALID_INPUT'});
+}));
+
+test('verify classification follows the runbook verdict table',()=>{
+  const verdict=(status,value)=>c.classifyVerification(status,enc(value)).verdict;
+  assert.equal(verdict(200,{isValid:true}),'PASS');
+  assert.equal(verdict(200,{isValid:false,invalidReason:'invalid_exact_cardano_payload_script'}),'FAIL');
+  for(const [status,value] of [[500,{isValid:true}],[200,{isValid:'true'}],[200,{isValid:true,invalidReason:'x'}],[200,[]],
+    [200,{isValid:false,invalidReason:'invalid_exact_cardano_payload_lookup_failed'}],[200,{isValid:false}]])assert.equal(verdict(status,value),'UNKNOWN');
+});

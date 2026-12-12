@@ -26,162 +26,124 @@ The fixture facade translates the pinned facilitator `/verify` and `/settle` env
 
 ## E03-P probe runbook
 
-**Status: prepared, not run, not authorized.** No step below may start before (1) the lead formally accepts E02-P and (2) the lead gives a separate probe and signing authorization. E03-T03 and G4 stay gated as in [the assignment](../../planning/execution/E03-X402-COMMERCE.md).
+**Status: wiring written and tested offline; not run, not authorized.** Nothing below starts before (1) the lead formally accepts E02-P and (2) the lead gives a separate probe and signing authorization. Live x402 settlement is **not** approved. E03-T03 and G4 stay gated as in [the assignment](../../planning/execution/E03-X402-COMMERCE.md).
 
 ### Deadline and budget (lead directive D12)
 
-- B03 cutoff: **H50 = 2026-12-12 14:00 UTC (19:30 IST)**, replacing H42. [Plan 11](../../planning/11-BLOCKERS-AND-FALLBACKS.md) still reads H42 until the lead records D12 there.
-- Active probe budget: **4 hours**, hosted and self-hosted together. The clock starts at the first probe action after authorization. Record start and stop times; waiting for an approval does not count. The budget never extends H50, so using all of it means starting by 10:00 UTC (15:30 IST).
-- Failure, or an exhausted budget: activate the [direct ADA fallback](#direct-ada-fallback) at once and record P0-07/G4 incomplete. Acceptance criteria do not change.
+- B03 cutoff: **H50 = 2026-12-12 14:00 UTC (19:30 IST)**, replacing H42. It is not extended: if E02-P passes late, the probe gets less time.
+- Active probe budget: at most **4 hours**. The clock starts at the first probe action after authorization. Record start and stop.
+- Failure, `UNKNOWN`, or an exhausted budget: activate the [direct ADA fallback](#direct-ada-fallback) at once and record P0-07/G4 incomplete.
+- The pinned self-hosted option is **removed** (lead, pending plan decision D13): it cannot pass without a complete ledger phase-1 validator. A hosted no-go goes straight to direct ADA.
 
-### Target and fixed terms
+### Fixed terms
 
-|Field|Value|
-|---|---|
-|Account|`preprod:34e38b24a09e7665458d89b346f8b6504f2218a0ad6f69747996cc3a.5750`|
-|Merchant|`addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz` (key hash `5a6e21922088a7efe8a2f28c32bd4cabebae99813b9bf1dbacd3d050`)|
-|Price|**Lead must fix it.** Lovelace, at most the granted cap (A5 draft: 3000000, limit 10000000) and the live authority left after E02's Pay smoke. The E02 smoke plan uses 2000000; fixtures use 3000000|
-|Terms|x402 v2, `exact`, `cardano:preprod`, `lovelace`, `default`, 120 s, `l1Confirmations: 1`|
-|Resource|`report-v1`|
+[`src/probe.ts`](src/probe.ts) pins the merchant `addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz` (key hash `5a6e21922088a7efe8a2f28c32bd4cabebae99813b9bf1dbacd3d050`), **2000000 lovelace**, `lovelace`, Preprod. Account: `preprod:34e38b24a09e7665458d89b346f8b6504f2218a0ad6f69747996cc3a.5750`. x402 v2 `exact`, `default`, 120 s, `l1Confirmations: 1`, resource `report-v1`. The amount equals the A7 smoke amount and is under the 3000000 cap; A7 plus one payment spends 4 of the 10 tADA lifetime limit.
 
 ### Preconditions
 
-1. E02-P accepted in the lead ledger, with its SHA and evidence, including the A5 Set naming this merchant and the delegate, confirmed at depth >= 2. A4 Create `0020803159ed74b069675986ea8c60160b475ab30469459fd31f569be6089c2a` is recorded confirmed in E02 progress; A5 is not approved as of 2026-12-12 07:04 UTC.
-2. The mandate has not expired and will not before the probe (and later T03) ends. E02's prepared A5 step sets expiry to signing time + 48 h; confirm the value in the signed grant.
-3. No unresolved earlier attempt on this account.
-4. Recheck the [dependency conditions](../../planning/decisions/F0-dependencies.md). Run `npm ci && just build`.
-5. A private directory outside the checkout: `umask 077; export P="$HOME/warppact-ops/e03p"; mkdir -p "$P"`. Files with signed CBOR stay there and are never committed, pasted or logged.
+1. E02-P accepted in the lead ledger, with A5, A6 and A7 evidence.
+2. **A signer worker is running for this account.** No committed launcher exists (gateway `signer`/`serve` are E04-T02), so E02 or E04 must supply it. It has been up for 241 s and logged the end of its quarantine. Do not restart it.
+3. Fee and collateral references rotated after A7, the same as the signer's pool. Note every input A7 consumed, including its account state.
+4. The mandate is unexpired, and no earlier attempt on this account is unresolved.
+5. Recheck the [dependency conditions](../../planning/decisions/F0-dependencies.md). `npm ci && just build`.
+6. Run as the gateway OS user. State directory: absolute, owned by that user, mode 0700, outside every checkout, and **the same one** for the probe and the fallback.
+7. `$WP_PROBE_DIR/snapshot.json`: a real Preprod snapshot in the `ParameterSnapshot` shape of [src/delivery.ts](src/delivery.ts).
+8. Before the hosted run, read its profile: `curl -sS --max-time 20 --max-filesize 65536 https://x402.preprod.cardanofoundation.org/supported`. Stop unless HTTP 200 with x402 v2 `exact`, `cardano:preprod`, `default`.
 
 **What the authorization must cover:** `/verify` hands a fully signed, submittable transaction to the facilitator. Verify-only does not stop its holder from broadcasting it until `validToSlot` passes.
 
-### Timing traps at release
+### Run
 
-From [the accepted signer](../engine/src/signer.ts) and [engine runbook](../engine/README.md):
+One script for both paths; `WP_PROBE_MODE` is `probe` or `direct`. It reads no delegate key.
 
-- The signer answers `BUSY` for **241 s after every start**. Start it early and do not restart it.
-- After E02's Pay smoke the fee and collateral references must be rotated by the operator, and the probe spends the successor account state.
-- The signer refuses a different transaction on the same account input until the earlier one's `validToSlot` plus its clock margin (at most 120 s). A T03 attempt cannot be signed immediately after the probe.
-
-### Step 1: hosted facilitator profile (no payload)
-
-```sh
-curl -sS --max-time 20 --max-filesize 65536 -o "$P/supported.json" -w '%{http_code}\n' https://x402.preprod.cardanofoundation.org/supported
-shasum -a 256 "$P/supported.json"
-```
-
-Stop unless it is HTTP 200 and lists x402 v2 `exact`, `cardano:preprod`, `default`.
-
-### Step 2: freeze resource and quote
-
-`$P/snapshot.json` is a real Preprod parameter snapshot in the `ParameterSnapshot` shape of [src/delivery.ts](src/delivery.ts). The quote lives 120 seconds, so have step 3 ready first.
-
-```sh
-PRICE=<lead-approved lovelace> node --input-type=module <<'JS'
-import {readFileSync,writeFileSync} from 'node:fs';
-import {randomUUID} from 'node:crypto';
-import {createParameterReport,createQuote} from '@warppact/commerce';
-const P=process.env.P,report=createParameterReport(JSON.parse(readFileSync(P+'/snapshot.json','utf8')));
-const quote=createQuote(randomUUID(),{payTo:'addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz',amount:process.env.PRICE},BigInt(Date.now()));
-writeFileSync(P+'/resource.json',JSON.stringify(report),{flag:'wx',mode:0o600});
-writeFileSync(P+'/quote.json',JSON.stringify(quote),{flag:'wx',mode:0o600});
-console.log({purchaseId:quote.purchaseId,resourceHash:report.resourceHash,expiresAtMs:quote.expiresAtMs});
-JS
-```
-
-### Step 3: signed attempt (E02 seam)
-
-The accepted engine builds and the delegate signer authorizes one attempt for intent `{kind:'x402',resourceId:'report-v1',maxAmount:<price>}` against this quote, using the exported `preparePurchase`. Save the `SignedAttempt` as `$P/attempt.json`. E03 never reads the delegate key. Use a validity window long enough for steps 4 and 5 and no longer than 120 s.
-
-**Open gap:** no accepted command yet takes a quote and returns this attempt with a live wallet and signer. E02-P's handoff must name the runtime and signer wiring; the registered `src/probe.ts` entry is written and reviewed only after E03-P opens.
-
-### Step 4: build the request (offline)
+| Variable | Value |
+|---|---|
+|`WP_PROBE_DIR`|state directory|
+|`WP_SIGNER_SOCKET`, `WP_SIGNER_LAYOUT`|signer socket; JSON `{signerUid,gatewayUid,agentUid,ipcGid,directory}`|
+|`WP_E02P_ALLOCATION`, `WP_OWNER_DESCRIPTOR`|public allocation (genesis, checkpoint) and A4 descriptor|
+|`WP_FEE_REFS`, `WP_COLLATERAL_REF`, `WP_SPENT_INPUTS`|comma-separated refs; current pool; inputs A7 consumed|
+|`WP_TTL_SLOTS`|no more than the signer's `ttlSlots`; 90 fits the quote|
+|`BLOCKFROST_PROJECT_ID`|secret, set in this shell only|
+|`WP_SIGNER_READY`|set to `yes` only after the signer's quarantine-ended line|
+|`WP_DIRECT_AUTHORIZATION`|direct mode only: lead's ledger reference|
 
 ```sh
 node --input-type=module <<'JS'
 import {readFileSync,writeFileSync} from 'node:fs';
-import {createHash} from 'node:crypto';
-import {buildPaymentPayload} from '@warppact/commerce';
-import {decodeCardanoTransaction} from '@x402/cardano';
-const P=process.env.P,read=f=>JSON.parse(readFileSync(P+'/'+f,'utf8')),quote=read('quote.json'),attempt=read('attempt.json');
-const paymentPayload=await buildPaymentPayload(quote,attempt);
-const d=decodeCardanoTransaction(paymentPayload.payload.transaction);
-if(d.txHash!==attempt.txId||!d.inputs.includes(attempt.inputRef)||String(d.ttlSlot)!==attempt.validToSlot||!d.isValid||!d.signaturesValid)throw new Error('attempt identity mismatch');
-const body=JSON.stringify({x402Version:2,paymentPayload,paymentRequirements:quote.requirements});
-writeFileSync(P+'/request.json',body,{flag:'wx',mode:0o600});
-console.log({txId:attempt.txId,inputRef:attempt.inputRef,validToSlot:attempt.validToSlot,requestSha256:createHash('sha256').update(body).digest('hex')});
+import {createHash,randomUUID} from 'node:crypto';
+import {createBlockfrostProvider,createScriptSource,createEngineRuntime} from '@warppact/engine';
+import {createSignerClient,prepareSignerEnvironment} from '@warppact/gateway';
+import {runProbe,runDirectFallback,reconcileProbe,hostedVerifier,createQuote,createParameterReport,PROBE_TERMS} from '@warppact/commerce';
+const need=name=>{const value=process.env[name];if(!value)throw new Error('refused: '+name+' is not set');return value;};
+const json=path=>JSON.parse(readFileSync(path,'utf8'));
+const mode=need('WP_PROBE_MODE'),directory=need('WP_PROBE_DIR');
+if(mode!=='probe'&&mode!=='direct')throw new Error('refused: WP_PROBE_MODE is probe or direct');
+const a=json(need('WP_E02P_ALLOCATION')),descriptor=json(need('WP_OWNER_DESCRIPTOR'));
+const provider=createBlockfrostProvider({network:'preprod',baseUrl:'https://cardano-preprod.blockfrost.io/api/v0',genesisHash:a.genesisHash,checkpoint:a.checkpoint,
+  projectId:need('BLOCKFROST_PROJECT_ID'),genesis:{networkMagic:1,systemStartMs:'1654041600000',epochLength:432000,slotLengthMs:'1000'},
+  era:{zeroTimeMs:'1655769600000',zeroSlot:'86400',slotLengthMs:'1000',ttlSlots:need('WP_TTL_SLOTS')}});
+const blueprint=readFileSync('blueprint/warppact-v1.json','utf8');
+const scripts=await createScriptSource({blueprint,blueprintHash:createHash('sha256').update(blueprint).digest('hex'),network:'preprod',genesisHash:provider.genesisHash});
+const {ipcSecret}=prepareSignerEnvironment('gateway',json(need('WP_SIGNER_LAYOUT')));
+const clock=()=>BigInt(Date.now());
+const {wallet}=createEngineRuntime({ownerKeyHash:descriptor.ownerKeyHash,provider,scripts,descriptors:[descriptor],clock,
+  signer:createSignerClient({socketPath:need('WP_SIGNER_SOCKET'),secret:ipcSecret}),
+  delegateFunds:{feeRefs:need('WP_FEE_REFS').split(','),collateralRef:need('WP_COLLATERAL_REF')}});
+let resourceHash=null;
+const options={wallet,directory,accountId:descriptor.accountId,spentInputs:need('WP_SPENT_INPUTS').split(','),clock,
+  signerReady:async()=>need('WP_SIGNER_READY')==='yes',
+  requestQuote:async()=>{const report=createParameterReport(json(directory+'/snapshot.json'));resourceHash=report.resourceHash;
+    writeFileSync(directory+'/resource-'+mode+'.json',JSON.stringify(report),{mode:0o600});
+    return createQuote(randomUUID(),{payTo:PROBE_TERMS.payTo,amount:PROBE_TERMS.amount},clock());}};
+const result=mode==='probe'
+  ?await runProbe({...options,verify:hostedVerifier,facilitatorProfile:'hosted'})
+  :await runDirectFallback({...options,observe:provider.observe,authorization:need('WP_DIRECT_AUTHORIZATION')});
+console.log(JSON.stringify({...result,resourceHash}));
+// Read-only: wait for the attempt to be included or proven expired. Never resubmits.
+const path=mode==='probe'?'facilitator':'direct',until=Date.now()+600000;
+for(;;){
+  let state;try{state=await reconcileProbe(provider.observe,directory,path);}catch{state={disposition:'held'};}
+  if(state.disposition!=='held'||Date.now()>until){console.log(JSON.stringify({path,disposition:state.disposition}));break;}
+  await new Promise(done=>setTimeout(done,20000));
+}
 JS
 ```
 
-### Step 5: hosted verify, exactly once
-
-```sh
-curl -sS --max-time 20 --max-filesize 65536 -H 'Content-Type: application/json' --data-binary @"$P/request.json" \
-  -o "$P/verify.json" -w '%{http_code}\n' https://x402.preprod.cardanofoundation.org/verify
-```
-
-No `-L`, no retry, no `/settle`. Do not use `payProof`, `CommercePort.pay` or the paid-resource retry: they can settle.
-
-### Step 6: pinned self-hosted fallback (only after a hosted no-go or unknown)
-
-Pins: `@x402/cardano` and `@x402/core` 2.26.0 from the root lock (source `6323ec74c85607e706e0722dd294365a7fb57768`), provider per `DEC-PROVIDER-FINAL` (legacy Blockfrost Preprod). It runs in process, so there is no server and no `/settle` route.
-
-It **requires** `WP_PHASE1_VALIDATOR`: an independently reviewed module exporting `validatePhase1Transaction(cborBase64, network)` that performs complete ledger phase-1 validation and throws on refusal. Script-cost evaluation is not enough, and neither is a default-signer `isValid`. **No such validator has been identified.** Without one this step is unavailable: record it and activate the fallback.
-
-The attempt must still be within its validity window; otherwise take a new quote and attempt under a fresh authorization.
-
-```sh
-node --input-type=module <<'JS'
-import {readFileSync,writeFileSync} from 'node:fs';
-import {pathToFileURL} from 'node:url';
-import {toFacilitatorCardanoSigner} from '@x402/cardano';
-import {ExactCardanoScheme} from '@x402/cardano/exact/facilitator';
-const {WP_PHASE1_VALIDATOR:file,BLOCKFROST_PROJECT_ID:projectId,P}=process.env;
-if(!file)throw new Error('refused: no complete phase-1 validator');
-if(!projectId)throw new Error('refused: no provider project id');
-const {validatePhase1Transaction}=await import(pathToFileURL(file).href);
-if(typeof validatePhase1Transaction!=='function')throw new Error('refused: validator export missing');
-const signer=toFacilitatorCardanoSigner({network:'cardano:preprod',provider:{blockfrost:{baseUrl:'https://cardano-preprod.blockfrost.io/api/v0',projectId},requestTimeoutMs:20000},validatePhase1Transaction});
-const {paymentPayload,paymentRequirements}=JSON.parse(readFileSync(P+'/request.json','utf8'));
-const verdict=await new ExactCardanoScheme(signer).verify(paymentPayload,paymentRequirements);
-writeFileSync(P+'/verify-selfhost.json',JSON.stringify(verdict),{flag:'wx',mode:0o600});
-console.log({isValid:verdict.isValid,invalidReason:verdict.invalidReason??null});
-JS
-```
+Run it once. A refusal before a marker exists (`BUSY`, stale state, terms) sent nothing. After a marker exists the script refuses to run that path again. No `/settle`; never use `payProof`, `CommercePort.pay` or the paid-resource retry for the probe.
 
 ### Verdicts
 
 |`/verify` outcome|Verdict|
 |---|---|
-|HTTP 200 (hosted), bounded JSON, `isValid` exactly `true`; self-hosted: the same with the reviewed validator|**PASS** for verification of this attempt only|
-|`isValid: false` with a payload or requirement reason (`unsupported_scheme`, `network_mismatch`, `invalid_exact_cardano_…`)|**FAIL** (no-go). If the reason shows our own stale quote or malformed input, report it to the lead; do not retry on your own|
+|HTTP 200, bounded JSON, `isValid` exactly `true`, no `invalidReason`|**PASS** for verification of this attempt only|
+|`isValid: false` with a payload or requirement reason (`unsupported_scheme`, `network_mismatch`, `invalid_exact_cardano_…`)|**FAIL** (no-go)|
 |Timeout, transport error, non-200, malformed body, any other reason, or one ending `unavailable`, `lookup_failed`, `verification_error`|**UNKNOWN**. Never a pass, never rewritten as a rejection|
 
 ### Evidence record (public values only)
 
 |Field|E03-P (verify only)|E03-T03 pass (G4)|
 |---|---|---|
-|`facilitatorProfile`|`hosted` or `selfhost-ts-2.26.0`; endpoint; `/supported` SHA-256; deployed revision or `unknown`; validator identity or `unknown`|same facilitator that passed E03-P|
-|`verifyVerdict`|PASS / FAIL / UNKNOWN, HTTP status, `invalidReason`, request and response SHA-256, time|PASS|
+|`facilitatorProfile`|`hosted`; `/supported` response SHA-256; deployed revision or `unknown`|same facilitator that passed E03-P|
+|`verifyVerdict`|PASS / FAIL / UNKNOWN, `httpStatus`, `invalidReason`, request and response SHA-256, time|PASS|
 |`settleResult`|`NOT_INVOKED` (anything else is a violation)|`success: true` for the same `transaction`; `settlement_pending` is not a pass|
-|`txId`|signed body hash, input ref, `validToSlot`|canonical, script-valid, depth >= 2, one exact ADA-only merchant output|
-|`resourceHash`|frozen hash from step 2; `delivered: false`|SHA-256 of the delivered bytes equals the frozen hash|
+|`txId`|signed body hash, `inputRef`, `validToSlot`, final disposition|canonical, script-valid, depth >= 2, one exact ADA-only merchant output|
+|`resourceHash`|frozen hash; `delivered: false`|SHA-256 of the delivered bytes equals the frozen hash|
 
-Also record: E02-P accepted SHA, authorization scope and time, budget start and stop.
+Also record: E02-P accepted SHA, authorization scope and time, budget start and stop. `disposition: included` means the payment happened although only verification was asked: report it at once. `held` blocks every further attempt.
 
-### After the probe
-
-A successful `/verify` does not cancel the transaction. Before any further attempt, observe the original `txId` after `validToSlot` and confirm canonically that it is absent and the input unspent. If it is included, record it as a payment and report it at once. While uncertain, hold the account.
-
-E03-T03 additionally needs G2, its own authorization and live merchant, provider and facilitator wiring. The current factories accept only fixtures, so **that wiring is still to be written**.
+E03-T03 additionally needs G2, its own authorization and live merchant, provider and settle wiring. The merchant and facilitator factories still accept only fixtures, so **that wiring is still to be written**.
 
 ## Direct ADA fallback
 
-**Status: prepared, not activated, nothing executed.** It is a restricted Pay from the same script account to the same merchant. It keeps every ledger restriction and is **not x402**.
+**Status: written and tested offline, not activated, nothing executed.** A restricted Pay from the same script account to the same merchant. It keeps every ledger restriction and is **not x402**.
 
-1. Preconditions: the lead records activation (B03 failure or exhausted budget) and separately authorizes one payment; E02-P accepted; A4 and A5 confirmed with an unexpired mandate; the E03-P attempt, if any, conclusively retired.
-2. Intent `{kind:'direct',amount:<approved>,payTo:<merchant>,asset:'lovelace'}`. Engine `preview` → `buildPay` → `authorizePay` → `submitDirect` once. An unclear submission is reconciled on the original `txId`, never re-signed.
-3. Evidence: `txId`, depth >= 2, the exact ADA-only merchant output, fee, account state before and after.
-4. Route: the gateway has a direct mode in code, but its `serve` command is unavailable until E04-T02. Until then the only route is the E02 engine seam. If E02-P's authorized first Pay (A7) already paid this merchant, the lead can cite it as the direct-ADA evidence instead of paying twice.
+1. The lead records activation (B03 failure or exhausted budget) and separately authorizes one payment. E02-P accepted; A5 confirmed with an unexpired mandate.
+2. Run the script above with `WP_PROBE_MODE=direct` and the same `WP_PROBE_DIR`.
+3. **One broadcaster per attempt.** A facilitator attempt is never submitted by the engine. The fallback is a new transaction with a new quote, and is refused until the facilitator `txId` is absent, its input unspent and its ttl passed (depth >= 2).
+4. `submission: unknown` is reconciled on the original `txId`. It is never re-signed or resubmitted.
+5. Evidence: `txId`, depth >= 2, the exact ADA-only merchant output, fee, account state before and after.
+
+The script marks its direct attempt after signing and before the single `submitDirect`. It does not use the gateway, whose live `serve` waits for E04-T02.
 
 ### Product status text
 
