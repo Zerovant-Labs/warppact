@@ -2442,6 +2442,22 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E02-P-OWNER-SIGNING-PR54",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T02:10:37Z",
+  "decision": "DEC-E02-P-OWNER-SIGNING",
+  "pr": "#54 merged (ordinary merge) into develop 990942548d41a0b8e74e84cf66bdcdef6c1af81e; head 16b9d1e1df564ad076a9a8e47e31cedc1da29ad1, tree 7b71076e52c3c412dde01138550a9c45bf627847 equals merged tree; CI run 48915820133 green on all four jobs.",
+  "leadReview": "b83c4f7: 14/14 clean clone; engine request() has no retry; verifyCreation requires depth >= 2; mutations (no marker, submit retry, no depth check) each caught. Findings F1 read-only confirm after submit, F2 expiry check before marker, F3 full Set confirmation: fixed at 6efd0fa/fb6e698, 67/67 cold in clean clone, F2 mutation caught. No change to engine/src or release/frontend.mjs; no Claude trailers.",
+  "operatorPath": "off-chain/engine/README.md section 'A4/A5 operator signing with the protected owner key file'.",
+  "limits": "Preprod path (real provider, real owner.skey loader, ttl 120 on Preprod) unexercised; synthetic fake chain only. CIP-30 owner acceptance remains separately mandatory.",
+  "authorization": "A4 signing and broadcast need the TL's go for this procedure under DEC-E02-P-A4; A5, A6, A7 not authorized."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
