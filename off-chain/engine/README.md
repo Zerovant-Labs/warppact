@@ -614,12 +614,12 @@ If an attempt marker exists, the CLI refuses to build or submit and prints the r
 
 **Connection settings for E03 (public).** Signing socket `$WP_E02P_ROOT/signer/signer.sock`; status socket `$WP_E02P_ROOT/signer/signer-status.sock`; secret `ipc.key` beside them; directory `signer:IPC group`, mode 02750; sockets mode 0660; only the gateway user is in the IPC group. Call `querySignerStatus({socketPath, secret})` from `@warppact/engine` before requesting a quote.
 
-**0. Pinned, root-owned code (once; operator).** The signer and gateway users run only from this copy. Take the pins from the lead's message.
+**0. Pinned, root-owned code (once; operator).** The signer and gateway users run only from this copy. Take the pins from the lead's message. Run steps 0 and 1 in one `/bin/bash` session (`/bin/bash` first: a failed check ends that shell).
 
 ```sh
 set -euo pipefail
 export WP_E02P_ROOT=/opt/warppact-e02p WP_SIGNER_USER=warppactsigner WP_GATEWAY_USER=warppactgateway WP_AGENT_USER=warppactagent
-export WP_IPC_GROUP="<IPC group from A1>"
+export WP_IPC_GROUP=warppactipc WP_PINNED_SHA="<revision from the lead>"
 BUILD="$(mktemp -d)"; git clone -q "$(git rev-parse --show-toplevel)" "$BUILD/repo"; cd "$BUILD/repo"
 git checkout -q "$WP_PINNED_SHA"
 for f in verification/E02/signer-launch.mjs off-chain/engine/src/signer.ts off-chain/engine/src/blockfrost.ts verification/E02/owner-keyfile.mjs; do shasum -a 256 "$f"; done   # compare with the lead's hashes
