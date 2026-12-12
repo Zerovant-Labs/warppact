@@ -49,6 +49,40 @@ const sdk = await import('@warppact/sdk');
 const web = await import('@warppact/web');
 const preflight = await import('../../release/frontend.mjs');
 
+// The Preprod deployment manifest is committed (E07-D). It must exist, equal the committed file, validate
+// against the repo pins and the deployed identity, and never be modified by any test run.
+const MANIFEST_PATH = resolve(ROOT, 'release/preprod/manifest-v1.json');
+const DEPLOYED_OWNER_PAYMENT_HASH = 'd565800ae0dac7b5ff425a68a06603c9250395806f03fd60b5e7b09a';
+const DEPLOYED_SEED_REF = '41eaf9ff13c48ea87cdd8739a256e6b1b92a68f503f665dab325ae84f04320b8#0';
+function readCommittedManifestBytes() {
+  assert.equal(existsSync(MANIFEST_PATH), true, 'release/preprod/manifest-v1.json must exist after the authorized E07-D deployment');
+  const bytes = readFileSync(MANIFEST_PATH);
+  let committed = null;
+  try {
+    committed = execFileSync('git', ['show', 'HEAD:release/preprod/manifest-v1.json'], { cwd: ROOT, maxBuffer: 1 << 20, stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch {
+    committed = null; // not yet tracked (pre-commit local run only)
+  }
+  if (committed !== null) assert.ok(bytes.equals(committed), 'manifest on disk must equal the committed file');
+  return bytes;
+}
+function assertCommittedManifestValid(deployModule = preflight) {
+  const bytes = readCommittedManifestBytes();
+  const blueprint = deployModule.validateBlueprintArtifact({ repoRoot: ROOT });
+  const summary = deployModule.validateExpectedManifest(JSON.parse(bytes.toString('utf8')), {
+    expectedBlueprintSha256: blueprint.blueprintSha256,
+    expectedGenesisHash: deployModule.PREPROD_DEFAULTS.shelleyGenesisHash,
+    expectedOwnerKeyHash: DEPLOYED_OWNER_PAYMENT_HASH,
+    expectedSeedRef: DEPLOYED_SEED_REF,
+  });
+  return { bytes, summary };
+}
+const COMMITTED_MANIFEST = { bytes: null };
+function assertManifestUnchanged() {
+  COMMITTED_MANIFEST.bytes ??= readCommittedManifestBytes();
+  assert.ok(readFileSync(MANIFEST_PATH).equals(COMMITTED_MANIFEST.bytes), 'a test run must not modify the committed manifest');
+}
+
 const { ContractError, HTTP_STATUS, parseJson, parseQuantity, schemas, sha256, verifyReceipt } = v1;
 
 const BECH32_ALPHABET = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
@@ -1333,7 +1367,8 @@ if (isMainExecution()) {
     // 3. Complete valid mocked E07-D deployment preflight passes every check cleanly
     const { blueprintSha } = writeValidG1Blueprint(dir, 'preprod-ok');
     const appliedHash = '55'.repeat(28);
-    const genesisHash = deterministicHex('preprod', 'genesis', 32);
+    // PR #46 R1: Preprod genesis and era parameters are pinned to the official values.
+    const genesisHash = preflight.PREPROD_DEFAULTS.shelleyGenesisHash;
     const seedRef = `${'44'.repeat(32)}#0`;
     const manifestObj = {
       schemaVersion: '1.0.0',
@@ -1374,7 +1409,7 @@ if (isMainExecution()) {
     const mockFetch = async (url) => {
       if (url.endsWith('/genesis')) {
         return new Response(
-          JSON.stringify({ network_magic: 1, system_start: 1654041600, epoch_length: 86400, slot_length: 1 }),
+          JSON.stringify({ network_magic: 1, system_start: 1654041600, epoch_length: 432000, slot_length: 1 }),
           { status: 200, headers: { 'content-type': 'application/json' } },
         );
       }
@@ -1486,12 +1521,8 @@ if (isMainExecution()) {
     );
   });
 
-  test('release_replay: clean pre-deployment boundary, env template isolation, import guard, and fail-closed recipes', () => {
-    assert.equal(
-      existsSync(resolve(ROOT, 'release/preprod/manifest-v1.json')),
-      false,
-      'release/preprod/manifest-v1.json must not exist before E07-D authorized deployment',
-    );
+  test('release_replay: committed deployment manifest, env template isolation, import guard, and fail-closed recipes', () => {
+    assertCommittedManifestValid();
     const envExample = readFileSync(resolve(ROOT, '.env.example'), 'utf8');
     for (const requiredKey of [
       'WP_NETWORK=',

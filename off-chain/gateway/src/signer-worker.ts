@@ -8,7 +8,7 @@ import {dirname} from 'node:path';
 import {ContractError,schemas} from '@warppact/v1';
 import type {ErrorCode,WalletPort} from '@warppact/v1';
 import {refuse} from './reconcile.js';
-import {frames,ipcMac,validMac} from './signer-ipc.js';
+import {frames,ipcMac,requireIpcSecret,validMac} from './signer-ipc.js';
 
 export type SignerBackend=Pick<WalletPort,'authorizePay'>;
 export type SignerWorkerOptions={
@@ -34,7 +34,10 @@ async function clearStaleSocket(path:string):Promise<void> {
 }
 
 export async function startSignerWorker(options:SignerWorkerOptions):Promise<{close():Promise<void>}> {
-  if((statSync(dirname(options.socketPath)).mode&0o027)!==0)throw new Error('Signer socket directory is open to other users');
+  requireIpcSecret(options.secret);
+  const parent=statSync(dirname(options.socketPath));
+  if((parent.mode&0o027)!==0)throw new Error('Signer socket directory is open to other users');
+  if(parent.uid!==process.getuid!())throw new Error('Signer socket directory belongs to another user');
   await clearStaleSocket(options.socketPath);
   const clock=options.clock??(()=>BigInt(Date.now()));
   const busy=new Set<string>();
@@ -75,7 +78,12 @@ export async function startSignerWorker(options:SignerWorkerOptions):Promise<{cl
     })().catch(()=>socket.destroy());
   });
   server.maxConnections=8;
-  await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(options.socketPath,resolve);});
+  await new Promise<void>((resolve,reject)=>{
+    server.once('error',reject);
+    // listen() binds before it returns, so under this umask the socket is born no wider than 0600.
+    const umask=process.umask(0o177);
+    try{server.listen(options.socketPath,resolve);}finally{process.umask(umask);}
+  });
   chmodSync(options.socketPath,options.socketMode??0o600);
   return {
     close:()=>new Promise<void>(resolve=>{server.close(()=>resolve());for(const socket of open)socket.destroy();}),

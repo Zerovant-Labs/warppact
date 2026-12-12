@@ -1,5 +1,5 @@
 import {createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
-import {closeSync,openSync,readFileSync,statSync,writeSync} from 'node:fs';
+import {closeSync,constants,fchmodSync,fstatSync,openSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {ContractError} from '@warppact/v1';
 import type {Store} from './store.js';
 
@@ -7,15 +7,46 @@ export type Scope='read'|'preview'|'pay';
 export type Principal={principalId:string;accountId:string;scopes:readonly Scope[]};
 const SCOPES:readonly Scope[]=['read','preview','pay'];
 
+/**
+ * Creates a secret file that is never more open than its final mode, whatever the umask. It never
+ * overwrites. Group and mode are settled while the file is still empty.
+ */
+export function writeSecretFile(path:string,content:string,options:{groupRead?:boolean;gid?:number}={}):void {
+  const fd=openSync(path,'wx',0o600);
+  try{
+    if(options.gid!==undefined&&fstatSync(fd).gid!==options.gid)throw new Error('Secret file would belong to the wrong group');
+    fchmodSync(fd,options.groupRead?0o640:0o600);
+    writeFileSync(fd,content);
+  }catch(error){rmSync(path,{force:true});throw error;}
+  finally{closeSync(fd);}
+}
+
+/** A private file must belong to this process. A group-readable one belongs to whoever `ownerUid` names. */
+export type SecretAccess={allowGroupRead?:boolean;ownerUid?:number;gid?:number};
+
+/** Reads a protected file. The checks and the read use one descriptor, so the file cannot be swapped between them. */
+export function readSecretFile(path:string,options:SecretAccess={}):Buffer {
+  let fd:number;
+  try{fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);}
+  catch(error:any){if(error?.code==='ELOOP')throw new Error('Secret file must not be a symbolic link');throw error;}
+  try{
+    const stat=fstatSync(fd);
+    if(!stat.isFile())throw new Error('Secret path is not a regular file');
+    if((stat.mode&(options.allowGroupRead?0o037:0o077))!==0)throw new Error('Secret file permissions are too open');
+    const owner=options.ownerUid??(options.allowGroupRead?undefined:process.getuid!());
+    if(owner!==undefined&&stat.uid!==owner)throw new Error('Secret file has an unexpected owner');
+    if(options.gid!==undefined&&stat.gid!==options.gid)throw new Error('Secret file has an unexpected group');
+    return readFileSync(fd);
+  }finally{closeSync(fd);}
+}
+
 /** Reads a 32-byte hex secret from a protected file, optionally creating it first. */
-export function loadSecret(path:string,options:{create?:boolean;allowGroupRead?:boolean}={}):Buffer {
+export function loadSecret(path:string,options:{create?:boolean}&SecretAccess={}):Buffer {
   if(options.create){
-    try{const fd=openSync(path,'wx',0o600);writeSync(fd,randomBytes(32).toString('hex'));closeSync(fd);}
+    try{writeSecretFile(path,randomBytes(32).toString('hex'));}
     catch(error:any){if(error?.code!=='EEXIST')throw error;}
   }
-  const stat=statSync(path);
-  if(!stat.isFile()||(stat.mode&(options.allowGroupRead?0o037:0o077))!==0)throw new Error('Secret file permissions are too open');
-  const text=readFileSync(path,'utf8').trim();
+  const text=readSecretFile(path,options).toString('utf8').trim();
   if(!/^[0-9a-f]{64}$/.test(text))throw new Error('Secret file has an invalid format');
   return Buffer.from(text,'hex');
 }

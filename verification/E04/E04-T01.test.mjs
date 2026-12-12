@@ -759,3 +759,238 @@ test('gateway_restart: only the exclusive database holder can serve',t=>{
   t.after(()=>{admin.close();serving.close();});
   assert.throws(()=>createGateway({store:admin,wallet:fx.createWallet(fx.createWorld()),commerce:null,network:'preprod'}),/exclusive/);
 });
+
+// G3 finding L1 and the signer environment: file modes from creation, ownership, role separation.
+// Synthetic values in temporary directories only. One user runs these, so other identities are
+// injected: they prove the refusals, not the kernel's enforcement between real users.
+const fs=(await import('node:fs')).default;
+const {syncBuiltinESMExports}=await import('node:module');
+const {createIpcSecret,prepareSignerEnvironment}=await import('../../off-chain/gateway/dist/signer-ipc.js');
+const {writeSecretFile}=await import('../../off-chain/gateway/dist/auth.js');
+
+const bits=path=>fs.lstatSync(path).mode&0o7777;
+const umask=(t,mask)=>{const prior=process.umask(mask);t.after(()=>process.umask(prior));};
+/** Replaces a node:fs function, including in modules that imported it by name. */
+function patch(t,name,replacement) {
+  const original=fs[name];
+  const restore=()=>{fs[name]=original;syncBuiltinESMExports();};
+  fs[name]=replacement(original);syncBuiltinESMExports();t.after(restore);
+  return restore;
+}
+/** A signer directory as provisioned: mode 02750, in a group that is not this process's primary one. */
+function signerDirectory(t) {
+  const ipcGid=process.getgroups().find(gid=>gid!==process.getgid()&&gid!==0);
+  assert.ok(ipcGid,'these checks need one supplementary group');
+  const directory=join(scratch(t),'signer');
+  fs.mkdirSync(directory);fs.chownSync(directory,process.getuid(),ipcGid);fs.chmodSync(directory,0o2750);
+  return {directory,ipcGid,ipcKey:join(directory,'ipc.key'),delegateKey:join(directory,'delegate.skey')};
+}
+
+test('L1: no secret file is ever more open than its final mode, even under umask 000',t=>{
+  umask(t,0);
+  const signerDir=signerDirectory(t),pepper=join(scratch(t),'pepper'),written=[];
+  patch(t,'writeFileSync',original=>(target,...rest)=>{
+    if(typeof target==='number'){const stat=fs.fstatSync(target);written.push([stat.mode&0o777,stat.size]);}
+    return original(target,...rest);
+  });
+  // With every later mode change disabled, creation alone must still be owner-only.
+  const restore=patch(t,'fchmodSync',()=>()=>{});
+  loadSecret(pepper,{create:true});
+  writeSecretFile(signerDir.delegateKey,'synthetic-delegate-key-not-a-key');
+  assert.deepEqual([bits(pepper),bits(signerDir.delegateKey)],[0o600,0o600]);
+  restore();written.length=0;fs.rmSync(pepper);fs.rmSync(signerDir.delegateKey);
+
+  loadSecret(pepper,{create:true});
+  createIpcSecret(signerDir.ipcKey);
+  writeSecretFile(signerDir.delegateKey,'synthetic-delegate-key-not-a-key');
+  // The mode seen while the file was still empty is the mode it keeps.
+  assert.deepEqual(written,[[0o600,0],[0o640,0],[0o600,0]]);
+  assert.deepEqual([bits(pepper),bits(signerDir.ipcKey),bits(signerDir.delegateKey)],[0o600,0o640,0o600]);
+  assert.equal(fs.statSync(signerDir.ipcKey).gid,signerDir.ipcGid);
+  assert.throws(()=>createIpcSecret(signerDir.ipcKey),{code:'EEXIST'});
+  assert.throws(()=>writeSecretFile(signerDir.delegateKey,'other'),{code:'EEXIST'});
+  assert.equal(readFileSync(signerDir.delegateKey,'utf8'),'synthetic-delegate-key-not-a-key');
+  assert.throws(()=>writeSecretFile(join(signerDir.directory,'x'),'x',{gid:process.getgid()}),/wrong group/);
+  assert.throws(()=>statSync(join(signerDir.directory,'x')),{code:'ENOENT'});
+
+  const database=join(scratch(t),'gateway.sqlite'),store=openStore(database);
+  assert.deepEqual([database,database+'-wal',database+'-shm'].map(bits),[0o600,0o600,0o600]);
+  store.close();
+});
+
+test('L1: the IPC secret command needs the provisioned directory and no database',t=>{
+  const {directory,ipcKey}=signerDirectory(t);
+  const cli=path=>spawnSync(process.execPath,['off-chain/gateway/dist/main.js','create-ipc-secret',path],{encoding:'utf8',env:{}});
+  assert.equal(cli(ipcKey).status,0);
+  assert.equal(bits(ipcKey),0o640);
+  assert.match(readFileSync(ipcKey,'utf8'),/^[0-9a-f]{64}$/);
+  fs.chmodSync(directory,0o750);
+  const refused=cli(join(directory,'second.key'));
+  assert.equal(refused.status,1);
+  assert.match(refused.stderr,/02750/);
+  assert.throws(()=>statSync(join(directory,'second.key')),{code:'ENOENT'});
+});
+
+test('L1: a secret that is linked, not a file, too open or wrongly owned is refused',t=>{
+  const dir=scratch(t),path=join(dir,'key'),link=join(dir,'link'),fifo=join(dir,'fifo');
+  loadSecret(path,{create:true});
+  fs.symlinkSync(path,link);
+  assert.throws(()=>loadSecret(link),/symbolic link/);
+  assert.throws(()=>loadSecret(dir),/not a regular file/);
+  execFileSync('mkfifo',['-m','600',fifo]);
+  assert.throws(()=>loadSecret(fifo),/not a regular file/);
+  for(const mode of [0o640,0o620,0o604,0o602,0o601]){chmodSync(path,mode);assert.throws(()=>loadSecret(path),/too open/);}
+  chmodSync(path,0o600);
+  assert.throws(()=>loadSecret(path,{ownerUid:process.getuid()+1}),/unexpected owner/);
+  assert.throws(()=>loadSecret(path,{gid:fs.statSync(path).gid+1}),/unexpected group/);
+  const uid=process.getuid();
+  t.mock.method(process,'getuid',()=>uid+1);
+  assert.throws(()=>loadSecret(path),/unexpected owner/);
+});
+
+test('L1: the signer socket is never more open than 0600 before its mode is set',async t=>{
+  umask(t,0);
+  const start=async socketMode=>{
+    const socketPath=join(scratch(t),'signer.sock');
+    const worker=await startSignerWorker({socketPath,secret:randomBytes(32),backend:null,accounts:new Set(),socketMode});
+    t.after(()=>worker.close());
+    return bits(socketPath);
+  };
+  const restore=patch(t,'chmodSync',()=>()=>{});
+  assert.equal(await start(0o660),0o600);
+  restore();
+  assert.equal(await start(),0o600);
+  assert.equal(await start(0o660),0o660);
+  assert.equal(process.umask(0),0,'the umask is restored after binding');
+});
+
+test('L1: a weak IPC secret or a socket directory owned by someone else stops both ends',async t=>{
+  const socketPath=join(scratch(t),'signer.sock'),options={socketPath,backend:null,accounts:new Set()};
+  // A worker that wrongly starts is still closed, so a regression fails the test and does not hang the run.
+  const start=async secret=>{const worker=await startSignerWorker({...options,secret});t.after(()=>worker.close());};
+  for(const length of [0,31,33]){
+    await assert.rejects(start(Buffer.alloc(length,1)),/32 bytes/);
+    assert.throws(()=>createSignerClient({socketPath,secret:Buffer.alloc(length,1)}),/32 bytes/);
+  }
+  const uid=process.getuid();
+  t.mock.method(process,'getuid',()=>uid+1);
+  await assert.rejects(start(randomBytes(32)),/belongs to another user/);
+  assert.throws(()=>statSync(socketPath),{code:'ENOENT'});
+  const database=join(scratch(t),'gateway.sqlite');
+  assert.throws(()=>openStore(database),/data directory/);
+});
+
+test('L1: a database owned by someone else is refused inside a private directory',t=>{
+  const database=join(scratch(t),'gateway.sqlite');
+  openStore(database).close();
+  // Only the database file reports another owner; the directory check before it still passes.
+  patch(t,'statSync',original=>(path,...rest)=>{
+    const stat=original(path,...rest);
+    if(path===database)stat.uid+=1;
+    return stat;
+  });
+  assert.throws(()=>openStore(database),/Gateway database/);
+});
+
+function roles(t) {
+  const files=signerDirectory(t),uid=process.getuid(),gid=process.getgid();
+  createIpcSecret(files.ipcKey);
+  writeSecretFile(files.delegateKey,'synthetic-delegate-key-not-a-key');
+  const layout={signerUid:uid,gatewayUid:uid+1,agentUid:uid+2,ipcGid:files.ipcGid,directory:files.directory};
+  const signerSelf={uid,gid,groups:[gid],env:{WP_DELEGATE_KEY_FILE:files.delegateKey,WP_NETWORK:'devnet'}};
+  // The files belong to this user, who plays the signer; the gateway is a different, injected user.
+  const gatewaySelf={uid:uid+1,gid,groups:[gid,files.ipcGid],env:{WP_NETWORK:'devnet',BLOCKFROST_PROJECT_ID:'synthetic'}};
+  return {...files,layout,signerSelf,gatewaySelf,
+    asSigner:(l={},s={})=>prepareSignerEnvironment('signer',{...layout,...l},{...signerSelf,...s}),
+    asGateway:(l={},s={})=>prepareSignerEnvironment('gateway',{...layout,...l},{...gatewaySelf,...s})};
+}
+
+test('L1: signer and gateway start only as separate users with a dedicated group and exact files',t=>{
+  const r=roles(t),{uid,gid}=r.signerSelf;
+  assert.equal(r.asSigner().delegateKey.toString(),'synthetic-delegate-key-not-a-key');
+  assert.equal(r.asSigner().ipcSecret.length,32);
+  assert.deepEqual([r.asGateway().ipcSecret,r.asGateway().delegateKey],[r.asSigner().ipcSecret,null]);
+
+  for(const layout of [{gatewayUid:uid},{agentUid:uid},{agentUid:uid+1},{agentUid:0},{signerUid:undefined}]){
+    assert.throws(()=>r.asSigner(layout),/three different non-root users/);
+  }
+  assert.throws(()=>r.asSigner({},{uid:uid+2}),/not running as the signer user/);
+  assert.throws(()=>r.asGateway({},{uid}),/not running as the gateway user/);
+  for(const ipcGid of [0,gid,undefined])assert.throws(()=>r.asSigner({ipcGid}),/dedicated/);
+  assert.throws(()=>r.asGateway({},{groups:[gid]}),/not a member of the IPC group/);
+
+  for(const mode of [0o750,0o2770,0o2751,0o700]){
+    fs.chmodSync(r.directory,mode);assert.throws(()=>r.asSigner(),/02750/);assert.throws(()=>r.asGateway(),/02750/);
+  }
+  fs.chmodSync(r.directory,0o2750);
+  assert.throws(()=>r.asSigner({ipcGid:r.ipcGid+100000}),/02750/);
+  fs.chmodSync(r.ipcKey,0o644);
+  assert.throws(()=>r.asSigner(),/too open/);assert.throws(()=>r.asGateway(),/too open/);
+  fs.chmodSync(r.ipcKey,0o640);
+  fs.chmodSync(r.delegateKey,0o640);
+  assert.throws(()=>r.asSigner(),/too open/);
+  fs.chmodSync(r.delegateKey,0o600);
+  const loose=scratch(t);
+  writeSecretFile(join(loose,'delegate.skey'),'synthetic');fs.chmodSync(loose,0o770);
+  assert.throws(()=>r.asSigner({},{env:{WP_DELEGATE_KEY_FILE:join(loose,'delegate.skey')}}),/replaceable/);
+  assert.throws(()=>r.asSigner({},{env:{}}),/WP_DELEGATE_KEY_FILE/);
+  assert.throws(()=>r.asSigner({},{env:{WP_DELEGATE_KEY_FILE:r.delegateKey+'.missing'}}),{code:'ENOENT'});
+});
+
+test('L1: a blank delegate key is refused before any credential is released or socket opened',async t=>{
+  const r=roles(t),socketPath=join(r.directory,'signer.sock');
+  let signed=0;
+  const backend={async authorizePay(){signed++;throw new Error('must not sign');}};
+  // The order a live signer follows: the preflight, then the worker with what it returned.
+  const start=async()=>{
+    const {ipcSecret}=r.asSigner();
+    const worker=await startSignerWorker({socketPath,secret:ipcSecret,backend,accounts:new Set([accountId])});
+    t.after(()=>worker.close());
+  };
+  for(const blank of ['','\n',' \t\r\n \n']){
+    fs.writeFileSync(r.delegateKey,blank);
+    // The whole message is fixed, so nothing read from the file can appear in it.
+    await assert.rejects(start(),{message:'Signer environment refused: the delegate key file is empty'});
+  }
+  assert.equal(signed,0);
+  assert.throws(()=>statSync(socketPath),{code:'ENOENT'});
+  // The same start succeeds once the file has content, so the blank check is what stopped it.
+  fs.writeFileSync(r.delegateKey,'synthetic');
+  await start();
+  assert.equal(bits(socketPath),0o600);
+});
+
+test('L1: neither role starts with credentials or injection settings it should not have inherited',t=>{
+  const r=roles(t),value='synthetic-value-that-must-not-appear';
+  const refuses=(start,env,name)=>assert.throws(()=>start({},{env:{...env,[name]:value}}),error=>{
+    assert.match(error.message,new RegExp(`inherited ${name}`));
+    assert.equal(error.message.includes(value),false);
+    return true;
+  });
+  for(const name of ['WP_AGENT_TOKEN_FILE','WP_PAIRING_FILE','WP_DB','BLOCKFROST_PROJECT_ID','NODE_OPTIONS','LD_PRELOAD','SSH_AUTH_SOCK']){
+    refuses(r.asSigner,r.signerSelf.env,name);
+  }
+  for(const name of ['WP_DELEGATE_KEY_FILE','WP_AGENT_TOKEN_FILE','WP_PAIRING_FILE','NODE_OPTIONS','NODE_PATH','DYLD_INSERT_LIBRARIES']){
+    refuses(r.asGateway,r.gatewaySelf.env,name);
+  }
+  // A real child, with its own identity and exactly the environment it is given.
+  const script=`const {prepareSignerEnvironment}=await import('./off-chain/gateway/dist/signer-ipc.js');
+    prepareSignerEnvironment('signer',${JSON.stringify(r.layout)});`;
+  const child=extra=>spawnSync(process.execPath,['--input-type=module','-e',script],{encoding:'utf8',env:{...r.signerSelf.env,...extra}});
+  const clean=child({});
+  assert.equal(clean.status,0,clean.stderr);
+  const dirty=child({WP_AGENT_TOKEN_FILE:value});
+  assert.notEqual(dirty.status,0);
+  assert.match(dirty.stderr,/inherited WP_AGENT_TOKEN_FILE/);
+  assert.equal(dirty.stderr.includes(value),false);
+});
+
+test('gateway_restart: an expired attempt the restarted engine reports as unseen keeps its reservation',async t=>{
+  const c=setup(t);
+  const {operation}=await c.pay();
+  c.boot();
+  const after=await c.step(operation.opId,{kind:'unseen',slot:'999999999'});
+  assert.notEqual(after.phase,'failed');
+  assert.notEqual((await c.port.getAccount(accountId)).reserved,'0');
+  await assert.rejects(c.pay(2),code('BUSY'));
+});

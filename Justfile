@@ -79,8 +79,8 @@ verify-strict:
 frontend *args: build-packages
     @node release/frontend.mjs {{args}}
 
-recover-owner:
-    @node -e "console.error('[PROVIDER_UNAVAILABLE] Owner recovery service awaits E02-T03 / E07-T02 implementation.'); process.exit(1);"
+recover-owner: build-packages
+    @node release/frontend.mjs --recover-owner
 
-deploy-preprod:
-    @node -e "console.error('[PROVIDER_UNAVAILABLE] Preprod deployment recipe awaits E07-D after G1, E02-T02, and E07-T02.'); process.exit(1);"
+deploy-preprod: build-packages
+    @node release/frontend.mjs --deploy-preprod
