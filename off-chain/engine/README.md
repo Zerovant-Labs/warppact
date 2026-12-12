@@ -512,6 +512,104 @@ A4 targets an independently instantiated E02 smart account. The allocated seed i
 
 This follows the approved independent H1 E02-P allocation. It uses the existing validator blueprint, owner identity, delegate identity and merchant identity. The Create preview will allocate 25,000,000 lovelace principal plus 5,000,000 reserve, with costs paid externally and owner change returned separately. E02 builders use inline applied scripts under the approved D1 decision. A4 needs DR-2 identity derivation, a fresh unsigned Create preview, explicit transaction-specific authorization, canonical confirmation and a saved descriptor. Those steps remain pending. Reusing the E07-D account would require an explicit lead revision of the account target, descriptor, allocation and applicable checkpoints. That revision has not been authorized.
 
+### A4 unsigned Create preview (DR-4P) and offline verification (DR-4V)
+
+Prepared 2026-12-12 for the lead's A4 request. These blocks only build and inspect an unsigned Create for the independent account (seed `554d0e6e…#2`). Nothing is signed or sent, and the delegate and owner keys are never read. Only Block 1 uses the network (Blockfrost reads). Run both from the E02 worktree root after the A3 build commands (`npm ci`, `tsc -p shared/v1`, `npm run build -w @warppact/engine`), with Node 22.22.0. The Create seed `#2` is the only fee input offered to the builder, so the owner's preserved collateral `41eaf9ff…#2` and fee-headroom `cdc2593f…#1` UTxOs cannot be spent. `41eaf9ff…` is E07-D's funding split transaction, not its creation transaction: `41eaf9ff…#0` was E07-D's seed (already spent by the E07-D Create) and `41eaf9ff…#2` is that split's plain owner collateral output. E07-D's creation transaction is `cdc2593f…0245`: its `#0` is the E07-D account output and its `#1` is the owner change preserved here as fee headroom. Spending `cdc2593f…#0` would require the E07-D script witness, which Block 2 refuses: every input must be a plain ADA output at the owner address (a script output fails), the transaction must have exactly one script witness (the new account's script) and the E07-D script hash must not appear.
+
+**Important limits.** (1) The preview carries a short validity window (about 30 slots), so it expires within about a minute. It is for review of structure, value and datum. It is not the transaction the owner will sign. The DR-4 page rebuilds a fresh Create for the CIP-30 wallet, which re-verifies the draft in the page, so the txId will differ. After A4 approval the lead should compare the page's Create summary (seed, script address, 30 tADA, marker, fee, collateral) with this review, or rerun Blocks 1–2 immediately before signing. (2) Block 1 was syntax-checked only. It has not run against Preprod because that needs the operator's credential. Block 2's verifier was exercised offline against a synthetic Create built by the engine, and refused all five tampered cases tried (wrong principal, spent preserved UTxO, E07-D script reference, wrong signer, altered fee).
+
+```sh
+# Block 1 (needs the operator's Blockfrost key in this shell; read-only; prints no credential). Builds the UNSIGNED Create. Nothing is signed or sent.
+export A4_OUT="$HOME/warppact-ops/a4-preview.$(date -u +%Y%m%dT%H%M%SZ)"; mkdir -p "$A4_OUT"
+export WP_E02P_ALLOCATION="$HOME/warppact-ops/e02p-allocation.json"
+[ -n "$BLOCKFROST_PROJECT_ID" ] || { printf 'Blockfrost key: '; read -rs BLOCKFROST_PROJECT_ID; echo; export BLOCKFROST_PROJECT_ID; }
+node --input-type=module - <<'JS'
+import {readFileSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {Cbor,CborArray,CborBytes,CborUInt} from '@harmoniclabs/cbor';
+import {addressBytes,enterpriseAddress} from '@warppact/v1';
+import {createBlockfrostProvider,createScriptSource,createEngineRuntime} from '@warppact/engine';
+const a=JSON.parse(readFileSync(process.env.WP_E02P_ALLOCATION,'utf8')),projectId=process.env.BLOCKFROST_PROJECT_ID;
+if(!projectId)throw new Error('refused: BLOCKFROST_PROJECT_ID is not set in this shell');
+if(!/^[0-9a-f]{64}$/.test(a.genesisHash??'')||!/^[0-9]+$/.test(a.checkpoint?.height??'')||!/^[0-9a-f]{64}$/.test(a.checkpoint?.hash??''))throw new Error('refused: genesisHash and checkpoint come from the accepted E07-D manifest');
+if(a.principal!=='25000000'||a.reserve!=='5000000')throw new Error('refused: A4 is 25 tADA principal plus 5 tADA reserve');
+const profile={network:'preprod',baseUrl:'https://cardano-preprod.blockfrost.io/api/v0',genesisHash:a.genesisHash,checkpoint:a.checkpoint,projectId,
+  genesis:{networkMagic:1,systemStartMs:'1654041600000',epochLength:432000,slotLengthMs:'1000'},era:{zeroTimeMs:'1655769600000',zeroSlot:'86400',slotLengthMs:'1000',ttlSlots:'30'}};
+const blueprint=readFileSync('blueprint/warppact-v1.json','utf8'),blueprintHash=createHash('sha256').update(blueprint).digest('hex');
+if(blueprintHash!=='ed71b822a6778832aaa1dbe95a6d38e5b43389b22aa72ad796065201b199baae')throw new Error('refused: blueprint is not the G1 publication');
+const ownerKeyHash=Buffer.from(addressBytes(a.ownerAddress).slice(1,29)).toString('hex'),ownerAddress=enterpriseAddress(ownerKeyHash);
+const provider=createBlockfrostProvider(profile);
+const scripts=await createScriptSource({blueprint,blueprintHash,network:'preprod',genesisHash:provider.genesisHash});
+const runtime=createEngineRuntime({ownerKeyHash,provider,scripts,descriptors:[],clock:()=>BigInt(Date.now()),signer:null,delegateFunds:null});
+const [seed,collateral]=await provider.resolve([a.seedRef,a.ownerCollateralRef]);
+const cbor=u=>{if(u.datum||u.script||Object.keys(u.value).length!==1||u.address!==ownerAddress)throw new Error('refused: owner input must be plain ADA at the owner address');
+  return Buffer.from(Cbor.encode(new CborArray([new CborArray([new CborBytes(Buffer.from(u.txHash,'hex')),new CborUInt(u.outputIndex)]),
+    new CborArray([new CborBytes(Buffer.from(addressBytes(u.address))),new CborUInt(u.value.lovelace)])])).toBuffer()).toString('hex');};
+// Only the Create seed is offered as a fee input, so the preserved collateral and fee-headroom UTxOs cannot be spent.
+const built=await runtime.owner.build({descriptor:null,ownerAction:{kind:'Create',ownerKeyHash,seedRef:a.seedRef,principal:a.principal,reserve:a.reserve},
+  walletUtxos:[cbor(seed)],changeAddress:ownerAddress,collateralUtxos:[cbor(collateral)]});
+const out={builtAtUtc:new Date().toISOString(),draft:built.draft,summary:built.summary,inputCbor:[cbor(seed)],collateralCbor:[cbor(collateral)]};
+writeFileSync(process.env.A4_OUT+'/a4-create-preview.json',JSON.stringify(out,null,1));
+console.log(JSON.stringify({file:process.env.A4_OUT+'/a4-create-preview.json',txId:built.summary.txId??null,fee:built.draft.fee,collateralAtRisk:built.draft.collateralAtRisk,validToSlot:built.draft.validToSlot,
+  sha256:createHash('sha256').update(JSON.stringify(out,null,1)).digest('hex')},null,1));
+JS
+unset BLOCKFROST_PROJECT_ID
+```
+
+```sh
+# Block 2 (offline: no key, no network). Anyone can rerun it on the saved preview, including the lead. It runs the same verifyCreate that the signing CLI runs.
+node --input-type=module - "$A4_OUT/a4-create-preview.json" <<'JS'
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import * as v from '@warppact/v1';
+import {createScriptSource} from '@warppact/engine';
+import {verifyCreate} from './verification/E02/owner-keyfile.mjs';
+const a=JSON.parse(readFileSync(process.env.WP_E02P_ALLOCATION,'utf8')),preview=JSON.parse(readFileSync(process.argv[2],'utf8'));
+const manifest=JSON.parse(readFileSync('release/preprod/manifest-v1.json','utf8'));
+const blueprint=readFileSync('blueprint/warppact-v1.json','utf8'),blueprintHash=createHash('sha256').update(blueprint).digest('hex');
+if(blueprintHash!=='ed71b822a6778832aaa1dbe95a6d38e5b43389b22aa72ad796065201b199baae')throw new Error('refused: blueprint is not the G1 publication');
+const ownerKeyHash=Buffer.from(v.addressBytes(a.ownerAddress).slice(1,29)).toString('hex');
+const instance=await (await createScriptSource({blueprint,blueprintHash,network:'preprod',genesisHash:a.genesisHash})).derive(ownerKeyHash,a.seedRef);
+const report=verifyCreate({draft:preview.draft,inputCbor:preview.inputCbor,collateralCbor:preview.collateralCbor,expect:{ownerAddress:v.enterpriseAddress(ownerKeyHash),ownerKeyHash,
+  seedRef:a.seedRef,ownerCollateralRef:a.ownerCollateralRef,ownerFeeHeadroomRef:a.ownerFeeHeadroomRef,e07dSeedRef:manifest.parameters.seedRef,e07dScriptHash:manifest.appliedScriptHash,
+  scriptHash:instance.scriptHash,scriptAddress:instance.address,principal:a.principal,reserve:a.reserve}});
+console.log(JSON.stringify({accountId:'preprod:'+instance.scriptHash+'.5750',...report},null,1));
+JS
+```
+
+**Checks Block 2 enforces (in order).** The body hash recomputes to the transaction id and to the draft's `bodyCborHex`; the transaction has no signatures and is valid; network id absent or testnet; the seed is spent; every input and the collateral are plain ADA at the owner address, and the collateral is exactly the preserved `41eaf9ff…#2`; the preserved fee-headroom UTxO, the E07-D seed `41eaf9ff…#0` are not spent, and spending the E07-D account output `cdc2593f…#0` is refused because it is not a plain ADA output at the owner address (and would need the E07-D script witness); exactly one required signer, the owner key hash; output 0 pays the DR-2 script address (`addr_test1wq6w8zey5z08ve293kymx3hckegy7gsc5zkk76t50xtvcws0pudnu`) exactly 30,000,000 lovelace plus exactly one marker `34e38b24…5750`, with no reference script; its inline datum equals the canonical initial datum (version 1, seq 0, reserve 5,000,000, no ceiling, spent 0, disabled, no delegate or merchant, cap 0, expiry 0); optional output 1 is plain ADA to the owner; the mint is exactly one `5750` marker under the account script; no withdrawals, certificates or donation; inputs equal outputs plus fee; fee at most 2 tADA and equal to the draft; collateral at risk at most 5 tADA and equal to the draft; collateral return plain ADA to the owner; ttl present and equal to `validToSlot`; the script witness is the account script and there is exactly one Mint redeemer; the E07-D script hash does not appear in the transaction.
+
+### A4/A5 operator signing with the protected owner key file (DEC-E02-P-OWNER-SIGNING)
+
+Operator-only. The owner `d565…b09a` is controlled by the protected `owner.skey`, not a CIP-30 wallet. The CLI is `verification/E02/owner-keyfile.mjs`. It is implemented and tested with synthetic keys on a fake chain (`node --test verification/E02/owner-keyfile.test.mjs`). The agent that wrote it never reads the key and never runs it against Preprod. CIP-30 owner acceptance remains a separate mandatory requirement and this does not replace it.
+
+What it does, in order: refuses if an attempt marker exists; loads the key (mode 0600, regular file, outside the repository, no symlink) and refuses unless it derives exactly `d565800ae0dac7b5ff425a68a06603c9250395806f03fd60b5e7b09a`; rebuilds the Create fresh with only the seed `554d0e6e…#2` as a fee input and `41eaf9ff…#2` as collateral, with `ttlSlots` 120 (the engine cap is ttl × slot ≤ 120 s); runs every Block 2 check on that fresh body and refuses on any mismatch; prints the txId, seed, script address, lovelace and marker, datum hex, fee, collateral ref and risk, validity and signer; asks you to type `SIGN <first 16 hex of txId>`; signs; checks the signed body bytes are byte-identical to the reviewed body, exactly one vkey witness is present, it is the owner's, and the signature verifies; asks you to type `SUBMIT <first 16 hex>`; writes a 0600 attempt marker `$WP_RUNTIME_DIR/e02p-a4-attempt.json` (txId, signed CBOR sha256, validity, time) before broadcasting; submits exactly once with no retry of any kind; polls for canonical depth ≥ 2 through the provider's block-hash-checked `verifyCreation`; and writes the public descriptor to `$WP_RUNTIME_DIR/e02p-descriptor.json`, validated by `schemas.descriptor`. Declining either prompt exits with nothing submitted. A network error, a non-200 answer or a mismatching acknowledgement stops with `RECONCILE_REQUIRED` and keeps the marker. The CLI never prints key bytes and withholds unexpected error details.
+
+```sh
+# A4 Create. Run only after the TL has approved this exact Create. Runs in the operator's own shell.
+export WP_E02P_ALLOCATION="$HOME/warppact-ops/e02p-allocation.json"
+export WP_OWNER_KEY_FILE="<absolute path to owner.skey, mode 0600, outside the repo>"
+export WP_RUNTIME_DIR="<absolute runtime directory outside the repo, e.g. $HOME/warppact-ops/e02p-runtime>"
+[ -n "$BLOCKFROST_PROJECT_ID" ] || { printf 'Blockfrost key: '; read -rs BLOCKFROST_PROJECT_ID; echo; export BLOCKFROST_PROJECT_ID; }
+node verification/E02/owner-keyfile.mjs create
+unset BLOCKFROST_PROJECT_ID
+```
+
+The marker also holds the public descriptor. If the process dies after submit or the wait times out (`PENDING_CONFIRMATION`), run `node verification/E02/owner-keyfile.mjs confirm` with `WP_E02P_ALLOCATION`, `WP_RUNTIME_DIR` and the Blockfrost key set. It is read-only: it loads no key, asks nothing, never submits, polls for depth ≥ 2 and writes the descriptor with O_EXCL and mode 0600. Just before writing the marker the CLI reads the tip slot and stops with `EXPIRED` (no marker, no submit; start again) if the slot is within 10 of the ttl slot. **Submit results (DEC-E02D-1).** The provider reports exactly one of four categories, and the CLI prints it with a sanitized diagnostic (stage, method, endpoint path only, HTTP status or network kind, and the provider's short error reason with credentials and any hex longer than a txId removed). The CLI writes the category into the attempt marker and keeps the marker in every case. `POST /tx/submit` is sent at most once and is never retried; identity and other reads (GET) are retried at most 4 attempts, 400/1200/2800 ms apart, only on 404 of a block lookup, 429, 5xx or a network error.
+
+|Category|Meaning|What to do|
+|---|---|---|
+|`NOT_SUBMITTED`|An identity read failed before the submit request, so the POST was never sent and the transaction cannot be included.|Reconcile read-only. After the ttl slot has passed and the seed is still unspent, archive the marker and ask for a new approval.|
+|`REJECTED`|The provider answered 4xx (a 400 carries the ledger reason; 429 is rate limiting), so the transaction was not accepted.|Read the reason, fix the cause, reconcile read-only, then archive the marker and ask for a new approval.|
+|`ACKNOWLEDGED`|200 with the expected txId.|Wait for depth ≥ 2 (the CLI does; `confirm` resumes).|
+|`AMBIGUOUS`|A network error or timeout after the POST began, a 5xx, a malformed body or a mismatching acknowledgement.|Do not resubmit. Look the txId up read-only: if seen run `confirm`; if not seen after the ttl slot and the seed is unspent, archive the marker and ask for a new approval.|
+
+`node verification/E02/owner-keyfile.mjs diagnose` (set `WP_E02P_ALLOCATION`, `WP_RUNTIME_DIR` and the Blockfrost key) is read-only: it loads no key, asks nothing and never submits. It refuses if a live attempt marker exists. It runs the identity reads and prints each result sanitized, rebuilds a fresh unsigned Create exactly as `create` does and runs every verification check, then evaluates that unsigned body through `POST /utils/txs/evaluate` (evaluation only, one request, no retry) and prints the per-redeemer execution units or the sanitized failure.
+
+If an attempt marker exists, the CLI refuses to build or submit and prints the read-only reconcile steps. If the transaction is seen, wait for depth and stop. If it is not seen, the ttl slot has passed and the seed is still unspent, the operator may move the marker to an archive name by hand (never delete it) and start a new, separately approved attempt. The exit status is 2 for a declined prompt or invalid input and 1 for any other failure.
+
+**A5 Set is prepared and not authorized.** `node verification/E02/owner-keyfile.mjs set --grant <file>` uses the same flow, markers (`e02p-a5-attempt.json`) and prompts, plus `WP_OWNER_DESCRIPTOR` (the public descriptor from A4). There is no default grant. The file must be exactly `limit`, `cap`, `delegate`, `merchant`, `expiryMs`, `feeRef` and `collateralRef`. Validation: `0 < cap ≤ limit`; delegate equals the allocated delegate key hash and starts `40bb7bf2`; merchant is a payment-key address that differs from the owner and delegate; expiry is at least one hour in the future; `feeRef` and `collateralRef` are distinct plain-ADA owner UTxOs and never the preserved fee headroom or an E07-D reference. Do not run it until the TL approves the grant file at A5.
+
 ## E02-P Preprod account provisioning on H1: operator runbook
 
 For the human operator. Prepared before E07-D; **nothing here has run against Preprod**. E02 does not create, read or export the operator's keys, does not submit transactions and starts no real E02-P integration until the lead formally accepts E07-D. Each checkpoint below names who approves it. A step is not done until its approval is recorded on PR #21 or in the ledger.

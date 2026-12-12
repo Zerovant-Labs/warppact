@@ -16,6 +16,8 @@ export interface ConstructionProvider extends AccountProvider {
   resolve(refs:string[]):Promise<Utxo[]>;
   verifyCreation(descriptor:Descriptor):Promise<boolean>;
   submit?(signedCborHex:string):Promise<string>;
+  submitWithOutcome?(signedCborHex:string,expectedTxId?:string):Promise<import('./blockfrost.js').SubmitResult>;
+  identityProbe?():Promise<{path:string;ok:boolean;diagnostic?:import('./blockfrost.js').ProviderDiagnostic}[]>;
   observe?(txId:string,stateRef:string,validToSlot:string|null):Promise<Observation>;
 }
 export type RuntimeOptions={ownerKeyHash:string;provider:ConstructionProvider;scripts:ScriptSource;descriptors:Descriptor[];clock:()=>bigint;

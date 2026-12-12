@@ -1,6 +1,6 @@
 import {customNetwork,networkConfig,type Action,type Protocol} from '@meshsdk/common';
 import type {Utxo} from '@meshsdk/transaction';
-import {parseDatumCbor,resolveDataHash,scriptHashToBech32} from '@meshsdk/core-cst';
+import {deserializeTx,parseDatumCbor,resolveDataHash,scriptHashToBech32} from '@meshsdk/core-cst';
 import {isDeepStrictEqual} from 'node:util';
 import {ContractError,addressBytes,parameterData,parseJson,parseQuantity,schemas,
   type Data,type Descriptor,type IndexedOutput,type Network,type Observation,type Point} from '@warppact/v1';
@@ -11,7 +11,26 @@ import type {EraProfile} from './time.js';
 
 export type BlockfrostProfile={network:Network;baseUrl:string;genesisHash:string;checkpoint:{height:string;hash:string};
   genesis:{networkMagic:number;systemStartMs:string;epochLength:number;slotLengthMs:string};era:EraProfile;genesisEndpoint?:boolean};
-export type BlockfrostConfig=BlockfrostProfile & {projectId?:string;fetch?:typeof globalThis.fetch};
+export type RetryConfig={attempts?:number;backoffMs?:readonly number[];sleep?:(ms:number)=>Promise<void>};
+export type BlockfrostConfig=BlockfrostProfile & {projectId?:string;fetch?:typeof globalThis.fetch;retry?:RetryConfig};
+// Sanitized provider failure facts: endpoint path only, never a base URL, query, header, credential or body.
+export type ProviderDiagnostic={stage:'identity'|'submit'|'evaluate'|'read';method:'GET'|'POST';path:string;status?:number;
+  kind:'http'|'network'|'timeout'|'malformed'|'size'|'mismatch';reason?:string;attempts:number};
+export type SubmitOutcome='NOT_SUBMITTED'|'REJECTED'|'ACKNOWLEDGED'|'AMBIGUOUS';
+export type SubmitResult={outcome:SubmitOutcome;txId?:string;diagnostic?:ProviderDiagnostic};
+// A ContractError with the same code and message as before, so existing consumers are unaffected.
+export class ProviderFailure extends ContractError {
+  constructor(code:ConstructorParameters<typeof ContractError>[0],message:string,public readonly diagnostic:ProviderDiagnostic,public readonly outcome?:SubmitOutcome) {super(code,message);}
+}
+// Keeps a provider's short error text useful while removing anything credential-like or transaction-sized.
+export function scrubReason(text:string,projectId?:string):string {
+  let out=text.replace(/\s+/g,' ').trim();
+  if(projectId)out=out.split(projectId).join('[redacted]');
+  out=out.replace(/(?:preprod|mainnet|preview|testnet)[A-Za-z0-9]{20,}/g,'[redacted]').replace(/[0-9a-fA-F]{65,}/g,'[hex]');
+  return out.slice(0,500);
+}
+const BLOCK_LOOKUP=/^\/blocks\/(?:[0-9]+|[0-9a-f]{64})$/;
+const DEFAULT_RETRY={attempts:4,backoffMs:[400,1200,2800] as readonly number[]};
 type RecordValue=Record<string,unknown>;
 type Block={hash:string;height:bigint;slot:bigint;epoch:number};
 const unavailable=():never=>{throw new ContractError('PROVIDER_UNAVAILABLE','Chain provider data or operation is unavailable');};
@@ -100,27 +119,57 @@ export function createBlockfrostProvider(config:BlockfrostConfig):ConstructionPr
   if(profile.network==='preprod' && (String(network.slotConfig.zeroTime)!==era.zeroTimeMs || String(network.slotConfig.zeroSlot)!==era.zeroSlot ||
       String(network.slotConfig.slotLength)!==era.slotLengthMs || network.slotConfig.epochLength!==genesis.epochLength))throw new ContractError('INVALID_INPUT','Preprod era profile does not match the pinned network');
   const fetcher=config.fetch??globalThis.fetch,baseUrl=base.href.replace(/\/$/,''),projectId=config.projectId;
-  async function request(path:string,options:{method?:'POST';body?:BodyInit;contentType?:string;optional?:boolean}={}):Promise<unknown|null> {
+  const retry={attempts:config.retry?.attempts??(profile.network==='preprod'?DEFAULT_RETRY.attempts:1),
+    backoffMs:config.retry?.backoffMs??DEFAULT_RETRY.backoffMs,sleep:config.retry?.sleep??((ms:number)=>new Promise<void>(done=>setTimeout(done,ms)))};
+  type Reply={status:number;text:string}|{failure:'timeout'|'network'|'size'};
+  type SendOptions={method?:'POST';body?:BodyInit;contentType?:string;optional?:boolean;stage?:ProviderDiagnostic['stage']};
+  async function attempt(path:string,options:SendOptions):Promise<Reply> {
     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);
     try {
       const response=await fetcher(baseUrl+path,{method:options.method??'GET',redirect:'error',credentials:'omit',signal:controller.signal,
         headers:{accept:'application/json',...(projectId?{project_id:projectId}:{}),...(options.contentType?{'content-type':options.contentType}:{})},...(options.body===undefined?{}:{body:options.body})});
-      if(response.status===404 && options.optional)return null;
-      if(!response.ok || !response.body)return unavailable();
+      if(!response.body)return {status:response.status,text:''};
       const reader=response.body.getReader(),parts:Uint8Array[]=[];let size=0;
-      try {for(;;){const next=await reader.read();if(next.done)break;size+=next.value.length;if(size>2*1024*1024){await reader.cancel();return unavailable();}parts.push(next.value);}}
+      try {for(;;){const next=await reader.read();if(next.done)break;size+=next.value.length;if(size>2*1024*1024){await reader.cancel();return {failure:'size'};}parts.push(next.value);}}
       finally {reader.releaseLock();}
       const bytes=new Uint8Array(size);let offset=0;for(const part of parts){bytes.set(part,offset);offset+=part.length;}
-      return parseJson(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
-    } catch(error) {if(error instanceof ContractError)throw error;return unavailable();}
+      return {status:response.status,text:new TextDecoder('utf-8',{fatal:false}).decode(bytes)};
+    } catch {return {failure:controller.signal.aborted?'timeout':'network'};}
     finally {clearTimeout(timeout);}
+  }
+  function reasonOf(text:string):string|undefined {
+    try {const body=JSON.parse(text);const reason=typeof body?.message==='string'?body.message:typeof body?.error==='string'?body.error:undefined;
+      return reason===undefined?undefined:scrubReason(reason,projectId);} catch {return text.length>0?scrubReason(text,projectId):undefined;}
+  }
+  function diagnosticOf(path:string,options:SendOptions,reply:Reply,attempts:number):ProviderDiagnostic {
+    const base={stage:options.stage??'read',method:options.method??'GET',path:path.split('?')[0],attempts} as const;
+    if('failure' in reply)return {...base,kind:reply.failure};
+    const reason=reasonOf(reply.text);
+    return {...base,status:reply.status,kind:reply.status>=200&&reply.status<300?'malformed':'http',...(reason===undefined?{}:{reason})};
+  }
+  const ok=(reply:Reply):boolean=>!('failure' in reply)&&reply.status>=200&&reply.status<300&&reply.text.length>0;
+  async function request(path:string,options:SendOptions={}):Promise<unknown|null> {
+    const method=options.method??'GET',maxAttempts=method==='GET'?Math.max(1,retry.attempts):1;
+    let reply:Reply,tries=0;
+    for(;;) {
+      tries++;reply=await attempt(path,options);
+      if(!('failure' in reply)&&reply.status===404&&options.optional)return null;
+      if(ok(reply))break;
+      const status='failure' in reply?0:reply.status;
+      const retryable=method==='GET'&&('failure' in reply||status===429||status>=500||status===404&&BLOCK_LOOKUP.test(path));
+      if(!retryable||tries>=maxAttempts)throw new ProviderFailure('PROVIDER_UNAVAILABLE','Chain provider data or operation is unavailable',diagnosticOf(path,options,reply,tries));
+      await retry.sleep(retry.backoffMs[Math.min(tries-1,retry.backoffMs.length-1)]??0);
+    }
+    const body=(reply as {status:number;text:string}).text;
+    try {return parseJson(body);}
+    catch {throw new ProviderFailure('PROVIDER_UNAVAILABLE','Chain provider data or operation is unavailable',{...diagnosticOf(path,options,reply,tries),kind:'malformed'});}
   }
   function block(input:unknown):Block {const row=record(input);return {hash:hash(row.hash),height:BigInt(whole(row.height)),slot:BigInt(whole(row.slot)),epoch:whole(row.epoch)};}
   async function identity():Promise<void> {
-    const checkpoint=record(await request('/blocks/'+profile.checkpoint.height));
+    const checkpoint=record(await request('/blocks/'+profile.checkpoint.height,{stage:'identity'}));
     if(checkpoint.hash!==profile.checkpoint.hash || String(whole(checkpoint.height))!==profile.checkpoint.height)mismatch();
     if(profile.genesisEndpoint!==false) {
-      const actual=record(await request('/genesis'));
+      const actual=record(await request('/genesis',{stage:'identity'}));
       if(whole(actual.network_magic)!==genesis.networkMagic || BigInt(whole(actual.system_start))*1000n!==start ||
           whole(actual.epoch_length)!==genesis.epochLength || BigInt(whole(actual.slot_length))*1000n!==slotLength)mismatch();
     }
@@ -166,7 +215,7 @@ export function createBlockfrostProvider(config:BlockfrostConfig):ConstructionPr
   }
   const evaluator={async evaluateTx(tx:string):Promise<Omit<Action,'data'>[]> {
     if(!/^(?:[0-9a-f]{2})+$/.test(tx) || tx.length>131072)return unavailable();
-    const data=record(await request('/utils/txs/evaluate',{method:'POST',contentType:'application/cbor',body:tx}));
+    const data=record(await request('/utils/txs/evaluate',{method:'POST',contentType:'application/cbor',body:tx,stage:'evaluate'}));
     const evaluation=record(record(data.result).EvaluationResult),entries=Object.entries(evaluation);
     if(entries.length===0 || entries.length>64)return unavailable();
     return entries.map(([key,value])=>{const match=/^(spend|mint):(0|[1-9][0-9]*)$/.exec(key),budget=record(value);
@@ -174,6 +223,25 @@ export function createBlockfrostProvider(config:BlockfrostConfig):ConstructionPr
       if(mem===0 || steps===0)return unavailable();return {tag:match[1]==='spend'?'SPEND':'MINT',index,budget:{mem,steps}};
     });
   }};
+  // POST /tx/submit is sent at most once and never retried. NOT_SUBMITTED means the POST was never sent.
+  const submitWithOutcome=async(hex:string,expectedTxId?:string):Promise<SubmitResult>=>{
+      if(!/^(?:[0-9a-f]{2})+$/.test(hex) || hex.length>131072)throw new ContractError('INVALID_INPUT','Invalid signed transaction');
+      try {await identity();}
+      catch(error) {
+        const diagnostic=error instanceof ProviderFailure?error.diagnostic:{stage:'identity',method:'GET',path:'/blocks',kind:'mismatch',attempts:1} as ProviderDiagnostic;
+        return {outcome:'NOT_SUBMITTED',diagnostic};
+      }
+      const options:SendOptions={method:'POST',stage:'submit',contentType:profile.network==='devnet'?'text/plain':'application/cbor',
+        body:profile.network==='devnet'?hex:new Uint8Array(Buffer.from(hex,'hex'))};
+      const reply=await attempt('/tx/submit',options);
+      if('failure' in reply)return {outcome:'AMBIGUOUS',diagnostic:diagnosticOf('/tx/submit',options,reply,1)};
+      if(reply.status>=400&&reply.status<500)return {outcome:'REJECTED',diagnostic:diagnosticOf('/tx/submit',options,reply,1)};
+      if(reply.status<200||reply.status>=300)return {outcome:'AMBIGUOUS',diagnostic:diagnosticOf('/tx/submit',options,reply,1)};
+      let id:unknown;try {id=parseJson(reply.text);} catch {id=undefined;}
+      if(typeof id!=='string'||!/^[0-9a-f]{64}$/.test(id))return {outcome:'AMBIGUOUS',diagnostic:{...diagnosticOf('/tx/submit',options,reply,1),kind:'malformed',reason:'acknowledgement is not a transaction id'}};
+      if(expectedTxId!==undefined&&id!==expectedTxId)return {outcome:'AMBIGUOUS',diagnostic:{...diagnosticOf('/tx/submit',options,reply,1),kind:'malformed',reason:'acknowledgement differs from the expected transaction id'}};
+      return {outcome:'ACKNOWLEDGED',txId:id};
+    }
   return {network:profile.network,genesisHash:profile.genesisHash,
     async health(){try{const anchor=await begin();await finish(anchor);return {ready:true,genesisHash:profile.genesisHash};}catch(error){if(error instanceof ContractError && error.code==='NETWORK_MISMATCH')throw error;return {ready:false,genesisHash:profile.genesisHash};}},
     async context(){const anchor=await begin(),current=protocol(await request('/epochs/latest/parameters'));if(current.params.epoch!==anchor.epoch)stale();await finish(anchor);
@@ -202,8 +270,24 @@ export function createBlockfrostProvider(config:BlockfrostConfig):ConstructionPr
       const initial=decodeDatum(decodeData(parseDatumCbor(minted[0].datum.data.content)));
       if(initial.seq!=='0' || initial.ceiling!==null || initial.spent!=='0' || initial.enabled || BigInt(initial.reserve)>minted[0].value.lovelace)return false;
       await finish(anchor);return true;},
-    async submit(hex){if(!/^(?:[0-9a-f]{2})+$/.test(hex) || hex.length>131072)throw new ContractError('INVALID_INPUT','Invalid signed transaction');await identity();
-      return hash(await request('/tx/submit',{method:'POST',contentType:profile.network==='devnet'?'text/plain':'application/cbor',body:profile.network==='devnet'?hex:new Uint8Array(Buffer.from(hex,'hex'))}));},
+    submitWithOutcome,
+    async submit(hex){
+      const result=await submitWithOutcome(hex);
+      if(result.outcome==='ACKNOWLEDGED')return result.txId!;
+      throw new ProviderFailure('PROVIDER_UNAVAILABLE','Chain provider data or operation is unavailable',result.diagnostic!,result.outcome);
+    },
+    // Read-only identity probe for the operator diagnostic: each read is reported, sanitized, without stopping at the first failure.
+    async identityProbe(){
+      const steps:{path:string;ok:boolean;diagnostic?:ProviderDiagnostic}[]=[];
+      for(const path of ['/blocks/'+profile.checkpoint.height,...(profile.genesisEndpoint!==false?['/genesis']:[]),'/blocks/latest']) {
+        try {const data=record(await request(path,{stage:'identity'}));
+          if(path==='/genesis'){if(whole(data.network_magic)!==genesis.networkMagic)mismatch();}
+          else if(path!=='/blocks/latest'&&data.hash!==profile.checkpoint.hash)mismatch();
+          steps.push({path,ok:true});}
+        catch(error) {steps.push({path,ok:false,diagnostic:error instanceof ProviderFailure?error.diagnostic:{stage:'identity',method:'GET',path,kind:'mismatch',attempts:1}});}
+      }
+      return steps;
+    },
     // Observation semantics relied on by E04 reconciliation: point is the current canonical view;
     // depth counts confirmations of the evidence (inclusion, conflicting spend, or blocks at or after
     // the attempt's invalid-hereafter slot while its input stayed unspent); unseen carries the view slot.
