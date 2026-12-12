@@ -608,6 +608,133 @@ The marker also holds the public descriptor. If the process dies after submit or
 
 If an attempt marker exists, the CLI refuses to build or submit and prints the read-only reconcile steps. If the transaction is seen, wait for depth and stop. If it is not seen, the ttl slot has passed and the seed is still unspent, the operator may move the marker to an archive name by hand (never delete it) and start a new, separately approved attempt. The exit status is 2 for a declined prompt or invalid input and 1 for any other failure.
 
+## A6 signer launcher and A7 first Pay (prepared; each needs its own TL authorization)
+
+**What it is.** `verification/E02/signer-launch.mjs` (DEC-A6-SIGNER-LAUNCHER) runs the accepted backend (`src/signer.ts`) behind E04's worker and startup preflight, as the signer OS user. The same process serves an authenticated status channel, `signer-status.sock`, beside `signer.sock`: it answers only `READY` or `BUSY` with `quarantineEndsAtMs`. Every process start is `BUSY` for a full 241 s. It is never shortened or bypassed, and no merchant quote is requested and no Pay is built before `READY`. E04's `gateway main.js signer` is not used.
+
+**Connection settings for E03 (public).** Signing socket `$WP_E02P_ROOT/signer/signer.sock`; status socket `$WP_E02P_ROOT/signer/signer-status.sock`; secret `ipc.key` beside them; directory `signer:IPC group`, mode 02750; sockets mode 0660; only the gateway user is in the IPC group. Call `querySignerStatus({socketPath, secret})` from `@warppact/engine` before requesting a quote.
+
+**0. Pinned, root-owned code (once; operator).** The signer and gateway users run only from this copy. Take the pins from the lead's message. Run steps 0 and 1 in one `/bin/bash` session (`/bin/bash` first: a failed check ends that shell).
+
+```sh
+set -euo pipefail
+export WP_E02P_ROOT=/opt/warppact-e02p WP_SIGNER_USER=warppactsigner WP_GATEWAY_USER=warppactgateway WP_AGENT_USER=warppactagent
+export WP_IPC_GROUP=warppactipc WP_PINNED_SHA="<revision from the lead>"
+BUILD="$(mktemp -d)"; git clone -q "$(git rev-parse --show-toplevel)" "$BUILD/repo"; cd "$BUILD/repo"
+git checkout -q "$WP_PINNED_SHA"
+for f in verification/E02/signer-launch.mjs off-chain/engine/src/signer.ts off-chain/engine/src/blockfrost.ts verification/E02/owner-keyfile.mjs; do shasum -a 256 "$f"; done   # compare with the lead's hashes
+npm ci && node_modules/typescript/bin/tsc -p shared/v1 && npm run build -w @warppact/engine && npm run build -w @warppact/gateway
+sudo test ! -e "$WP_E02P_ROOT/repo"            # never overwrite an earlier copy
+sudo cp -R "$BUILD/repo" "$WP_E02P_ROOT/repo"; sudo chown -R root:wheel "$WP_E02P_ROOT/repo"; sudo chmod -R go-w,go+rX "$WP_E02P_ROOT/repo"
+# The gateway user builds the Pay, and the engine runs `aiken` from PATH: give it a root-owned copy of the pinned binary.
+sudo install -o root -g wheel -m 0755 "$HOME/.aiken/versions/v1.1.24/aiken-aarch64-apple-darwin/aiken" "$WP_E02P_ROOT/tools/aiken"
+shasum -a 256 "$WP_E02P_ROOT/tools/aiken"   # 49ecb9d12452d97a4ae8a25e66f930cd26f486e708b6296eb1f42a919c1bb717
+```
+
+**1. Signer settings (operator, after A5 confirms; read-only).** Public values from a fresh confirmed read of the Set successor. The delegate Pay UTxOs are the only inputs; owner, headroom and E07-D references are refused.
+
+```sh
+cd "$WP_E02P_ROOT/repo"
+export WP_E02P_ALLOCATION="$HOME/warppact-ops/e02p-allocation.json" WP_RUNTIME_DIR="$HOME/warppact-ops/e02p-runtime"
+export WP_OWNER_DESCRIPTOR="$WP_RUNTIME_DIR/e02p-descriptor.json" WP_SIGNER_SOCKET="$WP_E02P_ROOT/signer/signer.sock"
+export WP_SIGNER_UID="$(id -u "$WP_SIGNER_USER")" WP_GATEWAY_UID="$(id -u "$WP_GATEWAY_USER")" WP_AGENT_UID="$(id -u "$WP_AGENT_USER")"
+export WP_IPC_GID="$(dscl . -read "/Groups/$WP_IPC_GROUP" PrimaryGroupID | awk '{print $2}')"
+[ -n "${BLOCKFROST_PROJECT_ID:-}" ] || { printf 'Blockfrost key: '; read -rs BLOCKFROST_PROJECT_ID; echo; export BLOCKFROST_PROJECT_ID; }
+"$WP_E02P_ROOT/tools/node" verification/E02/signer-launch.mjs config
+sudo install -o "$WP_SIGNER_USER" -g "$WP_IPC_GROUP" -m 0640 "$WP_RUNTIME_DIR/signer-config.json" "$WP_E02P_ROOT/signer/signer-config.json"
+sudo install -o root -g wheel -m 0644 "$WP_E02P_ALLOCATION" "$WP_E02P_ROOT/tools/allocation.json"
+sudo install -o root -g wheel -m 0644 "$WP_OWNER_DESCRIPTOR" "$WP_E02P_ROOT/tools/descriptor.json"
+```
+
+**2. Start the signer (A6 authorization; its own terminal, stays in the foreground).** `ipc.key` comes from the A1 step. It prints the earliest `READY` time in UTC. Ctrl-C stops it; a restart waits 241 s again.
+
+```sh
+cd / && sudo -u "$WP_SIGNER_USER" env -i PATH=/usr/bin:/bin HOME=/var/empty LANG=C TMPDIR=/tmp USER="$WP_SIGNER_USER" LOGNAME="$WP_SIGNER_USER" \
+  WP_MODE=live WP_NETWORK=preprod WP_RUNTIME_DIR="$WP_E02P_ROOT/signer" WP_SIGNER_SOCKET="$WP_E02P_ROOT/signer/signer.sock" \
+  WP_DELEGATE_KEY_FILE="$WP_E02P_ROOT/key/delegate.skey" WP_MANIFEST="$WP_E02P_ROOT/repo/release/preprod/manifest-v1.json" \
+  "$WP_E02P_ROOT/tools/node" --disable-sigusr1 "$WP_E02P_ROOT/repo/verification/E02/signer-launch.mjs" start
+```
+
+**3. Health (gateway user, second terminal).** Exit 0 only when `READY`.
+
+```sh
+cd / && sudo -u "$WP_GATEWAY_USER" env -i PATH=/usr/bin:/bin WP_SIGNER_SOCKET="$WP_E02P_ROOT/signer/signer.sock" \
+  "$WP_E02P_ROOT/tools/node" "$WP_E02P_ROOT/repo/verification/E02/signer-launch.mjs" health --wait
+```
+
+**A6 evidence the TL posts:** the pinned revision and four hashes; the `config` line (source state, authority end); the layout check of the "Protected signer environment" section; the signer's "BUSY until …" and "READY at …" lines; the `health` output. None of these contains key or IPC material.
+
+**4. A7 preview (operator, read-only, no signer).** In the step 1 shell: `"$WP_E02P_ROOT/tools/node" verification/E02/signer-launch.mjs preview-pay`. It prints the DR-5 facts after checking the exact body: the inputs are the current account state and `554d0e6e…#0`; collateral `…#1`; the required signer is the delegate; the successor datum equals the Pay transition; the merchant gets exactly 2,000,000 lovelace; ADA change returns to the delegate; fee ≤ 2 tADA; collateral ≤ 5 tADA; value is conserved; `spentAfter` 2,000,000 and `remainingAfter` 8,000,000.
+
+**5. A7 Pay (separate authorization; gateway user; the signer is `READY`).** The key is pasted at a hidden prompt, so it is not in the process list. The command builds fresh, checks, asks `SIGN <txId16>`, has the signer process sign, asks `SUBMIT <txId16>`, writes a 0600 marker, submits once with no retry, then waits read-only for depth ≥ 2. Answer promptly: the body is valid for 120 slots. After declining `SUBMIT`, the signer answers `BUSY` to a different body for that account state until the old one expires plus 30 s.
+
+```sh
+cd / && sudo -u "$WP_GATEWAY_USER" env -i PATH="$WP_E02P_ROOT/tools:/usr/bin:/bin" HOME=/var/empty WP_E02P_ROOT="$WP_E02P_ROOT" bash -c '
+  printf "Blockfrost key: "; read -rs BLOCKFROST_PROJECT_ID; echo; export BLOCKFROST_PROJECT_ID
+  export WP_E02P_ALLOCATION="$WP_E02P_ROOT/tools/allocation.json" WP_OWNER_DESCRIPTOR="$WP_E02P_ROOT/tools/descriptor.json"
+  export WP_RUNTIME_DIR="$WP_E02P_ROOT/gateway" WP_SIGNER_SOCKET="$WP_E02P_ROOT/signer/signer.sock" WP_SMOKE_MODE=authorized
+  exec "$WP_E02P_ROOT/tools/node" "$WP_E02P_ROOT/repo/verification/E02/signer-launch.mjs" pay'
+```
+
+Before `pay`, run the same block once with `preview-pay` in place of `pay` and without `WP_SMOKE_MODE`: it is read-only and proves the exact gateway environment (`aiken` on `PATH`, readable files, provider) without contacting the signer. `confirm-pay` (same environment, read-only) resumes the wait. On success it prints the txId, depth, the new account state, `spent`, remaining authority, the rotated delegate fee reference `<txId>#2` and the unchanged collateral: these are what E03 needs. On `NOT_SUBMITTED`, `REJECTED` or `AMBIGUOUS` the marker stays; reconcile read-only and ask for a new authorization. The E03 facilitator probe is a separate attempt with its own marker, and E02 never submits bytes the facilitator path owns.
+
+### Signer pool rotation (after every confirmed Pay, and before E03-P)
+
+A Pay consumes the delegate fee input, and the signer's pool is fixed for the life of its process, so the next payment needs new settings and a restart. The delegate's ADA change (`<Pay txId>#2`) is the next fee input; the collateral is unchanged. Rotate only after the Pay is confirmed (depth ≥ 2). No key is read and nothing is signed or submitted.
+
+First pair after A7: `eabfae17708417fa205f5875a6690ae9a1e08d599ede6b3343796589039d66f8#2` (4,505,529 lovelace) with collateral `554d0e6e8473fa586290d0a7ba2d9aab891fbc3150fcca4bcfcafb8c3220ef5e#1`.
+
+1. Stop the running signer with Ctrl-C in its terminal.
+2. Operator shell (`/bin/bash`), the same code copy and pins as before:
+
+```sh
+set -euo pipefail
+export WP_E02P_ROOT=/opt/warppact-e02p WP_SIGNER_USER=warppactsigner WP_GATEWAY_USER=warppactgateway WP_AGENT_USER=warppactagent WP_IPC_GROUP=warppactipc
+export WP_NEXT_FEE_REF="<confirmed Pay txId>#2"
+export WP_E02P_ALLOCATION="$HOME/warppact-ops/e02p-allocation.json" WP_RUNTIME_DIR="$HOME/warppact-ops/e02p-runtime"
+cp "$WP_E02P_ALLOCATION" "$WP_E02P_ALLOCATION.before-${WP_NEXT_FEE_REF%%#*}"     # keep the previous one
+"$WP_E02P_ROOT/tools/node" -e 'const fs=require("fs"),p=process.env.WP_E02P_ALLOCATION,r=process.env.WP_NEXT_FEE_REF;
+if(!/^[0-9a-f]{64}#2$/.test(r))throw new Error("WP_NEXT_FEE_REF must be <txId>#2");
+const a=JSON.parse(fs.readFileSync(p));a.feeRef=r;fs.writeFileSync(p,JSON.stringify(a,null,1));console.log("feeRef",a.feeRef,"collateralRef",a.collateralRef)'
+export WP_OWNER_DESCRIPTOR="$WP_RUNTIME_DIR/e02p-descriptor.json" WP_SIGNER_SOCKET="$WP_E02P_ROOT/signer/signer.sock"
+export WP_SIGNER_UID="$(id -u "$WP_SIGNER_USER")" WP_GATEWAY_UID="$(id -u "$WP_GATEWAY_USER")" WP_AGENT_UID="$(id -u "$WP_AGENT_USER")"
+export WP_IPC_GID="$(dscl . -read "/Groups/$WP_IPC_GROUP" PrimaryGroupID | awk '{print $2}')"
+[ -n "${BLOCKFROST_PROJECT_ID:-}" ] || { printf 'Blockfrost key: '; read -rs BLOCKFROST_PROJECT_ID; echo; export BLOCKFROST_PROJECT_ID; }
+cd "$WP_E02P_ROOT/repo" && "$WP_E02P_ROOT/tools/node" verification/E02/signer-launch.mjs config
+sudo install -o "$WP_SIGNER_USER" -g "$WP_IPC_GROUP" -m 0640 "$WP_RUNTIME_DIR/signer-config.json" "$WP_E02P_ROOT/signer/signer-config.json"
+sudo install -o root -g wheel -m 0644 "$WP_E02P_ALLOCATION" "$WP_E02P_ROOT/tools/allocation.json"
+unset BLOCKFROST_PROJECT_ID
+```
+
+`config` must report the Pay's successor `<txId>#0` as its source state; it refuses a fee input that is spent or not plain ADA at the delegate address.
+
+3. Start the signer again (step 2 of the A6 runbook) and run `health --wait` (step 3). It is `BUSY` for a full 241 s, then `READY`. Only then request a quote or build a Pay.
+
+**A5 preparation (read-only preview).** `diagnose-set` builds the unsigned Set through the same `prepareSet` code as `set`, runs the same `verifySet`, and prints: the txId, the spent account state and inputs, the collateral, the successor value and datum hex, the grant fields with the expiry in UTC, the fee, the collateral at risk, the validity, and one evaluation-only `POST /utils/txs/evaluate` (SPEND redeemer execution units). It loads no key, asks nothing, never submits, and refuses if a live A5 marker exists. It exits non-zero with `DIAGNOSE_FAILED` if any identity read or the evaluation fails. `set-expiry --grant FILE` stamps the expiry and needs no key, provider or credential. `set` and `diagnose-set` refuse a grant that names the owner fee headroom, the E07-D account or seed, or the delegate's own Pay UTxOs (the allocation's `feeRef` and `collateralRef`).
+
+The grant file lives outside the repository with mode 0600. The approved expiry is 48 hours (172,800,000 ms) from the `set` run, so stamp it right before `diagnose-set` and again right before `set`. The helper prints the result in UTC. A fresh draft carries `expiryMs` `"0"`, which validation refuses, so nothing runs by accident. Consequence of the duration: payments must end before the expiry, and after it only a new owner Set (another owner fee) re-enables payment. 2 h leaves little room for the A6/A7 steps. 48 h covers them with margin, but the delegate's authority (at most the 10 tADA ceiling and the 3 tADA cap) stays open longer unless the owner revokes it.
+
+```sh
+# Operator shell. Pin the reviewed revision and files first (values come from the lead's message).
+test "$(git rev-parse HEAD)" = "$WP_PINNED_SHA" || { echo 'wrong revision'; exit 1; }
+test "$(shasum -a 256 verification/E02/owner-keyfile.mjs | cut -d' ' -f1)" = "$WP_PINNED_KEYFILE_SHA256" || { echo 'owner-keyfile.mjs differs'; exit 1; }
+test "$(shasum -a 256 off-chain/engine/src/blockfrost.ts | cut -d' ' -f1)" = "$WP_PINNED_PROVIDER_SHA256" || { echo 'blockfrost.ts differs'; exit 1; }
+npm ci && node_modules/typescript/bin/tsc -p shared/v1 && npm run build -w @warppact/engine
+export WP_E02P_ALLOCATION="$HOME/warppact-ops/e02p-allocation.json"
+export WP_RUNTIME_DIR="$HOME/warppact-ops/e02p-runtime"
+export WP_OWNER_DESCRIPTOR="$WP_RUNTIME_DIR/e02p-descriptor.json"
+export WP_A5_GRANT="$HOME/warppact-ops/e02p-a5-grant.json"      # copy of the reviewed draft, 0600, outside the repo
+[ -n "$BLOCKFROST_PROJECT_ID" ] || { printf 'Blockfrost key: '; read -rs BLOCKFROST_PROJECT_ID; echo; export BLOCKFROST_PROJECT_ID; }
+# 1. Preview (read-only; no key):
+node verification/E02/owner-keyfile.mjs set-expiry --grant "$WP_A5_GRANT"
+node verification/E02/owner-keyfile.mjs diagnose-set --grant "$WP_A5_GRANT"
+# 2. Only after the TL's A5 authorization. Re-stamp the expiry, then sign and submit (needs WP_OWNER_KEY_FILE, 0600, outside the repo):
+node verification/E02/owner-keyfile.mjs set-expiry --grant "$WP_A5_GRANT"
+export WP_OWNER_KEY_FILE="<absolute path to owner.skey>"
+node verification/E02/owner-keyfile.mjs set --grant "$WP_A5_GRANT"
+unset BLOCKFROST_PROJECT_ID
+```
+
 **A5 Set is prepared and not authorized.** `node verification/E02/owner-keyfile.mjs set --grant <file>` uses the same flow, markers (`e02p-a5-attempt.json`) and prompts, plus `WP_OWNER_DESCRIPTOR` (the public descriptor from A4). There is no default grant. The file must be exactly `limit`, `cap`, `delegate`, `merchant`, `expiryMs`, `feeRef` and `collateralRef`. Validation: `0 < cap ≤ limit`; delegate equals the allocated delegate key hash and starts `40bb7bf2`; merchant is a payment-key address that differs from the owner and delegate; expiry is at least one hour in the future; `feeRef` and `collateralRef` are distinct plain-ADA owner UTxOs and never the preserved fee headroom or an E07-D reference. Do not run it until the TL approves the grant file at A5.
 
 ## E02-P Preprod account provisioning on H1: operator runbook
@@ -747,7 +874,7 @@ This follows E04's merged layout (`off-chain/gateway/README.md`, "Signer environ
 - The gateway user is the only added member of the IPC group. The IPC group is nobody's primary group, and the agent user is not in it.
 - Start the signer with `env -i` plus only `HOME LANG LOGNAME PATH TMPDIR USER WP_DELEGATE_KEY_FILE WP_MANIFEST WP_MODE WP_NETWORK WP_RUNTIME_DIR WP_SIGNER_SOCKET`, and with `node --disable-sigusr1`.
 - The gateway must not inherit `WP_DELEGATE_KEY_FILE`, `WP_AGENT_TOKEN_FILE`, `WP_PAIRING_FILE`, `NODE_OPTIONS`, `NODE_PATH` or any `DYLD_*`/`LD_*` variable.
-- Live start-up of the signer and gateway is E04-T02's wiring.
+- Live start-up of the signer for E02-P is `verification/E02/signer-launch.mjs` (DEC-A6-SIGNER-LAUNCHER, "A6 signer launcher"); gateway wiring remains E04-T02's.
 
 To check the layout on macOS (on Linux, use `stat -c '%U:%G %a %n'`):
 
@@ -1044,3 +1171,22 @@ The alternative is the worker in `off-chain/gateway/src/signer-worker.ts` (E04-o
 - a second account is unaffected;
 - if D2: write before return, replay after restart, and quarantine on a corrupt file;
 - no refusal ever carries a body, key or path.
+
+## E02-T03: real operations and recovery
+
+`node --test verification/E02/E02-T03.test.mjs` runs one scenario (two accounts, fund, withdraw, close, delegate Pay through the
+real signer class, revoke, standalone recovery) on an in-process chain, again with Yaci Store response shapes, and checks that the
+Preprod request trace is unchanged. The devnet case reports `BLOCKED` unless a local Yaci devnet is running:
+
+```sh
+yaci-devkit up --enable-yaci-store            # own terminal; ports 8080, 10000, 1337
+WP_E02_DEVNET=1 node --test verification/E02/E02-T03.test.mjs
+```
+
+Keys are generated per run and funded by the devnet faucet. The test clock opens the signer's 241 s quarantine; the running
+service is unaffected. Stop the devnet afterwards.
+
+**Yaci Store differences**, adapted in `blockfrost.ts` only when `network` is `devnet`: `invalid` in place of `valid_contract`,
+no `block` on `/txs`, no `epoch` in protocol parameters, no `asset_mint_or_burn_count`, no `collateral` flag, no
+`/blocks/{hash}/previous`, and an `inline_datum_json` copy of each datum. Yaci also reports no `consumed_by_tx`, so devnet
+observation answers `unknown` where Preprod can prove `conflicting`.

@@ -2298,6 +2298,9 @@ async function runPreprodDeploymentCore(options, providerFetch) {
     ...profile,
     ...(projectId ? { projectId } : {}),
     fetch: providerFetch,
+    // providerFetch already retries GETs (createProviderDiagnostics); the engine must not multiply those
+    // attempts (4 x 4 = 16 reads). POST /tx/submit and evaluate are never retried by either layer.
+    retry: { attempts: 1 },
   });
   const endpoint = normalizeProviderEndpoint({ network, providerUrl, projectId, fetchImpl: providerFetch });
   const getJson = createProviderGetter(endpoint);

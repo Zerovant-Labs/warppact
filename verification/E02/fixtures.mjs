@@ -195,6 +195,7 @@ export async function payDraftFacts(draft) {
 
 const buildRoot=resolve(import.meta.dirname,'../..');
 const steps=[['node_modules/typescript/bin/tsc','-p','shared/v1'],['node_modules/typescript/bin/tsc','-p','off-chain/engine'],
+  ['node_modules/typescript/bin/tsc','-p','off-chain/gateway'], // E02-P and the A6 launcher use E04's signer worker
   ['node_modules/esbuild/bin/esbuild','off-chain/engine/src/browser.ts','--bundle','--platform=browser','--format=esm','--outfile=off-chain/engine/dist/browser.bundle.js','--log-level=warning']];
 const staleMs=180000,waitMs=240000;
 

@@ -32,6 +32,16 @@ export async function requestBounded(url:string,init:RequestInit={},maxBytes=655
   } catch(error){if(error instanceof ContractError)throw error;throw new ContractError('COMMERCE_UNAVAILABLE','Commerce transport unavailable');}
 }
 
+/** Bounded, closed shape of a facilitator settle response. */
+export function readSettlement(input:unknown) {
+  const value=closedObject(input,['success','transaction','network'],['payer','errorReason','errorMessage','extra']);
+  if(typeof value.success!=='boolean'||typeof value.transaction!=='string'||! /^(?:[0-9a-f]{64})?$/.test(value.transaction)||value.network!=='cardano:preprod')throw new ContractError('INVALID_INPUT','Invalid settlement response');
+  for(const key of ['payer','errorReason','errorMessage'])if(value[key]!==undefined&&(typeof value[key]!=='string'||String(value[key]).length>1024))throw new ContractError('INVALID_INPUT','Invalid settlement response');
+  if(value.extra!==undefined){const extra=closedObject(value.extra,[],['status','transactionId','confirmations']);
+    if(extra.transactionId!==undefined&&extra.transactionId!==value.transaction||extra.status!==undefined&&(typeof extra.status!=='string'||extra.status.length>64)||extra.confirmations!==undefined&&(!Number.isSafeInteger(extra.confirmations)||Number(extra.confirmations)<-1))throw new ContractError('INVALID_INPUT','Invalid settlement evidence');}
+  return value as {success:boolean;transaction:string;network:string;errorReason?:string};
+}
+
 export function createFacilitatorClient(options:{mode:'fixture';endpoint:string;inspect?:FacilitatorPort['inspect']}):FacilitatorPort {
   if(options.mode!=='fixture')throw new ContractError('COMMERCE_UNAVAILABLE','Hosted facilitator remains gated');
   const endpoint=fixtureEndpoint(options.endpoint);if(endpoint.pathname!=='/')throw new ContractError('COMMERCE_UNAVAILABLE','Invalid facilitator fixture path');
@@ -56,11 +66,7 @@ export function createFacilitatorClient(options:{mode:'fixture';endpoint:string;
       return false;
     },
     async settle(proof,requirements){
-      const value=closedObject(await call('/settle',proof,requirements),['success','transaction','network'],['payer','errorReason','errorMessage','extra']);
-      if(typeof value.success!=='boolean'||typeof value.transaction!=='string'||! /^(?:[0-9a-f]{64})?$/.test(value.transaction)||value.network!=='cardano:preprod')throw new ContractError('INVALID_INPUT','Invalid settlement response');
-      for(const key of ['payer','errorReason','errorMessage'])if(value[key]!==undefined&&(typeof value[key]!=='string'||String(value[key]).length>1024))throw new ContractError('INVALID_INPUT','Invalid settlement response');
-      if(value.extra!==undefined){const extra=closedObject(value.extra,[],['status','transactionId','confirmations']);
-        if(extra.transactionId!==undefined&&extra.transactionId!==value.transaction||extra.status!==undefined&&(typeof extra.status!=='string'||extra.status.length>64)||extra.confirmations!==undefined&&(!Number.isSafeInteger(extra.confirmations)||Number(extra.confirmations)<-1))throw new ContractError('INVALID_INPUT','Invalid settlement evidence');}
+      const value=readSettlement(await call('/settle',proof,requirements));
       return {txId:value.transaction||null,state:value.success?'submitted':value.errorReason==='settlement_pending'?'pending':value.errorReason==='exact_cardano_settlement_definitively_rejected'?'denied':'unknown'};
     },
   };

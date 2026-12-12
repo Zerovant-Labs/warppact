@@ -1,4 +1,6 @@
-import {createPrivateKey,createPublicKey,sign,type KeyObject} from 'node:crypto';
+import {createHmac,createPrivateKey,createPublicKey,randomBytes,sign,timingSafeEqual,type KeyObject} from 'node:crypto';
+import {chmodSync,lstatSync,rmSync} from 'node:fs';
+import {createConnection,createServer,type Socket} from 'node:net';
 import {Cbor,CborArray,CborBytes,CborMap,CborUInt} from '@harmoniclabs/cbor';
 import {blake2b} from 'blakejs';
 import {deserializeTx,readTransactionItems} from '@meshsdk/core-cst';
@@ -17,7 +19,9 @@ export type DelegateSignerConfig={
   monotonicClock?:()=>bigint;
   clockSkewMarginMs?:string;
 };
-export type DelegateSignerBackend=Pick<WalletPort,'authorizePay'>&{quarantineEnded:Promise<void>};
+/** READY, or BUSY for as long as this process's restart quarantine lasts. Nothing else is ever reported. */
+export type SignerStatus={state:'READY'}|{state:'BUSY';quarantineEndsAtMs:string};
+export type DelegateSignerBackend=Pick<WalletPort,'authorizePay'>&{quarantineEnded:Promise<void>;status():SignerStatus};
 type GuardRecord={bodyHash:string;releaseAtMs:bigint;attempt:Promise<SignedAttempt>};
 function denied():never {throw new ContractError('SIGN_DENIED','Delegate signer refused the request');}
 function stale():never {throw new ContractError('STALE_STATE','Payment authorization has expired');}
@@ -165,7 +169,12 @@ export function createDelegateSigner(config:DelegateSignerConfig):DelegateSigner
     return {hash,release:slotTime(ttl)+margin,validUntil:slotTime(ttl)};
   }
 
-  return {quarantineEnded,async authorizePay(draftInput,previewInput){
+  return {quarantineEnded,status():SignerStatus {
+    try {
+      if(quarantineComplete())return {state:'READY'};
+      return {state:'BUSY',quarantineEndsAtMs:String(clock()+241000n-(monotonic()-started))};
+    } catch {return busy();}
+  },async authorizePay(draftInput,previewInput){
     try {
       if(!quarantineComplete())busy();
       const draft={...schemas.draft.parse(draftInput)},preview=schemas.preview.parse(previewInput);
@@ -195,4 +204,107 @@ export function createDelegateSigner(config:DelegateSignerConfig):DelegateSigner
       return denied();
     }
   }};
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Status channel. It is served by the process that holds the key and the quarantine, on its own socket beside
+// signer.sock (the signing protocol is unchanged). Both directions carry an HMAC with the IPC secret; the server nonce
+// stops a request from being replayed, the client nonce stops an answer from being replayed.
+// ---------------------------------------------------------------------------------------------------------------------
+const STATUS_SKEW_MS=30000n;
+const STATUS_FRAME=1024;
+const noncePattern=/^[0-9a-f]{64}$/;
+export type SignerStatusOptions={socketPath:string;secret:Buffer;clock?:()=>bigint;timeoutMs?:number};
+
+function statusMac(secret:Buffer,parts:readonly string[]):Buffer {
+  return createHmac('sha256',secret).update(['warppact-signer-status',...parts].join('\n')).digest();
+}
+function sameMac(expected:Buffer,actual:unknown):boolean {
+  return typeof actual==='string'&&noncePattern.test(actual)&&timingSafeEqual(expected,Buffer.from(actual,'hex'));
+}
+function statusSecret(secret:Buffer):void {
+  if(!Buffer.isBuffer(secret)||secret.length!==32)throw new ContractError('INVALID_INPUT','IPC secret must be 32 bytes');
+}
+/** One bounded newline-delimited JSON object per call. */
+function lines(socket:Socket,timeoutMs:number):()=>Promise<Record<string,unknown>> {
+  let buffer='',failed=false,wake:(()=>void)|null=null;
+  const fail=()=>{failed=true;socket.destroy();wake?.();};
+  const timer=setTimeout(fail,timeoutMs);
+  socket.setEncoding('utf8');
+  socket.on('data',(chunk:string)=>{buffer+=chunk;if(buffer.length>STATUS_FRAME)fail();wake?.();});
+  socket.on('error',fail);
+  socket.on('close',()=>{clearTimeout(timer);failed=true;wake?.();});
+  return async()=>{
+    for(;;){
+      const end=buffer.indexOf('\n');
+      if(end>=0){
+        const line=buffer.slice(0,end);buffer=buffer.slice(end+1);
+        const value=JSON.parse(line);
+        if(value===null||typeof value!=='object'||Array.isArray(value))throw new Error('Invalid status frame');
+        return value as Record<string,unknown>;
+      }
+      if(failed)throw new Error('Status socket closed');
+      await new Promise<void>(resolve=>{wake=resolve;});
+      wake=null;
+    }
+  };
+}
+
+export async function serveSignerStatus(options:SignerStatusOptions&{backend:Pick<DelegateSignerBackend,'status'>;socketMode?:0o600|0o660}):
+  Promise<{close():Promise<void>}> {
+  statusSecret(options.secret);
+  const clock=options.clock??(()=>BigInt(Date.now()));
+  try {
+    // The caller starts the signing worker first, which refuses a second signer, so a socket found here is stale.
+    if(!lstatSync(options.socketPath).isSocket())throw new ContractError('INVALID_INPUT','Status socket path is occupied by another file');
+    rmSync(options.socketPath);
+  } catch(error:any) {if(error?.code!=='ENOENT')throw error;}
+  const open=new Set<Socket>();
+  const server=createServer(socket=>{
+    open.add(socket);socket.on('close',()=>open.delete(socket));
+    const read=lines(socket,options.timeoutMs??5000);
+    const serverNonce=randomBytes(32).toString('hex');
+    socket.write(JSON.stringify({v:1,nonce:serverNonce})+'\n');
+    void (async()=>{
+      const {v,method,nonce,atMs,mac,...extra}=await read();
+      const skew=typeof atMs==='string'&&/^(0|[1-9][0-9]{0,15})$/.test(atMs)?clock()-BigInt(atMs):null;
+      // Anything unauthenticated or stale is dropped without an answer.
+      if(v!==1||method!=='status'||Object.keys(extra).length!==0||typeof nonce!=='string'||!noncePattern.test(nonce)||
+        skew===null||skew>STATUS_SKEW_MS||skew<-STATUS_SKEW_MS||
+        !sameMac(statusMac(options.secret,['request',serverNonce,nonce,atMs as string]),mac)){socket.destroy();return;}
+      const status=options.backend.status();
+      const ends=status.state==='BUSY'?status.quarantineEndsAtMs:'';
+      socket.end(JSON.stringify({v:1,...status,mac:statusMac(options.secret,['response',serverNonce,nonce,status.state,ends]).toString('hex')})+'\n');
+    })().catch(()=>socket.destroy());
+  });
+  server.maxConnections=8;
+  await new Promise<void>((resolve,reject)=>{
+    server.once('error',reject);
+    const umask=process.umask(0o177);
+    try {server.listen(options.socketPath,resolve);} finally {process.umask(umask);}
+  });
+  chmodSync(options.socketPath,options.socketMode??0o660);
+  return {close:()=>new Promise<void>(resolve=>{server.close(()=>resolve());for(const socket of open)socket.destroy();})};
+}
+
+/** Call before requesting a quote or building a Pay. Throws PROVIDER_UNAVAILABLE when no authentic answer arrives. */
+export async function querySignerStatus(options:SignerStatusOptions):Promise<SignerStatus> {
+  statusSecret(options.secret);
+  const clock=options.clock??(()=>BigInt(Date.now()));
+  const socket=createConnection(options.socketPath);
+  try {
+    const read=lines(socket,options.timeoutMs??5000);
+    const hello=await read();
+    if(hello.v!==1||typeof hello.nonce!=='string'||!noncePattern.test(hello.nonce))throw new Error();
+    const nonce=randomBytes(32).toString('hex'),atMs=String(clock());
+    socket.write(JSON.stringify({v:1,method:'status',nonce,atMs,
+      mac:statusMac(options.secret,['request',hello.nonce,nonce,atMs]).toString('hex')})+'\n');
+    const answer=await read();
+    const state=answer.state,ends=state==='BUSY'?answer.quarantineEndsAtMs:'';
+    if(answer.v!==1||(state!=='READY'&&state!=='BUSY')||typeof ends!=='string'||
+      !sameMac(statusMac(options.secret,['response',hello.nonce,nonce,state,ends]),answer.mac))throw new Error();
+    return state==='READY'?{state}:{state,quarantineEndsAtMs:ends};
+  } catch {
+    throw new ContractError('PROVIDER_UNAVAILABLE','Delegate signer status is unavailable');
+  } finally {socket.destroy();}
 }

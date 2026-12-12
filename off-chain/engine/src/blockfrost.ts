@@ -148,6 +148,10 @@ export function createBlockfrostProvider(config:BlockfrostConfig):ConstructionPr
     return {...base,status:reply.status,kind:reply.status>=200&&reply.status<300?'malformed':'http',...(reason===undefined?{}:{reason})};
   }
   const ok=(reply:Reply):boolean=>!('failure' in reply)&&reply.status>=200&&reply.status<300&&reply.text.length>0;
+  // Yaci Store (devnet only) repeats each datum as `inline_datum_json`, whose `constructor` keys the strict parser rejects.
+  // The CBOR `inline_datum` is the authority; Preprod bodies are parsed untouched.
+  const withoutDatumJson=(body:string):string=>body.includes('"inline_datum_json"')?
+    JSON.stringify(JSON.parse(body,(key,value)=>key==='inline_datum_json'?undefined:value)):body;
   async function request(path:string,options:SendOptions={}):Promise<unknown|null> {
     const method=options.method??'GET',maxAttempts=method==='GET'?Math.max(1,retry.attempts):1;
     let reply:Reply,tries=0;
@@ -161,7 +165,7 @@ export function createBlockfrostProvider(config:BlockfrostConfig):ConstructionPr
       await retry.sleep(retry.backoffMs[Math.min(tries-1,retry.backoffMs.length-1)]??0);
     }
     const body=(reply as {status:number;text:string}).text;
-    try {return parseJson(body);}
+    try {return parseJson(profile.network==='devnet'?withoutDatumJson(body):body);}
     catch {throw new ProviderFailure('PROVIDER_UNAVAILABLE','Chain provider data or operation is unavailable',{...diagnosticOf(path,options,reply,tries),kind:'malformed'});}
   }
   function block(input:unknown):Block {const row=record(input);return {hash:hash(row.hash),height:BigInt(whole(row.height)),slot:BigInt(whole(row.slot)),epoch:whole(row.epoch)};}
@@ -180,7 +184,12 @@ export function createBlockfrostProvider(config:BlockfrostConfig):ConstructionPr
     if(canonical.hash!==anchor.hash || latest.height<anchor.height)stale();
   }
   async function canonicalTx(txId:string,anchor:Block,optional=false):Promise<{info:RecordValue;depth:bigint}|null> {
-    const raw=await request('/txs/'+txId,{optional});if(raw===null)return null;const info=record(raw);
+    const raw=await request('/txs/'+txId,{optional});if(raw===null)return null;let info=record(raw);
+    // Yaci Store (devnet only) reports `invalid` instead of `valid_contract` and no block hash. Preprod is never adapted.
+    if(profile.network==='devnet' && info.valid_contract===undefined && typeof info.invalid==='boolean') {
+      const at=block(await request('/blocks/'+BigInt(whole(info.block_height))));
+      info={...info,valid_contract:!info.invalid,block:info.block??at.hash};
+    }
     if(hash(info.hash)!==txId || typeof info.valid_contract!=='boolean')return unavailable();
     const height=BigInt(whole(info.block_height)),canonical=block(await request('/blocks/'+height));
     if(canonical.hash!==hash(info.block) || canonical.height!==height || canonical.slot!==BigInt(whole(info.slot)) || height>anchor.height)stale();
@@ -202,8 +211,17 @@ export function createBlockfrostProvider(config:BlockfrostConfig):ConstructionPr
     if(hash(result.hash)!==txId || !Array.isArray(result.inputs) || result.inputs.length>256 || !Array.isArray(result.outputs) || result.outputs.length>256)return unavailable();
     return result;
   }
+  async function previousBlocks(anchor:Block):Promise<unknown> {
+    if(profile.network!=='devnet')return request('/blocks/'+anchor.hash+'/previous?count=100');
+    const rows=await request('/blocks/'+anchor.hash+'/previous?count=100',{optional:true});
+    if(rows!==null)return rows;
+    // Yaci Store has no `previous` listing: read the same blocks by height.
+    const walked:unknown[]=[];
+    for(let height=anchor.height-1n;height>=1n && walked.length<100;height--)walked.push(await request('/blocks/'+height));
+    return walked;
+  }
   async function blocksSince(anchor:Block,slot:bigint):Promise<bigint> {
-    const rows=await request('/blocks/'+anchor.hash+'/previous?count=100');
+    const rows=await previousBlocks(anchor);
     if(!Array.isArray(rows) || rows.length>100)return unavailable();
     const blocks=rows.map(block).sort((a,b)=>a.height<b.height?-1:a.height>b.height?1:0);
     if(blocks.some((b,i)=>b.height!==anchor.height-BigInt(blocks.length-i)))return unavailable();
@@ -244,7 +262,10 @@ export function createBlockfrostProvider(config:BlockfrostConfig):ConstructionPr
     }
   return {network:profile.network,genesisHash:profile.genesisHash,
     async health(){try{const anchor=await begin();await finish(anchor);return {ready:true,genesisHash:profile.genesisHash};}catch(error){if(error instanceof ContractError && error.code==='NETWORK_MISMATCH')throw error;return {ready:false,genesisHash:profile.genesisHash};}},
-    async context(){const anchor=await begin(),current=protocol(await request('/epochs/latest/parameters'));if(current.params.epoch!==anchor.epoch)stale();await finish(anchor);
+    async context(){const anchor=await begin();let raw=await request('/epochs/latest/parameters');
+      // Yaci Store (devnet only) omits `epoch` from the parameters; Preprod must report it.
+      if(profile.network==='devnet' && record(raw).epoch===undefined)raw={...record(raw),epoch:anchor.epoch};
+      const current=protocol(raw);if(current.params.epoch!==anchor.epoch)stale();await finish(anchor);
       return {point:point(anchor),era:structuredClone(era),environment:{networkName:profile.network,network,params:current.params,costModels:current.costModels,evaluator}};},
     async snapshot(input){const d=descriptor(input),anchor=await begin(),address=String(scriptHashToBech32(d.scriptHash,undefined,0)),rows=await list(address,d.scriptHash+'5750'),outputs:AccountOutput[]=[];
       for(const raw of rows){const row=record(raw),item=utxo(row),tx=await canonicalTx(item.txHash,anchor);if(!tx || tx.info.valid_contract!==true || row.block!==tx.info.block || item.datum?.type!=='inline')return unavailable();
@@ -260,9 +281,10 @@ export function createBlockfrostProvider(config:BlockfrostConfig):ConstructionPr
         const live=current.map(value=>utxo(value)).find(value=>ref(value)===id);if(!live || !isDeepStrictEqual(item,live))stale();result.push(item);
       }
       await finish(anchor);return result;},
-    async verifyCreation(input){const d=descriptor(input),anchor=await begin(),tx=await canonicalTx(d.creationTxId,anchor,true);if(!tx || tx.depth<2n || tx.info.valid_contract!==true || tx.info.asset_mint_or_burn_count!==1)return false;
+    async verifyCreation(input){const d=descriptor(input),anchor=await begin(),tx=await canonicalTx(d.creationTxId,anchor,true);if(!tx || tx.depth<2n || tx.info.valid_contract!==true ||
+        (tx.info.asset_mint_or_burn_count??(profile.network==='devnet'?1:undefined))!==1)return false; // Yaci omits the count; the marker checks below still prove the mint
       const data=await txUtxos(d.creationTxId),inputs=data.inputs as unknown[],outputs=data.outputs as unknown[],marker=d.scriptHash+'5750';
-      const seed=inputs.find(raw=>{const row=record(raw);return row.tx_hash+'#'+row.output_index===d.seedRef && row.collateral===false && row.reference!==true;});
+      const seed=inputs.find(raw=>{const row=record(raw);return row.tx_hash+'#'+row.output_index===d.seedRef && (row.collateral??(profile.network==='devnet'?false:undefined))===false && row.reference!==true;});
       if(!seed)return false;const ownerAddress=addressBytes(record(seed).address);if(![0,2,6].includes(ownerAddress[0]>>>4) || Buffer.from(ownerAddress.slice(1,29)).toString('hex')!==d.ownerKeyHash)return false;
       if(inputs.some(raw=>{const amounts=record(raw).amount;if(!Array.isArray(amounts))return unavailable();return amounts.some(value=>record(value).unit===marker);} ))return false;
       const minted=outputs.map(raw=>utxo(raw,d.creationTxId)).filter(value=>value.value[marker]!==undefined);
@@ -294,7 +316,7 @@ export function createBlockfrostProvider(config:BlockfrostConfig):ConstructionPr
     async observe(txId,stateRef,validToSlot){hash(txId);parameterData('11'.repeat(28),stateRef);if(validToSlot!==null)parseQuantity(validToSlot);
       const anchor=await begin(),view=point(anchor),tx=await canonicalTx(txId,anchor,true);
       const evidence=async(kind:Observation['kind'],depth:bigint):Promise<Observation>=>{await finish(anchor);return {kind,point:view,depth:depth.toString(),success:null,outputs:[]};};
-      if(tx){const data=await txUtxos(txId),success=tx.info.valid_contract as boolean,outputs=(data.outputs as unknown[]).filter(raw=>record(raw).collateral===(success?false:true)).map(raw=>indexed(utxo(raw,txId))).sort((a,b)=>Number(BigInt(a.index)-BigInt(b.index)));
+      if(tx){const data=await txUtxos(txId),success=tx.info.valid_contract as boolean,outputs=(data.outputs as unknown[]).filter(raw=>(record(raw).collateral??(profile.network==='devnet'?false:undefined))===(success?false:true)).map(raw=>indexed(utxo(raw,txId))).sort((a,b)=>Number(BigInt(a.index)-BigInt(b.index)));
         if(new Set(outputs.map(out=>out.index)).size!==outputs.length)return unavailable();await finish(anchor);
         return schemas.observation.parse({kind:'included',point:view,depth:tx.depth.toString(),success,outputs}) as Observation;}
       const [source,index]=stateRef.split('#');
