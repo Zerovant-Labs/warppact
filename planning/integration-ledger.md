@@ -2324,6 +2324,32 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E02-P-SIGNER-PR52",
+  "revision": "WP-PLAN-R2",
+  "owner": "E02",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T01:25:09Z",
+  "acceptedBy": "lead (DEC-LEAD-RESUME)",
+  "pr": "#52",
+  "head": "1546770ef220827ee080c50d03d23c1a88e9aaa0",
+  "merged": "cfc0be9313a363a5c80eb434f59f878c08e44e90",
+  "tree": "92ea50a78de00faf6e34879df25353e959244515",
+  "mergedTreeEqualsHead": true,
+  "scope": "off-chain/engine/src/signer.ts (createDelegateSigner, DEC-E02-SIGNER guard, fixed 241 s quarantine), E02-P tests, shared serialized engine build for verification/E02 (buildOnce in fixtures.mjs), A2 helper, G1 conformance test, runbook and progress.",
+  "evidence": [
+    "CI run 48910685417 on the head: classify, fast, strict, ci-required SUCCESS (and 48908584352 on 9211523)",
+    "Lead: E02-P 13/13; verification/E02 50/50 warm ×3 and cold (dist removed) ×3; ownership and gitleaks clean",
+    "Executor: old code failed cold (E02-T02 import of a half-written dist); prepare-funding was a fifth unguarded dist consumer, now guarded"
+  ],
+  "residualLimitations": "As approved in DEC-E02-SIGNER, plus: the signer does not check successor lovelace conservation (validator-enforced).",
+  "attribution": "Commits 9c2d110, addb49c, 9211523, 1546770 carry Claude trailers; kept per DEC-COMMIT-ATTRIBUTION.",
+  "taskState": "E02-P remains IN_PROGRESS: A4 (Create of the independent E02 account, seed 554d0e6e…#2) needs operator DR-4 and TL approval; A5 and live Pay smoke gated. E02-T03 and E03-P stay gated on E02-P.",
+  "nextAction": "E02 prepares the A4 request (no signing)."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
