@@ -9,17 +9,27 @@ const walk=p=>!existsSync(p)?[]:readdirSync(p,{withFileTypes:true}).flatMap(e=>e
 let count=0;const violations=[];
 for(const [owner,prefix] of Object.entries(prefixes))for(const path of walk(`${prefix}/src`)){
  const source=ts.createSourceFile(path,readFileSync(path,'utf8'),ts.ScriptTarget.Latest,true);
+ const webServerEntry=path==='off-chain/web/src/index.ts';
  const check=specifier=>{
   if(owner!=='shared'&&(/\/testing(?:\.js)?$/.test(specifier)||specifier.includes('/fixtures/')))violations.push(`${path}: production fixture import`);
-  if((owner==='web'||path.endsWith('/browser.ts'))&&specifier.startsWith('node:'))violations.push(`${path}: Node import in browser entry`);
+  if((owner==='web'&&!webServerEntry||path.endsWith('/browser.ts'))&&specifier.startsWith('node:'))violations.push(`${path}: Node import in browser entry`);
   let target=null;
   if(specifier.startsWith('.')){
-   const absolute=resolve(dirname(path),specifier);target=Object.keys(prefixes).find(x=>absolute.startsWith(resolve(root,prefixes[x])+'/'));
+   const absolute=resolve(dirname(path),specifier);
+   if(owner==='web'&&!webServerEntry&&['src/index','dist/index'].some(entry=>absolute.replace(/\.(?:js|ts)$/,'')===resolve(root,'off-chain/web',entry)))violations.push(`${path}: web server entry imported by browser source`);
+   target=Object.keys(prefixes).find(x=>absolute.startsWith(resolve(root,prefixes[x])+'/'));
   }else if(specifier.startsWith('@warppact/'))target=specifier==='@warppact/v1'?'shared':specifier.split('/')[1];
+  if(owner==='web'&&!webServerEntry&&specifier==='@warppact/web')violations.push(`${path}: web server entry imported by browser source`);
   if(target&&target!==owner&&!allowed[owner].includes(target))violations.push(`${path}: forbidden ${owner} -> ${target}`);
   if(owner==='web'&&target==='engine'&&specifier!=='@warppact/engine/browser')violations.push(`${path}: engine browser entry required`);
  };
  function visit(node){
+  if(owner==='web'&&!webServerEntry&&ts.isCallExpression(node)){
+   const access=node.expression;
+   const name=ts.isPropertyAccessExpression(access)?access.name.text:
+    ts.isElementAccessExpression(access)&&ts.isStringLiteral(access.argumentExpression)?access.argumentExpression.text:null;
+   if(name==='getBuiltinModule'&&ts.isIdentifier(access.expression)&&access.expression.text==='process')violations.push(`${path}: Node builtin access in browser entry`);
+  }
   if((ts.isImportDeclaration(node)||ts.isExportDeclaration(node))&&node.moduleSpecifier&&ts.isStringLiteral(node.moduleSpecifier))check(node.moduleSpecifier.text);
   if(ts.isCallExpression(node)&&node.expression.kind===ts.SyntaxKind.ImportKeyword){if(node.arguments.length!==1||!ts.isStringLiteral(node.arguments[0]))violations.push(`${path}: nonliteral dynamic import`);else check(node.arguments[0].text);}
   if(owner!=='shared'&&(ts.isInterfaceDeclaration(node)||ts.isTypeAliasDeclaration(node))&&canonical.has(node.name.text))violations.push(`${path}: local canonical schema copy ${node.name.text}`);

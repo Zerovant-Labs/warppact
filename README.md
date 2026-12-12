@@ -86,9 +86,9 @@ CI runs via `.github/workflows/verify.yml` under the D11 tiered verification pol
 ```bash
 just verify-fast                          # Build, Aiken checks, V1 conformance, ownership, imports, artifacts, unit and task tests
 just verify-strict                        # Consecutive just build and CARDANO_INIT_REQUIRE_DEVNET=1 just test (requires Linux x64 or macOS arm64 for Yaci DevKit)
-just frontend                             # Fail-closed single-command operator stack launcher (requires live prereqs and downstream live packages)
+just frontend                             # Fail-closed console launcher (requires running owner or gateway service, or pass --with-owner with WP_PAIRING_FILE)
 just deploy-preprod                       # Fail-closed Preprod deployment workflow (requires WP_SMOKE_MODE=authorized, Aiken v1.1.24, external BLOCKFROST_PROJECT_ID, isolated accounts)
-just recover-owner                        # Standalone loopback owner recovery service (requires pinned Aiken v1.1.24, external provider, manifest, descriptor, pairing file)
+just recover-owner                        # Standalone loopback owner service: fresh CIP-30 Create (WP_OWNER_KEY_HASH, 0 descriptors) or independent recovery (WP_OWNER_DESCRIPTOR)
 node release/frontend.mjs --deploy-preflight # Verify E07-D Preprod readiness, G1 blueprint digest, isolated accounts, and active blockers
 node --test verification/E07/E07-T02.test.mjs # Run E07-T02 independent system harness, deterministic rollback fixture, and preflight checks
 node --test verification/E07/E07-D.test.mjs # Run E07-D script reconstruction (Aiken v1.1.24), reference publish, Creation draft, and confirmation checks
@@ -101,3 +101,35 @@ Both `just deploy-preprod` (`E07-D`) and `just recover-owner` (standalone owner 
 After syncing `origin/develop` when `package-lock.json` or `package.json` changes, run `npm ci` at the repository root before running component recipes (`off-chain/Justfile` also refreshes stale root installs via `npm ci` against `../package-lock.json`). GitHub branch protection on `develop` and `main` must require the single aggregate CI check `ci-required`.
 
 Other live operator recipes fail closed when external environment prerequisites, signing keys, or `WP_SMOKE_MODE=authorized` are absent. For strict local devnet runs, ensure ports `8080` and `10000` are free and avoid running two Yaci DevKit instances on one host.
+
+## WarpPact V0.1 Status, Preprod Identities, Limitations and Licenses
+
+WarpPact (`Zerovant Labs`) is an agent-native programmable Cardano smart-account wallet (`on-chain` Aiken Plutus V3 validators + `@warppact/v1`, `@warppact/engine`, `@warppact/commerce`, `@warppact/gateway`, `@warppact/sdk`, `@warppact/web`). Full release documentation lives in [`release/README.md`](release/README.md), [`release/acceptance-record.md`](release/acceptance-record.md), and [`release/submission-checklist.md`](release/submission-checklist.md).
+
+### Status and Explicit Incomplete Disclosure (`x402`)
+
+- **x402 commerce (`P0-07` / `G4`) is `INCOMPLETE`:** in `E03-P`, the hosted Preprod facilitator `https://x402.preprod.cardanofoundation.org/verify` definitively rejected the script-backed payment payload (`invalid_exact_cardano_payload_phase1_invalid`, tx candidate `c45adba3e965ae5e4db6923118744d175b6d770c41b9e99efdd00c8c8998c747`). WarpPact makes **no** x402 V0.1 compliance claim.
+- **Canonical commerce status (`PR #67`):** Direct ADA payment confirmed and resource delivered (authorized fallback; not x402). x402 commerce is incomplete (`P0-07`). Transaction: `fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739` (`2000000` lovelace -> `addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz`; authorized operator-run `deliverDirect` at `a61eaa4` verified `delivered=true`, `depth=173`, `resourceHash` `b23db44991c8e29a4972bb5fa2565de57ac144df4d8334e08a5ed783bdab6c59`). Gateway integration (`G5`) remains separate and incomplete.
+- **Pending live integrations:** `E07-T03` (full live Preprod / gateway / MCP / browser CIP-30 E2E) waits for upstream `G5` (`E04`), `G6` (`E05`), and `G7` (`E06`).
+
+### Published Preprod Addresses and Transactions (`release/preprod/manifest-v1.json`)
+
+- **Account ID:** `preprod:0a58a5167aa073ddc95e619a546a18ea98754eeeb115de63cb6ea8c3.5750`
+- **Plutus V3 script address:** `addr_test1wq993fgk02s88hwftese54r2rr4fsa2wa6c3thnredh23sc68vqc3`
+- **Marker policy ID / asset:** `0a58a5167aa073ddc95e619a546a18ea98754eeeb115de63cb6ea8c3` / `5750`
+- **Reference output (`PlutusV3`):** `a1b7dc91f159a82a0f181e454b9317ed2e4f51ed1a73e99b4ffd1642678e2580#0`
+- **Creation txId (depth `>= 2`):** `cdc2593f8fc5ed8c9dc71cc0ad1db09b8c96ac32ad4c5f91d1fdabc163e40245` (slot `141343747`)
+- **Direct ADA fallback txId:** `fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739` (slot `141380298`, `2000000` lovelace)
+- **Known operational constraint (`DEC-PROVIDER-FINAL`):** Preprod paths target `https://cardano-preprod.blockfrost.io/api/v0` exclusively (via external `BLOCKFROST_PROJECT_ID`). Blockfrost announced Preprod shutdown on `30 December 2026`.
+
+### Setup (`E07-R` Quick Replay)
+
+1. Install pinned dependencies with scripts disabled: `npm ci --ignore-scripts`.
+2. Build and run local verification suites: `just build`, `just test-on-chain`, `just test-foundation`, `npm test --workspace @warppact/commerce`, `node --test verification/E07/E07-Q.test.mjs verification/E07/E07-T01.test.mjs verification/E07/E07-T02.test.mjs verification/E07/E07-D.test.mjs`.
+3. For live operator startup or Preprod deployment, copy `.env.example` into a private mode-`0600` file outside git (`WP_OPERATOR_ENV`) and follow [`release/submission-checklist.md`](release/submission-checklist.md).
+
+### Upstream Components and Licenses
+
+- Scaffold origin: [`cardano-init`](https://github.com/input-output-hk/cardano-init) `0.6.1` (`d2f47310b528a7e3818a5527cd1198009b8ad359`, initial `G0` commit `17559462a85b7fcbdba5f9c8489b6e06626edd64`, `Apache-2.0`).
+- On-chain (`on-chain/aiken.toml` / `on-chain/aiken.lock`): `warppact/on-chain` (`Apache-2.0`), `input-output-hk/contracts-library-aiken` `0.2.0` (`Apache-2.0`), `aiken-lang/stdlib` `v4.0.0`.
+- Off-chain (`package-lock.json`): `@contracts-library/meshjs` `0.2.0` (`Apache-2.0`), `@meshsdk/*` `2.0.1` (`Apache-2.0`), `@x402/core` & `@x402/cardano` `2.26.0` (`Apache-2.0`), `@harmoniclabs/cbor` `1.6.0` (`Apache-2.0`), `@modelcontextprotocol/sdk` `1.26.0` (`MIT`), `blakejs` `1.2.1` (`MIT`), `dotenv` `16.6.1` (`BSD-2-Clause`), `typescript` `5.9.3` (`Apache-2.0`), `esbuild` `0.27.3` (`MIT`), `playwright` `1.58.2` (`Apache-2.0`), `vitest` `2.1.9` (`MIT`). Root and off-chain workspace `package.json` files currently omit a `"license"` field.
