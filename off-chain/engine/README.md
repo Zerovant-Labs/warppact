@@ -678,7 +678,37 @@ cd / && sudo -u "$WP_GATEWAY_USER" env -i PATH="$WP_E02P_ROOT/tools:/usr/bin:/bi
 
 Before `pay`, run the same block once with `preview-pay` in place of `pay` and without `WP_SMOKE_MODE`: it is read-only and proves the exact gateway environment (`aiken` on `PATH`, readable files, provider) without contacting the signer. `confirm-pay` (same environment, read-only) resumes the wait. On success it prints the txId, depth, the new account state, `spent`, remaining authority, the rotated delegate fee reference `<txId>#2` and the unchanged collateral: these are what E03 needs. On `NOT_SUBMITTED`, `REJECTED` or `AMBIGUOUS` the marker stays; reconcile read-only and ask for a new authorization. The E03 facilitator probe is a separate attempt with its own marker, and E02 never submits bytes the facilitator path owns.
 
-**Before E03-P:** A7 consumes `…#0`, so the signer pool must be rebuilt: set `feeRef` to `<A7 txId>#2` in the allocation, repeat step 1, restart the signer and wait out the 241 s.
+### Signer pool rotation (after every confirmed Pay, and before E03-P)
+
+A Pay consumes the delegate fee input, and the signer's pool is fixed for the life of its process, so the next payment needs new settings and a restart. The delegate's ADA change (`<Pay txId>#2`) is the next fee input; the collateral is unchanged. Rotate only after the Pay is confirmed (depth ≥ 2). No key is read and nothing is signed or submitted.
+
+First pair after A7: `eabfae17708417fa205f5875a6690ae9a1e08d599ede6b3343796589039d66f8#2` (4,505,529 lovelace) with collateral `554d0e6e8473fa586290d0a7ba2d9aab891fbc3150fcca4bcfcafb8c3220ef5e#1`.
+
+1. Stop the running signer with Ctrl-C in its terminal.
+2. Operator shell (`/bin/bash`), the same code copy and pins as before:
+
+```sh
+set -euo pipefail
+export WP_E02P_ROOT=/opt/warppact-e02p WP_SIGNER_USER=warppactsigner WP_GATEWAY_USER=warppactgateway WP_AGENT_USER=warppactagent WP_IPC_GROUP=warppactipc
+export WP_NEXT_FEE_REF="<confirmed Pay txId>#2"
+export WP_E02P_ALLOCATION="$HOME/warppact-ops/e02p-allocation.json" WP_RUNTIME_DIR="$HOME/warppact-ops/e02p-runtime"
+cp "$WP_E02P_ALLOCATION" "$WP_E02P_ALLOCATION.before-${WP_NEXT_FEE_REF%%#*}"     # keep the previous one
+"$WP_E02P_ROOT/tools/node" -e 'const fs=require("fs"),p=process.env.WP_E02P_ALLOCATION,r=process.env.WP_NEXT_FEE_REF;
+if(!/^[0-9a-f]{64}#2$/.test(r))throw new Error("WP_NEXT_FEE_REF must be <txId>#2");
+const a=JSON.parse(fs.readFileSync(p));a.feeRef=r;fs.writeFileSync(p,JSON.stringify(a,null,1));console.log("feeRef",a.feeRef,"collateralRef",a.collateralRef)'
+export WP_OWNER_DESCRIPTOR="$WP_RUNTIME_DIR/e02p-descriptor.json" WP_SIGNER_SOCKET="$WP_E02P_ROOT/signer/signer.sock"
+export WP_SIGNER_UID="$(id -u "$WP_SIGNER_USER")" WP_GATEWAY_UID="$(id -u "$WP_GATEWAY_USER")" WP_AGENT_UID="$(id -u "$WP_AGENT_USER")"
+export WP_IPC_GID="$(dscl . -read "/Groups/$WP_IPC_GROUP" PrimaryGroupID | awk '{print $2}')"
+[ -n "${BLOCKFROST_PROJECT_ID:-}" ] || { printf 'Blockfrost key: '; read -rs BLOCKFROST_PROJECT_ID; echo; export BLOCKFROST_PROJECT_ID; }
+cd "$WP_E02P_ROOT/repo" && "$WP_E02P_ROOT/tools/node" verification/E02/signer-launch.mjs config
+sudo install -o "$WP_SIGNER_USER" -g "$WP_IPC_GROUP" -m 0640 "$WP_RUNTIME_DIR/signer-config.json" "$WP_E02P_ROOT/signer/signer-config.json"
+sudo install -o root -g wheel -m 0644 "$WP_E02P_ALLOCATION" "$WP_E02P_ROOT/tools/allocation.json"
+unset BLOCKFROST_PROJECT_ID
+```
+
+`config` must report the Pay's successor `<txId>#0` as its source state; it refuses a fee input that is spent or not plain ADA at the delegate address.
+
+3. Start the signer again (step 2 of the A6 runbook) and run `health --wait` (step 3). It is `BUSY` for a full 241 s, then `READY`. Only then request a quote or build a Pay.
 
 **A5 preparation (read-only preview).** `diagnose-set` builds the unsigned Set through the same `prepareSet` code as `set`, runs the same `verifySet`, and prints: the txId, the spent account state and inputs, the collateral, the successor value and datum hex, the grant fields with the expiry in UTC, the fee, the collateral at risk, the validity, and one evaluation-only `POST /utils/txs/evaluate` (SPEND redeemer execution units). It loads no key, asks nothing, never submits, and refuses if a live A5 marker exists. It exits non-zero with `DIAGNOSE_FAILED` if any identity read or the evaluation fails. `set-expiry --grant FILE` stamps the expiry and needs no key, provider or credential. `set` and `diagnose-set` refuse a grant that names the owner fee headroom, the E07-D account or seed, or the delegate's own Pay UTxOs (the allocation's `feeRef` and `collateralRef`).
 
