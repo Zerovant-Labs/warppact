@@ -2458,6 +2458,22 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "DEC-E02-P-A4-LIVE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T02:12:02Z",
+  "approvedBy": "technical lead",
+  "authorization": "Reviewed key-file operator procedure (verification/E02/owner-keyfile.mjs at 16b9d1e1df564ad076a9a8e47e31cedc1da29ad1, merged as develop 9909425) for one Create of preprod:34e38b24a09e7665458d89b346f8b6504f2218a0ad6f69747996cc3a.5750, conditional on the fresh transaction matching the approved A4 parameters and passing all checks; operator types SIGN and SUBMIT manually after reviewing the summary.",
+  "preserve": "E07-D account, owner collateral 41eaf9ff…#2 (collateral only) and fee headroom cdc2593f…#1.",
+  "conditions": "No automatic resubmission or replacement transaction; uncertain outcomes reconciled only through the read-only confirm command; canonical depth >= 2; public descriptor saved.",
+  "notGranted": "A5, A6, A7 and all subsequent transactions.",
+  "status": "Authorized; not yet executed."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
