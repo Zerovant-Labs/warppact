@@ -557,75 +557,19 @@ unset BLOCKFROST_PROJECT_ID
 ```
 
 ```sh
-# Block 2 (offline: no key, no network). Anyone can rerun it on the saved preview, including the lead. Refuses on the first failed check.
+# Block 2 (offline: no key, no network). Anyone can rerun it on the saved preview, including the lead. It runs the same verifyCreate that the signing CLI runs.
 node --input-type=module - "$A4_OUT/a4-create-preview.json" <<'JS'
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
-import blake from 'blakejs';
-import {deserializeTx,readTransactionItems} from '@meshsdk/core-cst';
-import {toUtxo} from '@meshsdk/transaction';
 import * as v from '@warppact/v1';
-import {initialDatum} from '@warppact/v1/testing';
 import {createScriptSource} from '@warppact/engine';
+import {verifyCreate} from './verification/E02/owner-keyfile.mjs';
 const a=JSON.parse(readFileSync(process.env.WP_E02P_ALLOCATION,'utf8')),preview=JSON.parse(readFileSync(process.argv[2],'utf8'));
 const manifest=JSON.parse(readFileSync('release/preprod/manifest-v1.json','utf8'));
 const blueprint=readFileSync('blueprint/warppact-v1.json','utf8'),blueprintHash=createHash('sha256').update(blueprint).digest('hex');
 if(blueprintHash!=='ed71b822a6778832aaa1dbe95a6d38e5b43389b22aa72ad796065201b199baae')throw new Error('refused: blueprint is not the G1 publication');
 const ownerKeyHash=Buffer.from(v.addressBytes(a.ownerAddress).slice(1,29)).toString('hex');
 const instance=await (await createScriptSource({blueprint,blueprintHash,network:'preprod',genesisHash:a.genesisHash})).derive(ownerKeyHash,a.seedRef);
-function verifyCreate({draft,inputCbor,collateralCbor,expect}) {
-  const bad=m=>{throw new Error('A4 VERIFY FAILED: '+m);},report={},ok=(k,x)=>{report[k]=x;};
-  const hex=Buffer.from;const tx=deserializeTx(draft.unsignedTxCborHex),body=tx.body();
-  const bodyHex=hex(readTransactionItems(draft.unsignedTxCborHex).top.items[0]).toString('hex');
-  const digest=hex(blake.blake2b(hex(bodyHex,'hex'),undefined,32)).toString('hex');
-  if(bodyHex!==draft.bodyCborHex||digest!==String(tx.getId()))bad('body hash does not equal the transaction id');
-  if(tx.isValid()!==true||(tx.witnessSet().vkeys()?.size()??0)!==0||(tx.witnessSet().bootstraps()?.size()??0)!==0)bad('transaction is signed or marked invalid');
-  ok('txId',digest);
-  if(body.networkId()!==undefined&&body.networkId()!==0)bad('network id is not testnet');
-  const ref=i=>i.transactionId()+'#'+Number(i.index());
-  const inputs=body.inputs().values().map(ref),collateral=body.collateral()?.values().map(ref)??[];
-  const known=new Map([...inputCbor,...collateralCbor].map(h=>{const u=toUtxo(h);return [u.txHash+'#'+u.outputIndex,u];}));
-  const plainOwner=u=>u&&!u.datum&&!u.script&&Object.keys(u.value).length===1&&u.address===expect.ownerAddress;
-  if(!inputs.includes(expect.seedRef))bad('seed is not spent');
-  if(inputs.some(r=>!plainOwner(known.get(r))))bad('an input is not a plain ADA output at the owner address');
-  if(inputs.includes(expect.ownerCollateralRef)||inputs.includes(expect.ownerFeeHeadroomRef))bad('preserved collateral or fee-headroom UTxO is spent');
-  if(inputs.includes(expect.e07dSeedRef))bad('E07-D seed is spent');
-  if(collateral.length!==1||collateral[0]!==expect.ownerCollateralRef||!plainOwner(known.get(collateral[0])))bad('collateral is not exactly the owner-only preserved UTxO');
-  ok('inputs',inputs);ok('collateral',collateral);
-  const signers=body.requiredSigners()?.values().map(s=>s.value().toString())??[];
-  if(signers.length!==1||signers[0]!==expect.ownerKeyHash)bad('required signer is not exactly the owner');
-  const outs=body.outputs();
-  if(outs.length<1||outs.length>2)bad('unexpected output count');
-  const [state,change]=outs;
-  const marker=expect.scriptHash+'5750',assets=state.amount().multiasset();
-  if(state.address().toBech32()!==expect.scriptAddress||state.amount().coin()!==BigInt(expect.principal)+BigInt(expect.reserve)||
-    !assets||assets.size!==1||assets.get(marker)!==1n||state.scriptRef())bad('state output address/value/marker mismatch');
-  const datum=state.datum()?.asInlineData()?.toCbor();
-  const want={...initialDatum,reserve:expect.reserve};
-  if(datum!==v.dataToCbor(v.datumData(want)))bad('inline datum is not version 1, seq 0, reserve, empty mandate');
-  if(want.version!=='1'||want.seq!=='0'||want.enabled!==false||want.delegate!==null||want.merchant!==null||want.cap!=='0'||want.spent!=='0'||want.ceiling!==null||want.expiryMs!=='0')bad('expected datum fixture is not the empty mandate');
-  if(change){const a=change.amount().multiasset();if(change.address().toBech32()!==expect.ownerAddress||(a?.size??0)!==0||change.datum()||change.scriptRef())bad('change is not a plain ADA output to the owner');}
-  const mints=[...(body.mint()?.entries?.()??[])];
-  if(mints.length!==1||String(mints[0][0])!==marker||mints[0][1]!==1n)bad('mint is not exactly one marker under the account script');
-  const fee=body.fee(),inSum=inputs.reduce((s,r)=>s+known.get(r).value.lovelace,0n),outSum=outs.reduce((s,o)=>s+o.amount().coin(),0n);
-  if(body.withdrawals()?.size?.()||body.certs?.()?.length||body.donation?.())bad('withdrawal, certificate or donation present');
-  if(inSum!==outSum+fee)bad('value is not conserved: inputs '+inSum+' outputs '+outSum+' fee '+fee);
-  if(fee<=0n||fee>2000000n||fee.toString()!==draft.fee)bad('fee out of bound');
-  const risk=body.totalCollateral();if(risk===undefined||risk>5000000n||risk.toString()!==draft.collateralAtRisk)bad('collateral at risk out of bound');
-  const ret=body.collateralReturn();if(ret&&(ret.address().toBech32()!==expect.ownerAddress||(ret.amount().multiasset()?.size??0)!==0))bad('collateral return is not an owner ADA output');
-  const from=body.validityStartInterval(),ttl=body.ttl();
-  if(ttl===undefined||from===undefined||String(ttl)!==draft.validToSlot||ttl<=from)bad('validity interval missing or inconsistent');
-  const scripts=tx.witnessSet().plutusV3Scripts()?.values()??[];
-  if(scripts.length!==1||String(scripts[0].hash())!==expect.scriptHash)bad('script witness is not the account script');
-  const redeemers=tx.witnessSet().redeemers()?.values()??[];
-  if(redeemers.length!==1||Number(redeemers[0].tag())!==1)bad('expected exactly one Mint redeemer');
-  if(draft.unsignedTxCborHex.includes(expect.e07dScriptHash))bad('transaction references the E07-D account script');
-  ok('stateOutput',{address:expect.scriptAddress,lovelace:state.amount().coin().toString(),marker});
-  ok('fee',fee.toString());ok('collateralAtRisk',risk.toString());ok('validity',{from:String(from),ttl:String(ttl)});
-  ok('valueConserved',inSum+' = '+outSum+' + '+fee);ok('checks','all passed');
-  return report;
-}
-
 const report=verifyCreate({draft:preview.draft,inputCbor:preview.inputCbor,collateralCbor:preview.collateralCbor,expect:{ownerAddress:v.enterpriseAddress(ownerKeyHash),ownerKeyHash,
   seedRef:a.seedRef,ownerCollateralRef:a.ownerCollateralRef,ownerFeeHeadroomRef:a.ownerFeeHeadroomRef,e07dSeedRef:manifest.parameters.seedRef,e07dScriptHash:manifest.appliedScriptHash,
   scriptHash:instance.scriptHash,scriptAddress:instance.address,principal:a.principal,reserve:a.reserve}});
@@ -634,6 +578,26 @@ JS
 ```
 
 **Checks Block 2 enforces (in order).** The body hash recomputes to the transaction id and to the draft's `bodyCborHex`; the transaction has no signatures and is valid; network id absent or testnet; the seed is spent; every input and the collateral are plain ADA at the owner address, and the collateral is exactly the preserved `41eaf9ff…#2`; the preserved fee-headroom UTxO, the E07-D seed `41eaf9ff…#0` are not spent, and spending the E07-D account output `cdc2593f…#0` is refused because it is not a plain ADA output at the owner address (and would need the E07-D script witness); exactly one required signer, the owner key hash; output 0 pays the DR-2 script address (`addr_test1wq6w8zey5z08ve293kymx3hckegy7gsc5zkk76t50xtvcws0pudnu`) exactly 30,000,000 lovelace plus exactly one marker `34e38b24…5750`, with no reference script; its inline datum equals the canonical initial datum (version 1, seq 0, reserve 5,000,000, no ceiling, spent 0, disabled, no delegate or merchant, cap 0, expiry 0); optional output 1 is plain ADA to the owner; the mint is exactly one `5750` marker under the account script; no withdrawals, certificates or donation; inputs equal outputs plus fee; fee at most 2 tADA and equal to the draft; collateral at risk at most 5 tADA and equal to the draft; collateral return plain ADA to the owner; ttl present and equal to `validToSlot`; the script witness is the account script and there is exactly one Mint redeemer; the E07-D script hash does not appear in the transaction.
+
+### A4/A5 operator signing with the protected owner key file (DEC-E02-P-OWNER-SIGNING)
+
+Operator-only. The owner `d565…b09a` is controlled by the protected `owner.skey`, not a CIP-30 wallet. The CLI is `verification/E02/owner-keyfile.mjs`. It is implemented and tested with synthetic keys on a fake chain (`node --test verification/E02/owner-keyfile.test.mjs`). The agent that wrote it never reads the key and never runs it against Preprod. CIP-30 owner acceptance remains a separate mandatory requirement and this does not replace it.
+
+What it does, in order: refuses if an attempt marker exists; loads the key (mode 0600, regular file, outside the repository, no symlink) and refuses unless it derives exactly `d565800ae0dac7b5ff425a68a06603c9250395806f03fd60b5e7b09a`; rebuilds the Create fresh with only the seed `554d0e6e…#2` as a fee input and `41eaf9ff…#2` as collateral, with `ttlSlots` 120 (the engine cap is ttl × slot ≤ 120 s); runs every Block 2 check on that fresh body and refuses on any mismatch; prints the txId, seed, script address, lovelace and marker, datum hex, fee, collateral ref and risk, validity and signer; asks you to type `SIGN <first 16 hex of txId>`; signs; checks the signed body bytes are byte-identical to the reviewed body, exactly one vkey witness is present, it is the owner's, and the signature verifies; asks you to type `SUBMIT <first 16 hex>`; writes a 0600 attempt marker `$WP_RUNTIME_DIR/e02p-a4-attempt.json` (txId, signed CBOR sha256, validity, time) before broadcasting; submits exactly once with no retry of any kind; polls for canonical depth ≥ 2 through the provider's block-hash-checked `verifyCreation`; and writes the public descriptor to `$WP_RUNTIME_DIR/e02p-descriptor.json`, validated by `schemas.descriptor`. Declining either prompt exits with nothing submitted. A network error, a non-200 answer or a mismatching acknowledgement stops with `RECONCILE_REQUIRED` and keeps the marker. The CLI never prints key bytes and withholds unexpected error details.
+
+```sh
+# A4 Create. Run only after the TL has approved this exact Create. Runs in the operator's own shell.
+export WP_E02P_ALLOCATION="$HOME/warppact-ops/e02p-allocation.json"
+export WP_OWNER_KEY_FILE="<absolute path to owner.skey, mode 0600, outside the repo>"
+export WP_RUNTIME_DIR="<absolute runtime directory outside the repo, e.g. $HOME/warppact-ops/e02p-runtime>"
+[ -n "$BLOCKFROST_PROJECT_ID" ] || { printf 'Blockfrost key: '; read -rs BLOCKFROST_PROJECT_ID; echo; export BLOCKFROST_PROJECT_ID; }
+node verification/E02/owner-keyfile.mjs create
+unset BLOCKFROST_PROJECT_ID
+```
+
+If an attempt marker exists, the CLI refuses to build or submit and prints the read-only reconcile steps. If the transaction is seen, wait for depth and stop. If it is not seen, the ttl slot has passed and the seed is still unspent, the operator may move the marker to an archive name by hand (never delete it) and start a new, separately approved attempt. The exit status is 2 for a declined prompt or invalid input and 1 for any other failure.
+
+**A5 Set is prepared and not authorized.** `node verification/E02/owner-keyfile.mjs set --grant <file>` uses the same flow, markers (`e02p-a5-attempt.json`) and prompts, plus `WP_OWNER_DESCRIPTOR` (the public descriptor from A4). There is no default grant. The file must be exactly `limit`, `cap`, `delegate`, `merchant`, `expiryMs`, `feeRef` and `collateralRef`. Validation: `0 < cap ≤ limit`; delegate equals the allocated delegate key hash and starts `40bb7bf2`; merchant is a payment-key address that differs from the owner and delegate; expiry is at least one hour in the future; `feeRef` and `collateralRef` are distinct plain-ADA owner UTxOs and never the preserved fee headroom or an E07-D reference. Do not run it until the TL approves the grant file at A5.
 
 ## E02-P Preprod account provisioning on H1: operator runbook
 
