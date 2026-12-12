@@ -3009,6 +3009,18 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E03-P-DIAGNOSIS",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "RECORDED",
+  "recordedAtUTC": "2026-12-12T08:17:04Z",
+  "finding": "E03 read-only diagnosis (facilitator main 2e1c2fa): a transaction with a script witness, script input or body keys 11/13/16/17 is not 'plain' and requires an operator-supplied Phase1Validator, otherwise the facilitator returns invalid_exact_cardano_payload_phase1_invalid; none ships with the facilitator. Earlier checks (decode, signatures, nonce, unspent inputs, payer authorization) passed. '/supported script' means paying to a script, not from one. Conclusion: hosted x402 does not support a script-funded payer; no payload change fixes it. Limitation: hosted revision unknown.",
+  "evidence": "E03 progress commit 312352d on feat/e03-x402-commerce (unmerged; to be batched after G2). Probe request/response hashes, validToSlot, resourceHash and times not yet received from the TL."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
