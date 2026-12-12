@@ -1,6 +1,6 @@
 # WarpPact V0.1 Submission and Release Checklist (E07-R Draft)
 
-Release verification and submission guide for `Zerovant-Labs/warppact` synced to `origin/develop` `b597044` (`12 December 2026`). Final submission SHA and `E07-T03` / `G8` / `G9` checks remain gated on `G5`, `G6`, and `G7`.
+Release verification and submission guide for `Zerovant-Labs/warppact` synced to `origin/develop` `20bb5d8` (`12 December 2026`). `G5` and `G6` passed (direct ADA fallback only); `G7` passed within read-only scope. Final submission SHA and `G8` / `G9` remain open.
 
 ## 1. Environment Setup and Reproducible Build
 
@@ -38,11 +38,13 @@ Key runtime variables (see `.env.example` for full list):
 
 1. **`P0-07` / `G4` x402 Protocol Commerce is `INCOMPLETE`:**
    - Hosted facilitator `https://x402.preprod.cardanofoundation.org/verify` rejected our script-backed Preprod payment payload with `invalid_exact_cardano_payload_phase1_invalid` on tx `c45adba3e965ae5e4db6923118744d175b6d770c41b9e99efdd00c8c8998c747`.
-   - Direct ADA payment confirmed and resource delivered (authorized fallback; not x402). x402 commerce is incomplete (`P0-07`). Transaction: `fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739` (`2000000` lovelace ADA-only to `addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz`; authorized operator-run `deliverDirect` at `a61eaa4` verified `delivered=true`, `depth=173`, `resourceHash=b23db44991c8e29a4972bb5fa2565de57ac144df4d8334e08a5ed783bdab6c59`). Gateway commerce integration (`G5` / `E04-T02`, `E04-T03`) remains separate and incomplete.
+   - Direct ADA payment confirmed and resource delivered (authorized fallback; not x402). x402 commerce is incomplete (`P0-07`). Transaction: `fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739` (`2000000` lovelace ADA-only to `addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz`; authorized operator-run `deliverDirect` at `a61eaa4` verified `delivered=true`, `depth=173`, `resourceHash=b23db44991c8e29a4972bb5fa2565de57ac144df4d8334e08a5ed783bdab6c59`).
+   - `G5` (`E04-T03`) `PASSED` for the direct ADA fallback only (ledger `G5-ACCEPTANCE`, `D13`): one gateway-routed delegate payment of `2000000` lovelace, tx `fc7c75478d0d282c1c12bc3692a7d0c83e659bc39f3c901cd2085ea6fca27314` (block `5521080`, Koios depth `7` at review, fee `494061` from the delegate fee input outside purchase authority), `confirmed`/`delivered` with `resourceHashMatches=true`, and an idempotent replay after a gateway restart returned the same opId and txId with no second transaction. x402 commerce is incomplete (`P0-07`); no x402 compliance or settlement is claimed. `WP-13` and `WP-16` keep in-process (`E04-T03`) and Yaci (`E04-T02`) scope only: no live Preprod rollback or concurrency race was run.
 2. **Preprod Infrastructure Window (`DEC-PROVIDER-FINAL`):**
    - `release/frontend.mjs` targets `https://cardano-preprod.blockfrost.io/api/v0` exclusively. Blockfrost announced Preprod API shutdown on `30 December 2026`; live Preprod verification and judging demos must run before that shutdown.
 3. **Downstream Live Integration Pending (`E07-T03`):**
-   - Gateway live integration (`G5`), live Preprod MCP (`G6`), and live browser CIP-30 wallet integration (`G7`) remain `NOT_RUN` until their upstream PRs merge and `E07-T03` completes.
+   - `G6` (`E05-T03`) `PASSED` (ledger `G6-ACCEPTANCE`, `foundation/f0` `b251c48`): one direct ADA payment of `2000000` lovelace requested through the E05 MCP stdio server and SDK, tx `b7983b098be67eae61993e767c9738e424908013410251d48e5b09ed18731ec6` (block `5521200`, Koios depth `4` at check), `confirmed`/`delivered` with a matching receipt resource hash; repeated `wallet_pay` returned the same opId and txId, exactly one payment. Account state: spent `8000000` of ceiling `10000000`, remaining authority `2000000`. Direct ADA payment confirmed and resource delivered (authorized fallback; not x402). x402 commerce is incomplete (`P0-07`). `WP-13` and `WP-16` keep their in-process and Yaci scope.
+   - `G7` (`E06-T03`, ledger `G7-ACCEPTANCE`): read-only live console verification passed; live receipt rendering, revoke and recovery `NOT_RUN` (receipt `NOT_SHOWN_BY_CONSOLE`); `P0-09` `PARTIAL`; `P0-07` `INCOMPLETE`; no payment or owner wallet mutation in `G7`.
 4. **POSIX Exclusive Store & Agent Token Permissions:**
    - `openStore` and the stdio MCP token reader enforce POSIX file ownership (`process.getuid()`) and `0600`/`0700` permissions; live operator deployments target Linux / macOS.
 5. **NPM Advisory Disposition:**
@@ -66,7 +68,7 @@ Key runtime variables (see `.env.example` for full list):
 
 - Hosted x402 `/verify` FAIL candidate txId (not submitted): `c45adba3e965ae5e4db6923118744d175b6d770c41b9e99efdd00c8c8998c747` (`invalid_exact_cardano_payload_phase1_invalid`).
 - Authorized direct ADA fallback confirmed txId: `fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739` (`slot 141380298`, `2000000` lovelace -> `addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz`, `seq 3`, `spent 4000000/10000000`).
-- Authorized operator-run `deliverDirect` delivery check at `a61eaa4` (`PR #67` `G4`): `kind=included`, `depth=173`, `delivered=true`, `x402=false`, `exit=0`; `cardano-parameters-v1` (Preprod `slot 141380193`) `resourceHash` `b23db44991c8e29a4972bb5fa2565de57ac144df4d8334e08a5ed783bdab6c59` (archived snapshot SHA-256 `c47d2b1ec5c32da908ea7b9385be7e225e2736a3ff9f29b097fb691515039cdb`). Separate live gateway integration (`G5` / `E04-T02`, `E04-T03`) remains incomplete.
+- Authorized operator-run `deliverDirect` delivery check at `a61eaa4` (`PR #67` `G4`): `kind=included`, `depth=173`, `delivered=true`, `x402=false`, `exit=0`; `cardano-parameters-v1` (Preprod `slot 141380193`) `resourceHash` `b23db44991c8e29a4972bb5fa2565de57ac144df4d8334e08a5ed783bdab6c59` (archived snapshot SHA-256 `c47d2b1ec5c32da908ea7b9385be7e225e2736a3ff9f29b097fb691515039cdb`). Live gateway-routed Pay (`G5`) is recorded separately in ledger `G5-ACCEPTANCE` (tx `fc7c75478d0d282c1c12bc3692a7d0c83e659bc39f3c901cd2085ea6fca27314`, direct ADA fallback only).
 
 ### Verification Suites
 
@@ -94,9 +96,9 @@ Key runtime variables (see `.env.example` for full list):
 
 ## 5. Final Submission Gates (Before G9)
 
-- [ ] `G5` (`E04-T02`, `E04-T03`) merged on `develop`
-- [ ] `G6` (`E05-T03`) merged on `develop`
-- [ ] `G7` (`E06-T03`) merged on `develop`
-- [ ] `E07-T03` live verification suite executed and passed (`verification/E07/E07-T03.test.mjs`)
+- [x] `G5` (`E04-T02`, `E04-T03`) `PASSED` (direct ADA fallback only; ledger `G5-ACCEPTANCE`)
+- [x] `G6` (`E05-T03`) `PASSED` (direct ADA fallback only; ledger `G6-ACCEPTANCE`)
+- [x] `G7` (`E06-T03`) `PASSED` within `AUTH-G7-READONLY-CONSOLE` only (ledger `G7-ACCEPTANCE`)
+- [ ] `E07-T03` final mandatory-feature assessment approved by the human lead (`release/acceptance-record.md`); independent rerun `verification/E07/E07-T03.test.mjs` `NOT_RUN`
 - [ ] `G8` fresh-clone replay (`npm ci --ignore-scripts`, `just build`, `CARDANO_INIT_REQUIRE_DEVNET=1 just test`, `gitleaks`) passed on exact release commit
 - [ ] Exact final release SHA recorded on `main` / hackathon submission before `13 Dec 2026 18:00 UTC`
