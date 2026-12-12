@@ -2522,6 +2522,20 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E02D-1-DIAGNOSE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T02:51:46Z",
+  "operator": "TL ran owner-keyfile.mjs diagnose from detached worktree wt/E02-diagnose at cec86deef64f6c789d84e60e320ee8503d1f9172 (owner-keyfile.mjs bbbbb1f3…ff24, blockfrost.ts 6347f37a…6ce5); exit 0; no key, no signing, no submission.",
+  "log": "/Users/integral0830/warppact-ops/e02p-diagnose.20261212T025016Z.log (869 bytes; no credential patterns)",
+  "result": "Identity /blocks/5215715, /genesis, /blocks/latest OK. Fresh unsigned Create d61e8df1…5bcf: input 554d0e6e…#2, collateral 41eaf9ff…#2, fee 453588, collateral at risk 680382, 30000000 + marker 34e38b24…5750 at addr_test1wq6w8zey…pudnu, datum d8798a01001a004c4b40d87a800000d87a8000d87a8000, all DR-4V checks passed. Blockfrost evaluate: MINT 0 mem 213074 steps 77498420.",
+  "leadAnalysis": "Create body and script evaluation are valid on Preprod, so attempt 1 was not a script or body defect. Its cause stays undetermined (most likely a transient provider failure in identity reads or the POST); the attempt-2 path now classifies any failure. Koios: attempt-1 tx still absent; seed, collateral, fee headroom and E07-D account unspent."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
