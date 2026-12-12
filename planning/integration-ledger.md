@@ -3274,6 +3274,54 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "AUTH-G5-LIVE-PURCHASE-R1",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T15:36:29.616292+00:00",
+  "supersedes": "Extends AUTH-G5-LIVE-PURCHASE (05793b5) by one additional Step 8 execution; all other terms of that entry remain in force.",
+  "approvedBy": "Technical lead (verbatim): AUTH-G5-LIVE-PURCHASE-R1 — APPROVED. I authorize one additional execution of Step 8 under the following conditions: Record the original aborted attempt, diagnostic evidence, confirmed absence of payment, and full revised operator runbook SHA-256 in the integration ledger. Require Step 8R to pass every precondition. Authorize exactly one new direct payment of 2,000,000 lovelace on Preprod to the previously approved merchant. Preserve the original logs, database, token, signer configuration and pinned runtime. No signer restart, pool rotation, dependency changes or x402 settlement. If Step 8b fails again, stop and report. No further attempt without explicit authorization. Step 9 may only replay the existing operation using its original idempotency key, without creating another payment. Complete independent Koios verification before accepting G5.",
+  "attempt1": "Operator steps P, 1, 2, 3, 4, 5, 5b, 6 and 7 passed (preflight-ok, step-1/2/3/6-ok; signer pid 10441 BUSY until 2026-12-12T15:20:27.894Z then READY; gateway pid 10626 on 127.0.0.1:8540; Step 7 at 15:21:22Z: ready true, spent 4000000, ceiling 10000000, preview 200, amount 2000000, feeUpper 2000000, stateRef fab23242…#0). Step 8 at 15:25:03Z aborted in g5-buy.mjs at its initial health check (ready:false) before creating g5.key, before the BUY-2-TADA prompt and before any gateway request.",
+  "diagnosis": "Lead agent, read-only, 15:30–15:32Z, no restart and no credential use: gateway readiness is provider.health() AND signer READY under timed(...,5000) (off-chain/gateway/src/operations.ts:226). Provider health makes five sequential Blockfrost GETs (/blocks/5215715, /genesis, /blocks/latest, /blocks/<tip>, /blocks/latest; off-chain/engine/src/blockfrost.ts:181-185,264) with retries after 400/1200/2800 ms for 429/5xx/network errors. Loopback /health timing: one sample 5.005 s ready:false (timeout), then 25 samples ready:true in 1.6–3.5 s. Signer IPC READY (operator). Cause: the 5 s health deadline exceeded by slow or retried Blockfrost calls; not a checkpoint, genesis, canonical-hash or network mismatch (those return early or raise NETWORK_MISMATCH). Whether the slow sample was a single slow call or a retried 429/5xx is not observable without the provider key and is not claimed.",
+  "noPayment": "Koios 15:32Z: fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739#0 (26000000), #2 (4011468) and 554d0e6e8473fa586290d0a7ba2d9aab891fbc3150fcca4bcfcafb8c3220ef5e#1 (5000000) unspent; delegate address has no transaction after block 5519791; no g5.key in the agent directory (operator). The original one-Pay authorization was not consumed.",
+  "evidence": {
+    "logSha256": {
+      "P-preflight.log": "160135ce9ad2728b8d68e37cfd81a5e8d554d71462153f34e60d7173d2a95825",
+      "1-pinned-code.log": "02939362986eff344ba1583c5243a1d054c8be287ad88c4bb47dce0370dff395",
+      "2-rotation.log": "70f2c023ceb26b2d1fecffff00fdb62285941b456a7e44c74ba495d7e0a5a792",
+      "3-database.log": "55044a6caa29357747c634f318a40fd5045326935b1b4c574b6b856da126de40",
+      "4-signer.log": "05248b9977b49054c981e86dd440cfb84a0e5ff184b92f3e4bf773ac09e6333a",
+      "5-gateway.log": "94010a532b25ce2fcc57675227b15ba9238fdbe74b860e0de5b6c8dddf0f4323",
+      "5b-health.log": "23bb0357ffdb7e978a07fb5009b4205db1b5f9ed168cd859286e1b739de31565",
+      "7-preview.log": "8f892968539c7ccdee91f143ac72153f68c8ed93bfb15453c79460177c2249d4",
+      "8-buy.log": "217ea270a220053518ecc1ed20a12e9a21fc766ce1ebb81f3fd7ebe5ca05fd52",
+      "8-diagnostics.log": "dec95163638a38b43a4584793445c2811c744524cd1c43854f5c3420741eea79"
+    }
+  },
+  "runbook": "~/warppact-ops/g5/G5-OPERATOR-COMMANDS.md sha256 d6b7a8c64f619cf9dd8bab942bc87fc95c31cf0d18d4ad78995fe45c4e95a197 (adds 8R precheck, 8b, 9R and 11R with logs 8R-precheck.log, 8-buy-2.log, 9-health.log, 9-repeat.log, 11-koios.log, 11-hashes.log; 8-buy.log kept). g5-buy.mjs d4dfb40d0ffc3b9a9ca11c7cfc73f99756de7596139f5c7aa01a42a9d2fa4888; g5-koios-check.mjs d36838981012c6b2393e7121d320d75e6629d82b1589d2e7c21b74f126ac204b.",
+  "scope": "Exactly one new direct ADA Pay (D13, not x402) of 2000000 lovelace from preprod:34e38b24…5750 state fab23242…#0 to addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz via Step 8b, only after 8R prints step-8R-ok (no g5.key, three inputs unchanged on Koios, health ready 3/3 under 4 s). Running services, database, token, signer configuration, PIN runtime and logs preserved. Step 9 replays the saved g5.key operation only.",
+  "stop": "Any 8b failure, including another not-ready abort: stop and report; no further attempt without explicit authorization. reconciliation_required: leave the gateway running, never delete g5.key or the database.",
+  "acceptance": "G5 only after 8b confirmed/delivered with resourceHashMatches true, 9R same opId and txId with no second transaction, and 11R koios-check-ok (depth >= 2, merchant exactly 2000000, state spent 6000000). Then G5-ACCEPTANCE releases E05-T03 and E06-T03.",
+  "status": "Authorized; not yet executed."
+}
+```
+
+```json
+{
+  "id": "FU-E04-PROVIDER-HEALTH-TIMEOUT",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "OPEN",
+  "recordedAtUTC": "2026-12-12T15:36:29.616292+00:00",
+  "assignee": "E04 (with E02 for the provider)",
+  "finding": "Gateway /health gives provider.health() 5000 ms while the Blockfrost health check makes five sequential GETs with 400/1200/2800 ms retry backoff; observed 1.6–3.5 s normally and one 5.005 s timeout that reported ready:false on Preprod (G5 attempt 1).",
+  "request": "After G5, propose a reviewed fix with tests (for example a bounded health budget derived from the retry policy, fewer sequential calls, or a short cached last-good result with an age limit) and a diagnostic reason on ready:false. Not applied to the pinned G5 runtime 1ea5aa62.",
+  "impact": "Not a safety issue: not-ready refuses before any request. Availability only."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
