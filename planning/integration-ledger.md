@@ -2611,6 +2611,20 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "DEC-B03-DEADLINE",
+  "revision": "WP-PLAN-R2 (amendment D12)",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T03:01:25Z",
+  "approvedBy": "technical lead",
+  "amendment": "B03 x402 probe deadline H42 -> H50 (2026-12-12 14:00 UTC / 19:30 IST). Recorded in planning/14 D12 and the planning/11 B03 row.",
+  "conditions": "Max 4 h active probe, stop earlier when exhausted; all x402 compatibility, settlement and script-payer criteria unchanged; no extension beyond H50 without separate approval; on failure activate the existing authorized direct ADA fallback immediately and flag P0-07/G4 incomplete; no live-commerce claim without verified settlement evidence; H66, H76, H78 unchanged.",
+  "dependencyImpact": "E03-P START still needs E02-P; E03-T03/G4 and E04-T03/G5 targets follow CRITICAL-PATH-2026-12-12T03Z. Fallback path prepared concurrently."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
