@@ -2178,6 +2178,93 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "DEC-LEAD-RESUME",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T00:35:21Z",
+  "approvedBy": "technical lead",
+  "decision": "Lead session resumes full technical-lead coordination: E02 technical checkpoint review, foundation integration of registry commit 254fd93, the planning/10 location correction, exclusive devnet scheduling, PR #50 review and E07-Q acceptance, critical-path scheduling and downstream gate releases.",
+  "retainedByTL": "Private key custody, actual transaction signing and transaction-specific broadcast authorization. A4, A5 and live payment-smoke approvals stay gated. Technical checkpoint acceptance is never authorization to sign or broadcast.",
+  "constraints": "Do not repeat A1–A3, redesign the architecture or relax financial invariants or verification requirements."
+}
+```
+
+```json
+{
+  "id": "E02-P-A1",
+  "revision": "WP-PLAN-R2",
+  "owner": "E02",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T00:35:21Z",
+  "approvedAtUTC": "2026-12-11T23:17:00Z",
+  "approvalProvenance": "Technical lead acting directly with the E02 executor (H1, feat/e02-wallet-engine) while the lead session was unavailable (temporary authority recorded by E02 at 2026-12-11T23:13Z); confirmed to the lead in DEC-LEAD-RESUME.",
+  "scope": "Identity and provisioning evidence before any funding (E02 runbook A1): DR-1 identity-only output, layout check, signer-user key self-check.",
+  "evidence": "E02 records on feat/e02-wallet-engine: 0f463d4 (preparation), 5e2d2c1 (temporary authority, review hold), d808542 and a46f438 (packet review, recommendation), fc27ae7 (explicit approval). Public identities: owner d565800ae0dac7b5ff425a68a06603c9250395806f03fd60b5e7b09a, delegate 40bb7bf28d709b40b1e9b1dd4ed40226883c6262a2772b1524945d92 (addr_test1vpqtk7lj34cfks93axca6nk5qgngs0rzv238w2c4yj29mysy498h4), merchant 5a6e21922088a7efe8a2f28c32bd4cabebae99813b9bf1dbacd3d050; allocation principal 25000000, reserve 5000000, delegate pool 10000000.",
+  "grants": "Preparation of A2 only; no funding, signing or broadcast."
+}
+```
+
+```json
+{
+  "id": "E02-P-A2",
+  "revision": "WP-PLAN-R2",
+  "owner": "E02",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T00:35:21Z",
+  "approvalProvenance": "Technical lead acting directly with the E02 executor (H1, feat/e02-wallet-engine) while the lead session was unavailable (temporary authority recorded by E02 at 2026-12-11T23:13Z); confirmed to the lead in DEC-LEAD-RESUME.",
+  "scope": "Exact Preprod funding transfer, owner to delegate pool 2 × 5 tADA, with a separate exact-body signing authorization and single submission.",
+  "evidence": "E02 commits fcae298 (unsigned review from public snapshot), 8daf896 (refreshed review, gated operator execution), e18d94d (exact-body signing authorization, submission hold), 75d5ca1 (verified owner witness, one-submission authorization), 0276a8e (confirmed funding, updated public allocation). Registry 254fd93 (prepare-funding helper paths, integrated on foundation/f0 as 695eeb4). Funding tx 554d0e6e8473fa586290d0a7ba2d9aab891fbc3150fcca4bcfcafb8c3220ef5e: #0 delegate fee 5 tADA, #1 delegate collateral 5 tADA, #2 owner seed 9914.658174 tADA."
+}
+```
+
+```json
+{
+  "id": "E02-P-A3",
+  "revision": "WP-PLAN-R2",
+  "owner": "E02",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T00:35:21Z",
+  "approvalProvenance": "Technical lead acting directly with the E02 executor (H1, feat/e02-wallet-engine) while the lead session was unavailable (temporary authority recorded by E02 at 2026-12-11T23:13Z); confirmed to the lead in DEC-LEAD-RESUME.",
+  "scope": "Before any engine read of Preprod for E02-P: E07-D acceptance, manifest genesis, named checkpoint sources, DR-1 and DR-3, time sync.",
+  "evidence": {
+    "directory": "/Users/integral0830/warppact-ops/a3-evidence.iABG2K (operator host, 11 public files; started 2026-12-11 23:54:29 UTC)",
+    "contents": "manifest-v1.json byte-identical to the repository manifest (sha256 3284048e…eb17c); DR-1 sha256 1ee0a7f4…66f; DR-3 sha256 a578586…85f (seed 554d0e6e…#2, delegate fee #0 and collateral #1, owner collateral 41eaf9ff…#2 5 tADA and fee headroom cdc2593f…#1 9.545004 tADA, chain point slot 141350040 block 50ebe426…dcd0, epoch 330, genesis and checkpoint pins); NTP +0.000958 s ± 0.120271 (time.apple.com), within ±1 s; local minus tip 49 s, within −2…120 s; provenance names the official Preprod peer snapshot and Koios as checkpoint sources and E07-D/PR #46/b450fa6.",
+    "leadCheck": "Lead read the 10 non-manifest files on the operator host; values consistent with the above; the 6 gitleaks hits are generic-api-key on public key-hash fields only.",
+    "records": "E02 commits ebb0e4e (evidence sequence), 8392d0d (acceptance recommendation, independent A4 account), 9c2d110 (explicit approval entry)."
+  },
+  "grants": "Engine Preprod reads for E02-P and the signer implementation slice. Not A4 or A5, any signing or any broadcast."
+}
+```
+
+```json
+{
+  "id": "E02-P-SIGNER-STATUS",
+  "revision": "WP-PLAN-R2",
+  "owner": "E02",
+  "state": "IN_PROGRESS",
+  "recordedAtUTC": "2026-12-12T00:35:21Z",
+  "commits": "9c2d110 (createDelegateSigner, D1 guard, 241 s quarantine, E02-P tests), addb49c (A4 DR-2 independent account identity); not yet on a PR to develop.",
+  "executorReported": "Replacement executor (Claude) on the existing E02 worktree: E02-P 13/13, verification/E02 50/50, contract 11/11, ownership 2/2, build clean; Spend-pointer ordering fixed with regression coverage; timing-boundary and quarantine tests added.",
+  "pendingLeadVerification": "Lead review of signer.ts against DEC-E02-SIGNER, broader regression, strict CI on a PR, ownership. Required before any live Pay.",
+  "next": "A4 (Create signing for the independent E02 account, seed 554d0e6e…#2) requires DR-4 preview and TL approval; A5 and live smoke remain gated."
+}
+```
+
+```json
+{
+  "id": "PLANNING-10-LOCATION-CORRECTION",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T00:35:21Z",
+  "change": "planning/10: added a location note for WP-08, WP-11, WP-12, WP-13, WP-15, WP-16, whose named cases currently exist as precursor coverage in E02-T02, E04-T01 and E05-T02 files. Accountable tasks, environments, pass conditions and gates unchanged; precursor runs are not gate verdicts.",
+  "reason": "Re-attributing the rows to the earlier tasks would have relaxed the devnet/integration acceptance requirement."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
