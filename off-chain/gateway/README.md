@@ -85,4 +85,9 @@ Generate a delegate key under `umask 077` or write it with `writeSecretFile`; ne
 
 ## Checks
 
-`node --test verification/E04/E04-T01.test.mjs` (local fixtures, no chain) and `node --test verification/E04/E04-T02.test.mjs` (real engine and signer, local chain, needs pinned Aiken). Both need Linux or macOS and a non-root user.
+`node --test verification/E04/E04-T01.test.mjs` (local fixtures, no chain) and `node --test verification/E04/E04-T02.test.mjs` (real engine and signer, local chain, needs pinned Aiken). Both need Linux or macOS and a non-root user. The last T02 case repeats the restart, lost answer and concurrency checks on a real local devnet and is skipped otherwise:
+
+```sh
+yaci-devkit up --enable-yaci-store            # own terminal; ports 8080, 10000, 3001
+WP_E04_DEVNET=1 node --test verification/E04/E04-T02.test.mjs
+```
