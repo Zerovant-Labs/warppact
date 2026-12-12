@@ -55,6 +55,18 @@ async function signAndSubmit(built: BuiltTx): Promise<string> {
   return built.txHash;
 }
 
+// Progress log for CI diagnosis only: each phase prints its start and its
+// duration, so a hang shows which phase stalled. It asserts nothing.
+const started = Date.now();
+const elapsed = () => ((Date.now() - started) / 1000).toFixed(1);
+async function step<T>(name: string, fn: () => Promise<T>): Promise<T> {
+  const t = Date.now();
+  console.error(`[devnet-test +${elapsed()}s] ${name} ...`);
+  const result = await fn();
+  console.error(`[devnet-test +${elapsed()}s] ${name} done in ${((Date.now() - t) / 1000).toFixed(1)}s`);
+  return result;
+}
+
 /** Poll `fn` until `ok(result)` or we run out of tries. */
 async function poll<T>(
   fn: () => Promise<T>,
@@ -85,17 +97,19 @@ async function poll<T>(
       submitter: provider,
       key: { type: "mnemonic", words },
     });
-    await wallet.init();
+    await step("wallet init", () => wallet.init());
     const address = await wallet.getChangeAddress();
 
     // Fund from the faucet: a small UTxO usable as collateral + large ones to
     // spend. NOTE: Yaci's topup amount is in ADA, not lovelace.
-    await provider.addressTopup(address, "10"); // collateral
-    await provider.addressTopup(address, "10000");
-    await provider.addressTopup(address, "10000");
-    await poll(
-      () => provider.fetchAddressUTxOs(address),
-      (utxos) => utxos.length >= 3,
+    await step("faucet topup 10 ADA", () => provider.addressTopup(address, "10")); // collateral
+    await step("faucet topup 10000 ADA (1)", () => provider.addressTopup(address, "10000"));
+    await step("faucet topup 10000 ADA (2)", () => provider.addressTopup(address, "10000"));
+    await step("wait for 3 funded UTxOs", () =>
+      poll(
+        () => provider.fetchAddressUTxOs(address),
+        (utxos) => utxos.length >= 3,
+      ),
     );
 
     const network = await resolveNetwork(
@@ -110,8 +124,12 @@ async function poll<T>(
     const settingsInput = { provider, wallet, network };
 
     // Launch the Settings instance, unpaused.
-    const launch = await launchSettings({ ...settingsInput, applyDelay: 0 });
-    await waitForTx(provider, await signAndSubmit(launch.built));
+    const launch = await step("build Settings launch", () =>
+      launchSettings({ ...settingsInput, applyDelay: 0 }),
+    );
+    await step("submit and confirm Settings launch", async () =>
+      waitForTx(provider, await signAndSubmit(launch.built)),
+    );
     const settings = new ProtocolSettings({ ...settingsInput, deployment: launch.deployment });
     expect(await settings.read()).toEqual({ paused: false, pending: null });
 
@@ -126,10 +144,18 @@ async function poll<T>(
       // DEC-CI-OPTIMIZATION-02: on this ephemeral local devnet (about 1 s blocks) the
       // proposal window is the library default 30 s instead of 180 s. Both
       // transactions, the real chain-time wait and every assertion are unchanged.
-      const proposal = await settings.proposePaused(paused, undefined, MIN_PROPOSE_TTL_MS);
-      await waitForTx(provider, await signAndSubmit(proposal.built));
-      await waitUntil(provider, proposal.applyAfter);
-      await waitForTx(provider, await signAndSubmit(await settings.apply()));
+      const proposal = await step(`build propose paused=${paused}`, () =>
+        settings.proposePaused(paused, undefined, MIN_PROPOSE_TTL_MS),
+      );
+      await step(`submit and confirm propose paused=${paused}`, async () =>
+        waitForTx(provider, await signAndSubmit(proposal.built)),
+      );
+      await step(`wait for chain time to reach applyAfter (paused=${paused})`, () =>
+        waitUntil(provider, proposal.applyAfter),
+      );
+      await step(`build, submit and confirm apply paused=${paused}`, async () =>
+        waitForTx(provider, await signAndSubmit(await settings.apply())),
+      );
       expect(await settings.read()).toEqual({ paused, pending: null });
     };
 
@@ -137,9 +163,11 @@ async function poll<T>(
     const create = await contract.createGiftCard("IntegrationGift", {
       lovelace: 5_000_000n,
     });
-    await create.sign();
-    await create.submit();
-    await waitForTx(provider, create.txHash);
+    await step("sign, submit and confirm gift card create", async () => {
+      await create.sign();
+      await create.submit();
+      await waitForTx(provider, create.txHash);
+    });
     const giftUtxo = await contract.getGiftCardUtxo(create.txHash);
     expect(giftUtxo, "the create tx should produce a gift-card UTxO").toBeDefined();
 
@@ -150,9 +178,11 @@ async function poll<T>(
     // Unpaused: redeeming works again.
     await setPaused(false);
     const redeem = await contract.redeemGiftCard(giftUtxo!);
-    await redeem.sign();
-    await redeem.submit();
-    await waitForTx(provider, redeem.txHash);
+    await step("sign, submit and confirm redeem", async () => {
+      await redeem.sign();
+      await redeem.submit();
+      await waitForTx(provider, redeem.txHash);
+    });
     expect(redeem.txHash).toMatch(/^[0-9a-f]{64}$/);
   }, 600_000);
 });
