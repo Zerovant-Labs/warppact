@@ -2803,6 +2803,31 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E02-P-A7-PREVIEW",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T07:47:30Z",
+  "evidence": "TL-run preview-pay from /opt/warppact-e02p/repo (ba8eecb), exit 0, all DR-5 checks matched: fee 494471, collateral risk 741707, successor 28000000, spent 2000000, remaining 8000000. No signer call, nothing sent."
+}
+```
+
+```json
+{
+  "id": "DEC-E02-P-A7",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T07:47:30Z",
+  "approvedBy": "technical lead",
+  "scope": "One delegate-signed Pay of exactly 2000000 lovelace from preprod:34e38b24…cc3a.5750 to addr_test1vpdxugvj…n47xz via the running A6 signer, conditional on the fresh transaction matching the preview.",
+  "conditions": "TL enters SIGN and SUBMIT; marker e02p-a7-attempt.json before one submit; no retry or replacement; confirmation at depth >= 2 and independent lead verification.",
+  "notApproved": "Signer restart with rotated pool, x402 probe and live settlement."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
