@@ -23,3 +23,139 @@ All T02 factories require explicit `mode:'fixture'`. `startLive` continues to fa
 `createCommerceClient` implements canonical quote/pay/lookup for that fixed resource and paired session. Requirements are bounded and validated before SDK parsing, response bodies are streaming-bounded, and delivered bytes must match their SHA-256. A lost acknowledgement retains the same transaction ID. Replaying after quote expiry retrieves the original result rather than renewing the quote or constructing another proof.
 
 The fixture facade translates the pinned facilitator `/verify` and `/settle` envelopes. HTTP 200 alone is insufficient; `isValid:false` evidence/provider failures remain unknown. Mempool evidence is accepted as pending but cannot release bytes: delivery requires successful canonical inclusion and one newer block, exact ADA amount and one matching merchant output. The store records verification and settlement intent before exposing bytes to the external adapter.
+
+## E03-P probe runbook
+
+**Status: wiring written and tested offline; not run, not authorized.** Nothing below starts before (1) the lead formally accepts E02-P and (2) the lead gives a separate probe and signing authorization. Live x402 settlement is **not** approved: the script below only verifies unless `WP_SETTLE_AUTHORIZATION` is set. E03-T03 and G4 stay gated as in [the assignment](../../planning/execution/E03-X402-COMMERCE.md).
+
+### Deadline and budget (lead directive D12)
+
+- B03 cutoff: **H50 = 2026-12-12 14:00 UTC (19:30 IST)**, replacing H42. It is not extended: if E02-P passes late, the probe gets less time.
+- Active probe budget: at most **4 hours**. The clock starts at the first probe action after authorization. Record start and stop.
+- Failure, `UNKNOWN`, or an exhausted budget: activate the [direct ADA fallback](#direct-ada-fallback) at once and record P0-07/G4 incomplete.
+- The pinned self-hosted option is **removed** (plan decision D13): it cannot pass without a complete ledger phase-1 validator. A hosted no-go goes straight to direct ADA.
+
+### Fixed terms
+
+[`src/probe.ts`](src/probe.ts) pins the merchant `addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz` (key hash `5a6e21922088a7efe8a2f28c32bd4cabebae99813b9bf1dbacd3d050`), **2000000 lovelace**, `lovelace`, Preprod. Account: `preprod:34e38b24a09e7665458d89b346f8b6504f2218a0ad6f69747996cc3a.5750`. x402 v2 `exact`, `default`, 120 s, `l1Confirmations: 1`, resource `report-v1`. The amount equals the A7 smoke amount and is under the 3000000 cap; A7 plus one payment spends 4 of the 10 tADA lifetime limit.
+
+### Preconditions
+
+1. E02-P accepted in the lead ledger, with A5, A6 and A7 evidence.
+2. **The E02 signer is running for this account:** `signer-launch.mjs config` after the pool rotation, then `start` as the signer user ([engine runbook](../engine/README.md)). `start` begins a 241 s quarantine; do not restart it. The script asks for its status itself and requests no quote unless the answer is an authentic `READY`.
+3. `signer-config.json` carries the post-A7 fee and collateral references; the script uses that same pool. Note every input A7 consumed, including its account state.
+4. The mandate is unexpired, and no earlier attempt on this account is unresolved.
+5. Recheck the [dependency conditions](../../planning/decisions/F0-dependencies.md). `npm ci && just build`.
+6. Run as the gateway OS user. State directory: absolute, owned by that user, mode 0700, outside every checkout, and **the same one** for the probe and the fallback.
+7. `$WP_PROBE_DIR/snapshot.json`: a real Preprod snapshot in the `ParameterSnapshot` shape of [src/delivery.ts](src/delivery.ts).
+8. Before the hosted run, read its profile: `curl -sS --max-time 20 --max-filesize 65536 https://x402.preprod.cardanofoundation.org/supported`. Stop unless HTTP 200 with x402 v2 `exact`, `cardano:preprod`, `default`.
+
+**The probe run needs its own TL payment authorization**, not only the absence of `/settle`: `/verify` hands fully signed, valid payment bytes to the hosted facilitator, which could broadcast them until `validToSlot` passes.
+
+### Run
+
+One script for both paths; `WP_PROBE_MODE` is `probe` or `direct`. It reads no delegate key.
+
+| Variable | Value |
+|---|---|
+|`WP_PROBE_DIR`|state directory|
+|`WP_SIGNER_CONFIG`|installed `$WP_E02P_ROOT/signer/signer-config.json` (layout, pool, `ttlSlots`)|
+|`WP_E02P_ALLOCATION`, `WP_OWNER_DESCRIPTOR`|public allocation (genesis, checkpoint) and A4 descriptor|
+|`WP_SPENT_INPUTS`|comma-separated inputs A7 consumed|
+|`BLOCKFROST_PROJECT_ID`|secret, set in this shell only|
+|`WP_DIRECT_AUTHORIZATION`|direct mode only: lead's ledger reference|
+|`WP_SETTLE_AUTHORIZATION`|**leave unset**; only a separate lead settlement approval allows it|
+
+```sh
+node --input-type=module <<'JS'
+import {readFileSync} from 'node:fs';
+import {createHash,randomUUID} from 'node:crypto';
+import {createBlockfrostProvider,createScriptSource,createEngineRuntime,querySignerStatus} from '@warppact/engine';
+import {createSignerClient,prepareSignerEnvironment} from '@warppact/gateway';
+import {dirname,join} from 'node:path';
+import {runProbe,runDirectFallback,reconcileProbe,checkDelivery,hostedVerifier,hostedSettler,createQuote,createParameterReport,PROBE_TERMS} from '@warppact/commerce';
+const need=name=>{const value=process.env[name];if(!value)throw new Error('refused: '+name+' is not set');return value;};
+const json=path=>JSON.parse(readFileSync(path,'utf8'));
+const mode=need('WP_PROBE_MODE'),directory=need('WP_PROBE_DIR');
+if(mode!=='probe'&&mode!=='direct')throw new Error('refused: WP_PROBE_MODE is probe or direct');
+const a=json(need('WP_E02P_ALLOCATION')),descriptor=json(need('WP_OWNER_DESCRIPTOR')),signerConfig=json(need('WP_SIGNER_CONFIG'));
+const socketPath=join(signerConfig.layout.directory,'signer.sock'),statusPath=join(dirname(socketPath),'signer-status.sock');
+const provider=createBlockfrostProvider({network:'preprod',baseUrl:'https://cardano-preprod.blockfrost.io/api/v0',genesisHash:a.genesisHash,checkpoint:a.checkpoint,
+  projectId:need('BLOCKFROST_PROJECT_ID'),genesis:{networkMagic:1,systemStartMs:'1654041600000',epochLength:432000,slotLengthMs:'1000'},
+  era:{zeroTimeMs:'1655769600000',zeroSlot:'86400',slotLengthMs:'1000',ttlSlots:signerConfig.era.ttlSlots}});
+const blueprint=readFileSync('blueprint/warppact-v1.json','utf8');
+const scripts=await createScriptSource({blueprint,blueprintHash:createHash('sha256').update(blueprint).digest('hex'),network:'preprod',genesisHash:provider.genesisHash});
+// ipc.key beside the sockets, read as the gateway user after the layout preflight.
+const {ipcSecret}=prepareSignerEnvironment('gateway',signerConfig.layout);
+const clock=()=>BigInt(Date.now());
+const {wallet}=createEngineRuntime({ownerKeyHash:descriptor.ownerKeyHash,provider,scripts,descriptors:[descriptor],clock,
+  signer:createSignerClient({socketPath,secret:ipcSecret}),delegateFunds:signerConfig.pool});
+let report;
+const options={wallet,directory,accountId:descriptor.accountId,spentInputs:need('WP_SPENT_INPUTS').split(','),clock,
+  signerStatus:()=>querySignerStatus({socketPath:statusPath,secret:ipcSecret}),
+  report:()=>report,
+  requestQuote:async()=>{report=createParameterReport(json(directory+'/snapshot.json'));
+    return createQuote(randomUUID(),{payTo:PROBE_TERMS.payTo,amount:PROBE_TERMS.amount},clock());}};
+const settlement=process.env.WP_SETTLE_AUTHORIZATION;
+const result=mode==='probe'
+  ?await runProbe({...options,verify:hostedVerifier,facilitatorProfile:'hosted',...(settlement?{settle:{send:hostedSettler,authorization:settlement}}:{})})
+  :await runDirectFallback({...options,observe:provider.observe,authorization:need('WP_DIRECT_AUTHORIZATION')});
+console.log(JSON.stringify({...result,resourceHash:report.resourceHash}));
+// Read-only: wait for the attempt to be included or proven expired. Never resubmits.
+const path=mode==='probe'?'facilitator':'direct',until=Date.now()+600000;
+for(;;){
+  let state;try{state=await reconcileProbe(provider.observe,directory,path);}catch{state={disposition:'held'};}
+  // After a settle call, wait for the depth that releases the resource.
+  const delivery=settlement&&mode==='probe'?await checkDelivery(provider.observe,directory).catch(()=>null):null;
+  if(Date.now()>until||state.disposition==='retired'||(state.disposition==='included'&&(!settlement||mode!=='probe'||delivery?.delivered))){
+    console.log(JSON.stringify({path,disposition:state.disposition,delivery}));break;}
+  await new Promise(done=>setTimeout(done,20000));
+}
+JS
+```
+
+With `WP_SETTLE_AUTHORIZATION` set, a `PASS` is followed by one `/settle` of the same bytes, recorded in `facilitator.settle.json` first. `settleResult.state` is `success` (this `txId`), `pending`, `rejected` or `unknown`. None of them releases the resource: `checkDelivery` does, only for a script-valid inclusion at depth >= 2 with one exact ADA merchant output and matching resource bytes. That run is a real payment, so it is not a verify-only probe, and its output is not the G4 evidence run.
+
+Run it once. A refusal before a marker exists (`BUSY`, stale state, terms) sent nothing. After a marker exists the script refuses to run that path again. Never use `payProof`, `CommercePort.pay` or the paid-resource retry for the probe.
+
+### Verdicts
+
+|`/verify` outcome|Verdict|
+|---|---|
+|HTTP 200, bounded JSON, `isValid` exactly `true`, no `invalidReason`|**PASS** for verification of this attempt only|
+|`isValid: false` with a payload or requirement reason (`unsupported_scheme`, `network_mismatch`, `invalid_exact_cardano_…`)|**FAIL** (no-go)|
+|Timeout, transport error, non-200, malformed body, any other reason, or one ending `unavailable`, `lookup_failed`, `verification_error`|**UNKNOWN**. Never a pass, never rewritten as a rejection|
+
+### Evidence record (public values only)
+
+|Field|E03-P (verify only)|E03-T03 pass (G4)|
+|---|---|---|
+|`facilitatorProfile`|`hosted`; `/supported` response SHA-256; deployed revision or `unknown`|same facilitator that passed E03-P|
+|`verifyVerdict`|PASS / FAIL / UNKNOWN, `httpStatus`, `invalidReason`, request and response SHA-256, time|PASS|
+|`settleResult`|`NOT_INVOKED` (anything else is a violation)|`success: true` for the same `transaction`; `settlement_pending` is not a pass|
+|`txId`|signed body hash, `inputRef`, `validToSlot`, final disposition|canonical, script-valid, depth >= 2, one exact ADA-only merchant output|
+|`resourceHash`|frozen hash; `delivered: false`|SHA-256 of the delivered bytes equals the frozen hash|
+
+Also record: E02-P accepted SHA, authorization scope and time, budget start and stop. `disposition: included` means the payment happened although only verification was asked: report it at once. `held` blocks every further attempt.
+
+E03-T03 additionally needs G2, its own authorization and live merchant, provider and settle wiring. The merchant and facilitator factories still accept only fixtures, so **that wiring is still to be written**.
+
+## Direct ADA fallback
+
+**Status: written and tested offline, not activated, nothing executed.** A restricted Pay from the same script account to the same merchant. It keeps every ledger restriction and is **not x402**.
+
+1. The lead records activation (B03 failure or exhausted budget) and separately authorizes one payment. E02-P accepted; A5 confirmed with an unexpired mandate.
+2. Run the script above with `WP_PROBE_MODE=direct` and the same `WP_PROBE_DIR`.
+3. **One broadcaster per attempt.** A facilitator attempt is never submitted by the engine. The fallback is a new transaction with a new quote, and is refused until the facilitator `txId` is absent, its input unspent and its ttl passed (depth >= 2).
+4. `submission: unknown` is reconciled on the original `txId`. It is never re-signed or resubmitted.
+5. Evidence: `txId`, depth >= 2, the exact ADA-only merchant output, fee, account state before and after.
+
+The script marks its direct attempt after signing and before the single `submitDirect`. It does not use the gateway, whose live `serve` waits for E04-T02.
+
+### Product status text
+
+Use the line that matches the evidence. Root README and web copy belong to their owners.
+
+- **Now:** "x402 payment from the WarpPact script account is not yet verified. Commerce runs against local test fixtures only."
+- **Fallback activated, no confirmed payment:** "x402 commerce is incomplete (P0-07, G4 not passed). No direct ADA payment has been confirmed."
+- **Fallback activated, payment confirmed:** "x402 commerce is incomplete (P0-07, G4 not passed). The merchant was paid with a direct ADA payment from the script account on Cardano Preprod. This is not an x402 payment: no facilitator verified or settled it, and no paid resource delivery is claimed. Transaction: `<txId>`."
