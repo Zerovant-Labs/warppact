@@ -1,16 +1,19 @@
-import type {WalletPort,CommercePort,GatewayPort,LiveConfig,Descriptor} from '@warppact/v1';
-import {openLive,ContractError,enterpriseAddress,schemas} from '@warppact/v1';
+import {closeSync,existsSync,fsyncSync,mkdirSync,openSync,readFileSync,renameSync,writeSync} from 'node:fs';
+import {join} from 'node:path';
+import type {WalletPort,CommercePort,GatewayPort,LiveConfig,Descriptor,Quote,Resource} from '@warppact/v1';
+import {openLive,ContractError,enterpriseAddress,parseJson,schemas} from '@warppact/v1';
 import type {ConstructionProvider,EraProfile,ScriptSource,SignerStatus} from '@warppact/engine';
 import {createAuth} from './auth.js';
 import {createGateway} from './operations.js';
 import {createOwnerActivity} from './owner-activity.js';
-import {refuse} from './reconcile.js';
+import {refuse,type DirectMerchant} from './reconcile.js';
 import {createGatewayServer} from './server.js';
 import type {Store} from './store.js';
 export type {WalletPort,CommercePort,GatewayPort} from '@warppact/v1';
 export {openStore,type Store} from './store.js';
 export {createAuth,authorize,loadSecret,readSecretFile,writeSecretFile,type Principal,type Scope,type SecretAccess} from './auth.js';
 export {createGateway,type Gateway,type GatewayOptions} from './operations.js';
+export type {DirectMerchant} from './reconcile.js';
 export {createGatewayServer,type ServerOptions} from './server.js';
 export {createOwnerActivity,type OwnerActivity} from './owner-activity.js';
 export {createSignerClient,createIpcSecret,prepareSignerEnvironment,type SignerLayout,type ProcessIdentity} from './signer-ipc.js';
@@ -109,11 +112,64 @@ export async function createLiveWallet(options:LiveWalletOptions):Promise<Wallet
   };
 }
 
+export type DirectMerchantOptions={
+  /** Private to the merchant side and apart from the gateway database. Created with mode 0700. */
+  directory:string;
+  /** The report sold is the Preprod protocol parameters read here. */
+  provider:Pick<ConstructionProvider,'network'|'context'|'observe'>;
+  clock?:()=>bigint;
+};
+
+/**
+ * E03's reference merchant for direct ADA payments (decision D13), run in this process. One directory per
+ * purchase holds the resource frozen before signing, the claiming transaction and E03's delivery record.
+ * E03's `deliverDirect` decides the release from its own chain read.
+ */
+export async function createDirectMerchant(options:DirectMerchantOptions):Promise<DirectMerchant> {
+  const {createParameterReport,createQuote,deliverDirect,PROBE_TERMS}=await import('@warppact/commerce');
+  const clock=options.clock??(()=>BigInt(Date.now())),{payTo,amount}=PROBE_TERMS,{provider}=options,{observe}=provider;
+  if(provider.network!=='preprod')throw new ContractError('NETWORK_MISMATCH','The reference merchant sells on Preprod only');
+  if(!observe)throw new ContractError('PROVIDER_UNAVAILABLE','The merchant needs a provider that observes transactions');
+  const home=(purchaseId:string)=>join(options.directory,purchaseId);
+  /** Whole or absent, also after a crash. */
+  const write=(path:string,value:unknown)=>{
+    const fd=openSync(path+'.tmp','w',0o600);
+    try{writeSync(fd,JSON.stringify(value));fsyncSync(fd);}finally{closeSync(fd);}
+    renameSync(path+'.tmp',path);
+  };
+  const read=(path:string)=>parseJson(readFileSync(path,'utf8')) as any;
+  return {
+    payTo,amount,
+    async quote(purchaseId){
+      const {point,environment:{params}}=await provider.context();
+      if(!params)throw refuse('PROVIDER_UNAVAILABLE');
+      const report=createParameterReport({network:'preprod',point,parameters:{maxTxSize:String(params.maxTxSize),
+        minFeeCoefficient:String(params.minFeeA),minFeeConstant:String(params.minFeeB),coinsPerUtxoByte:String(params.coinsPerUtxoSize)}});
+      const quote=createQuote(purchaseId,{payTo,amount},clock());
+      mkdirSync(home(purchaseId),{recursive:true,mode:0o700});
+      const path=join(home(purchaseId),'direct.quote.json');
+      if(!existsSync(path))write(path,{quote,resource:report.resource,resourceHash:report.resourceHash});
+      return schemas.quote.parse(read(path).quote);
+    },
+    async release(purchaseId,{txId,inputRef,validToSlot}){
+      const directory=home(purchaseId),marker=join(directory,'direct.json');
+      const frozen=read(join(directory,'direct.quote.json')) as {quote:Quote;resource:Resource;resourceHash:string};
+      // The first transaction keeps the purchase; deliverDirect refuses any other.
+      if(!existsSync(marker))write(marker,{path:'direct',purchaseId,payTo:frozen.quote.payTo,amount:frozen.quote.amount,
+        txId,inputRef,validToSlot,resourceHash:frozen.resourceHash,atMs:clock().toString()});
+      const {delivered,resourceHash,resource}=await deliverDirect(observe,directory,frozen,txId);
+      return schemas.merchantResult.parse({purchaseId,txId,state:delivered?'delivered':'pending',
+        resourceHash:delivered?resourceHash:null,resource});
+    },
+  };
+}
+
 export type GatewayServiceOptions=Omit<LiveWalletOptions,'signer'|'descriptors'|'clock'>&{
   clock?:()=>bigint;
   pepper:Buffer;era:Pick<EraProfile,'zeroTimeMs'|'zeroSlot'|'slotLengthMs'>;
   signer:(Pick<WalletPort,'authorizePay'>&{status():Promise<SignerStatus>})|null;
   commerce?:CommercePort|null;
+  directMerchant?:DirectMerchant|null;
   /** Loopback port; 0 picks a free one. */
   port:number;
   /** Exact origin of the owner console. Without it there are no owner routes. */
@@ -131,7 +187,7 @@ export async function startGateway(options:GatewayServiceOptions) {
   if(descriptors.some(d=>d.genesisHash!==provider.genesisHash||!d.accountId.startsWith(network+':')))
     throw new ContractError('NETWORK_MISMATCH','A registered account belongs to another network');
   const wallet=await createLiveWallet({...options,descriptors,clock});
-  const gateway=createGateway({store,wallet,commerce:options.commerce??null,network,clock,
+  const gateway=createGateway({store,wallet,commerce:options.commerce??null,directMerchant:options.directMerchant??null,network,clock,
     settledIntervalMs:options.settledIntervalMs??600000,
     slotTimeMs:slot=>BigInt(era.zeroTimeMs)+(slot-BigInt(era.zeroSlot))*BigInt(era.slotLengthMs),
     health:async()=>(await provider.health()).ready===true&&(!pool||signer!==null&&(await signer.status()).state==='READY')});

@@ -1,7 +1,7 @@
 // Everything that happens to a signed attempt once it is durably committed: sending,
 // chain observation, merchant delivery, same-bytes replay and rollback handling.
 import {ContractError,resourceBytes,schemas,sha256} from '@warppact/v1';
-import type {CommercePort,Delivery,ErrorCode,MerchantResult,Observation,Phase,WalletPort} from '@warppact/v1';
+import type {CommercePort,Delivery,ErrorCode,MerchantResult,Observation,Phase,Quote,WalletPort} from '@warppact/v1';
 import type {Row,Store} from './store.js';
 
 const MESSAGES:Record<ErrorCode,string>={
@@ -42,11 +42,23 @@ export function operationView(row:Row) {
     txId:row.tx_id,error:row.error===null?null:JSON.parse(row.error),delivery:row.delivery,updatedAt:row.updated_at});
 }
 
-export type ReconcilerDeps={
-  store:Store;wallet:WalletPort;commerce:CommercePort|null;clock:()=>bigint;finalityDepth:bigint;portTimeoutMs:number;
+/**
+ * A merchant that sells report-v1 for a plain direct payment of one fixed price. This is not x402:
+ * the gateway stays the only broadcaster and the merchant never receives signed bytes.
+ */
+export type DirectMerchant={
+  payTo:string;amount:string;
+  /** Freezes the resource under this purchase ID, before anything is signed. */
+  quote(purchaseId:string):Promise<Quote>;
+  /** The merchant's own check of the chain. Repeatable: one purchase releases one resource. */
+  release(purchaseId:string,payment:{txId:string;inputRef:string;validToSlot:string}):Promise<MerchantResult>;
 };
 
-export function createReconciler({store,wallet,commerce,clock,finalityDepth,portTimeoutMs}:ReconcilerDeps) {
+export type ReconcilerDeps={
+  store:Store;wallet:WalletPort;commerce:CommercePort|null;directMerchant:DirectMerchant|null;clock:()=>bigint;finalityDepth:bigint;portTimeoutMs:number;
+};
+
+export function createReconciler({store,wallet,commerce,directMerchant,clock,finalityDepth,portTimeoutMs}:ReconcilerDeps) {
   const now=()=>new Date(Number(clock())).toISOString();
   const load=(opId:string):Row=>store.get('SELECT * FROM operations WHERE op_id=?',opId)!;
   const confirmedOnce=(opId:string)=>store.get('SELECT 1 AS x FROM receipts WHERE op_id=?',opId)!==undefined;
@@ -67,7 +79,7 @@ export function createReconciler({store,wallet,commerce,clock,finalityDepth,port
     const disputed=reorged||store.get("SELECT 1 AS x FROM delivery_events WHERE op_id=? AND event='merchant_denied_after_delivery'",opId)!==undefined;
     let delivery:Delivery;
     if(disputed)delivery='disputed';
-    else if(row.mode==='direct')delivery='none';
+    else if(row.purchase_id===null)delivery='none';
     else if(delivered)delivery='delivered';
     else delivery=['failed','rejected'].includes(row.phase)?'none':'waiting';
     if(delivery!==row.delivery){set(opId,{delivery});event(opId,delivery);}
@@ -206,6 +218,13 @@ export function createReconciler({store,wallet,commerce,clock,finalityDepth,port
     // After a delivery, the merchant is asked again only while the payment itself is in doubt.
     if(row.mode==='x402'&&commerce&&row.phase!=='failed'&&(!delivered||row.phase!=='confirmed')){
       try{merchant=await applyMerchant(opId,await timed(commerce.lookup(row.purchase_id),portTimeoutMs));}catch{}
+    }
+    // A direct purchase is released only for a confirmed payment. A failed call is repeated on the next pass.
+    if(row.mode==='direct'&&directMerchant&&row.purchase_id!==null&&row.phase==='confirmed'&&!delivered){
+      try{
+        await applyMerchant(opId,await timed(directMerchant.release(row.purchase_id,
+          {txId:row.tx_id,inputRef:row.input_ref,validToSlot:row.valid_to_slot}),portTimeoutMs));
+      }catch{}
     }
 
     // Only the identical bytes, only through their original broadcaster, only while still valid.
