@@ -13,7 +13,9 @@ for(const workspace of ['@warppact/v1','@warppact/sdk'])execFileSync('npm',['run
 const {Client}=await import('@modelcontextprotocol/sdk/client/index.js');
 const {StdioClientTransport}=await import('@modelcontextprotocol/sdk/client/stdio.js');
 const {ResultSchema}=await import('@modelcontextprotocol/sdk/types.js');
-const {accountId,intentKey,opId,receipt}=await import('@warppact/v1/testing');
+const {accountId,intentKey,opId,operation,receipt}=await import('@warppact/v1/testing');
+const {ContractError}=await import('@warppact/v1');
+const {createClient,isSettled}=await import('../../off-chain/sdk/dist/index.js');
 const {startFixtureGateway,token}=await import('./fixture-gateway.mjs');
 const {serverParameters}=await import('../../off-chain/sdk/examples/purchase.mjs');
 
@@ -148,6 +150,82 @@ test('an unknown outcome is not repeated and keeps the intent key',async t=>{
   assert.deepEqual([error.code,error.retryable,error.intentKey],['RECONCILE_REQUIRED',true,intentKey]);
   assert.equal(gateway.requests.length,1);
   assert.equal((await call('wallet_pay',{intent,intentKey})).structuredContent.intentKey,intentKey);
+});
+
+test('ambiguous and failed submissions surface as reconcile or failed, never as success or a retry',async t=>{
+  const unknown=(key,txId=null)=>({...operation,intentKey:key,phase:'reconciliation_required',txId,delivery:'waiting',
+    error:new ContractError('RECONCILE_REQUIRED','Gateway text',opId).toJSON()});
+  const envelope=code=>({code,message:'Gateway text',opId,retryable:true});
+  const posts=gateway=>gateway.requests.filter(r=>r.method==='POST').length;
+  const gets=gateway=>gateway.requests.filter(r=>r.method==='GET').length;
+  const reply=(status,body)=>(request,response,{reply:send})=>{send(status,typeof body==='function'?body(request):body);return true;};
+  const bodyKey=request=>request.headers['idempotency-key']??intentKey;
+
+  await t.test('202 operation in reconciliation_required: pending, not settled, polled within bounds, no second payment',async t=>{
+    for(const txId of [null,receipt.txId]){
+      let gateway;
+      const {call,gateway:g}=await connect(t,{intercept:(request,response,seen)=>reply(seen.method==='POST'?202:200,()=>unknown(bodyKey(request),txId))(request,response,seen)});
+      gateway=g;
+      const paid=(await call('wallet_pay',{intent,intentKey})).structuredContent;
+      assert.equal(paid.phase,'reconciliation_required');
+      assert.equal(paid.intentKey,intentKey);
+      const waited=(await call('wallet_status',{opId,waitMs:700})).structuredContent;
+      assert.equal(waited.phase,'reconciliation_required');
+      assert.equal(isSettled(waited),false);
+      assert.equal(posts(gateway),1);
+      assert.ok(gets(gateway)>=1&&gets(gateway)<=6,`${gets(gateway)} status reads`);
+    }
+  });
+
+  await t.test('no receipt exists while the outcome is unknown: NOT_CONFIRMED is reported, not retried',async t=>{
+    const {call,gateway}=await connect(t,{intercept:reply(409,envelope('NOT_CONFIRMED'))});
+    const error=failureOf(await call('wallet_receipt',{opId}));
+    assert.deepEqual([error.code,error.opId],['NOT_CONFIRMED',opId]);
+    assert.equal(gets(gateway),1);
+  });
+
+  await t.test('RECONCILE_REQUIRED envelope on a write keeps the key and is sent once',async t=>{
+    const {call,gateway}=await connect(t,{intercept:reply(202,envelope('RECONCILE_REQUIRED'))});
+    const error=failureOf(await call('wallet_pay',{intent,intentKey}));
+    assert.deepEqual([error.code,error.intentKey],['RECONCILE_REQUIRED',intentKey]);
+    assert.equal(posts(gateway),1);
+  });
+
+  await t.test('RECONCILE_REQUIRED on a read is reported, not retried or turned into a result',async t=>{
+    const {call,gateway}=await connect(t,{intercept:reply(202,envelope('RECONCILE_REQUIRED'))});
+    assert.equal(failureOf(await call('wallet_status',{opId})).code,'RECONCILE_REQUIRED');
+    assert.equal(failureOf(await call('wallet_status',{opId,waitMs:500})).code,'RECONCILE_REQUIRED');
+    assert.equal(gets(gateway),2);
+  });
+
+  await t.test('an unrecognised outcome category on a write is an unknown outcome with the key kept',async t=>{
+    for(const [status,body] of [[202,envelope('AMBIGUOUS')],[200,{outcome:'AMBIGUOUS'}],[500,{}],[502,envelope('PROVIDER_UNAVAILABLE')],
+      [202,{...unknown(intentKey),error:null}]]){
+      const {call,gateway}=await connect(t,{intercept:reply(status,body)});
+      const error=failureOf(await call('wallet_pay',{intent,intentKey}));
+      assert.deepEqual([error.code,error.intentKey],['RECONCILE_REQUIRED',intentKey],`${status} ${JSON.stringify(body).slice(0,40)}`);
+      assert.equal(posts(gateway),1);
+    }
+  });
+
+  await t.test('a failed operation (nothing submitted) is terminal, shown as failed and not repeated',async t=>{
+    const failed={...operation,intentKey,phase:'failed',txId:null,delivery:'none',
+      error:new ContractError('PROVIDER_UNAVAILABLE','Gateway text',opId).toJSON()};
+    const {call,gateway}=await connect(t,{intercept:reply(202,failed)});
+    const paid=(await call('wallet_pay',{intent,intentKey})).structuredContent;
+    assert.deepEqual([paid.phase,paid.error.code,isSettled(paid)],['failed','PROVIDER_UNAVAILABLE',true]);
+    assert.equal(posts(gateway),1);
+  });
+
+  await t.test('the SDK treats every one of these as unsettled or an error, never as a confirmed payment',async t=>{
+    const gateway=await startFixtureGateway({intercept:(request,response,seen)=>reply(seen.method==='POST'?202:200,()=>unknown(bodyKey(request)))(request,response,seen)});
+    t.after(()=>gateway.close());
+    const client=createClient({baseUrl:gateway.url,token});
+    const written=await client.requestPayment(accountId,intent,intentKey);
+    assert.deepEqual([written.phase,isSettled(written)],['reconciliation_required',false]);
+    assert.equal((await client.waitForOperation(accountId,opId,{timeoutMs:500,intervalMs:50})).phase,'reconciliation_required');
+    assert.equal(posts(gateway),1);
+  });
 });
 
 test('arguments outside the schema send nothing',async t=>{
