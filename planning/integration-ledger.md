@@ -2570,6 +2570,34 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "CRITICAL-PATH-2026-12-12T03Z",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "RECORDED",
+  "recordedAtUTC": "2026-12-12T03:00:28Z",
+  "now": "H39 (2026-12-12 03:00 UTC / 08:30 IST); H66 freeze 2026-12-13 06:00 UTC (27 h left); H78 2026-12-13 18:00 UTC.",
+  "passed": "G0, F0, CI0, G1 (E01-T03), G3 (E04-T01), E01-T01/T02, E02-T01/T02, E03-T01/T02, E05-T01/T02, E06-T01/T02, E07-T01/T02, E07-D; E02-P A1–A4.",
+  "remaining": "E02-P (A5 Set, A6 signer, A7 first Pay) -> E02-T03/G2 -> E03-P -> E03-T03/G4; E04-T02 (G2,G3) -> E04-T03/G5 -> E05-T03/G6 and E06-T03/G7 -> E07-T03 -> E07-R/G8 -> LEAD-SUBMIT/G9.",
+  "revisedTargets": {
+    "A5 signed": "H41 05:00Z",
+    "E02-P passed (A7)": "H43 07:00Z",
+    "G2": "H47 11:00Z",
+    "E03-P disposition": "H46 10:00Z",
+    "G4": "H52 16:00Z",
+    "G5": "H56 20:00Z",
+    "G6/G7": "H60 00:00Z 13 Dec",
+    "E07-T03": "H63 03:00Z",
+    "G8": "H66 06:00Z",
+    "G9": "H76 16:00Z"
+  },
+  "slip": "E02-P planned H26–H29; now about 14 h late, consuming all schedule buffer up to G8.",
+  "blockers": "B03 x402 probe deadline H42 cannot be met (E03-P waits on E02-P); TL decision needed. No live E03 or E06 executor session on H1 inventory. Intermittent 600 s scaffold devnet-test hang in strict CI (pre-existing; diagnosed with phase logs).",
+  "risks": "Provider flakiness on live submits; human availability for A5–A7 approvals and overnight G5–G7; strict CI cost about 10–16 min per PR."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
