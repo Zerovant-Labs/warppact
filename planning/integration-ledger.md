@@ -3166,6 +3166,25 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "G4",
+  "revision": "WP-PLAN-R2 (D13 direct-ADA fallback)",
+  "owner": "lead",
+  "state": "PASSED",
+  "scope": "DIRECT-ADA FALLBACK ONLY — x402 INCOMPLETE",
+  "recordedAtUTC": "2026-12-12T09:18:20Z",
+  "task": "E03-T03",
+  "decisions": "DEC-E03-P-DIRECT-FALLBACK, DEC-E03-T03-DELIVERY",
+  "code": "develop c1300db (PR #65, head a61eaa4)",
+  "payment": "fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739: 2000000 lovelace ADA-only to the approved merchant from the WarpPact account under ledger policy (seq 3, spent 4000000/10000000).",
+  "delivery": "TL-run deliverDirect at a61eaa4: kind included, depth 173, delivered true, x402 false, exit 0; resource cardano-parameters-v1 (preprod, slot 141380193) with hash b23db44991c8e29a4972bb5fa2565de57ac144df4d8334e08a5ed783bdab6c59. Archived snapshot /opt/warppact-e02p/tools/e03p-direct-snapshot.json sha256 c47d2b1ec5c32da908ea7b9385be7e225e2736a3ff9f29b097fb691515039cdb, equal to the original; snapshot 13:46 IST (08:16Z) precedes payment 13:48 IST.",
+  "leadVerification": "Koios 09:18Z: fab23242… 176 confirmations; #0 account 26000000, #1 merchant 2000000, #2 delegate change 4011468, all unspent. Snapshot slot 141380193 < payment slot 141380298. Delivery script read in full and pinned (cccb5d7b…); its checks (depth >= 2, success, single exact ADA-only output, resource hash, txId, replay) are mutation-tested in PR #65.",
+  "notClaimed": "No x402 verify or settle succeeded (hosted facilitator rejects script-funded payers, E03-P). P0-07 and the x402 part of G4 remain INCOMPLETE; G5/G6/G7 may claim direct ADA commerce only, labelled as such.",
+  "released": "E04-T03 START = E04-T02 + G4; G4 now met, E04-T02 in progress."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
