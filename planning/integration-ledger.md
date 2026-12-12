@@ -2680,6 +2680,20 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E03-PR42-REVIEW-23d68cc",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "WAITING",
+  "recordedAtUTC": "2026-12-12T07:21:42Z",
+  "ci": "PR #42 head 23d68cc green (classify, fast, strict, ci-required).",
+  "review": "probe.ts design accepted: marker before the only send, facilitator path refuses engine submit, fallback needs a new quote and new txId after proven expiry, signer readiness before quote, fresh confirmed state. Lead cold run commerce 50/50. Mutation: quote-before-ready caught; NOT caught: fallback retirement weakened to any non-included observation, and facilitator-path submit pass-through. Required: tests pinning both, pushed with 22fc114 (settle/delivery capture) and a develop sync in one push.",
+  "risk": "A verify-only probe hands valid signed payment bytes to the hosted facilitator, which could broadcast them until ttl; the probe run therefore needs its own TL payment authorization.",
+  "secretScan": "Literal public merchant hash; gitleaks clean over the PR range; no exception."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
