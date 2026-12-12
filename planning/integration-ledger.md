@@ -2871,6 +2871,20 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "DEC-E02-P-SIGNER-ROTATE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T07:57:40Z",
+  "approvedBy": "technical lead",
+  "scope": "Rotate the allocation feeRef 554d0e6e…#0 -> eabfae17…#2, preserve collateral 554d0e6e…#1, rebuild signer-config from confirmed state eabfae17…#0, restart the signer once from ba8eecb.",
+  "conditions": "Pre-rotation allocation hash 423a0a87…c19ee checked and archived; config source state eabfae17…#0 and authority end 2026-12-14T07:24:15.336Z; full 241 s quarantine; authenticated READY.",
+  "notApproved": "Live x402 payment and settlement."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
