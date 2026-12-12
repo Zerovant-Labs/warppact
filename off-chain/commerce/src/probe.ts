@@ -27,8 +27,8 @@ export type ProbeObserver=(txId:string,inputRef:string,validToSlot:string)=>Prom
 export type AttemptOptions={wallet:WalletPort;directory:string;accountId:string;
   /** Inputs already consumed by earlier payments, including the A7 smoke input. */
   spentInputs:string[];
-  /** True only once the signer's start quarantine has ended. No quote is requested before that. */
-  signerReady:()=>Promise<boolean>;requestQuote:()=>Promise<unknown>;clock?:Clock};
+  /** The engine's authenticated querySignerStatus. No quote is requested unless it answers READY. */
+  signerStatus:()=>Promise<{state:'READY'}|{state:'BUSY';quarantineEndsAtMs:string}>;requestQuote:()=>Promise<unknown>;clock?:Clock};
 export type ProbeOptions=AttemptOptions&{verify:ProbeVerifier;facilitatorProfile:string;
   /** The frozen resource and its hash, read after the quote. Nothing is released until the payment is confirmed. */
   report:()=>{resource:Resource;resourceHash:string};
@@ -49,7 +49,7 @@ export const hostedSettler:ProbeVerifier=body=>requestBounded(HOSTED_SETTLE_URL,
 const sha256=(value:string|Uint8Array)=>createHash('sha256').update(value).digest('hex');
 const markerFile=(directory:string,path:Marker['path'])=>join(directory,path+'.json');
 const OUT_REF=/^[0-9a-f]{64}#(0|[1-9][0-9]*)$/;
-function refuse(code:'POLICY_DENIED'|'STALE_STATE'|'BUSY'|'RECONCILE_REQUIRED'|'INVALID_INPUT'|'SIGN_DENIED',message:string):never {
+function refuse(code:'POLICY_DENIED'|'STALE_STATE'|'BUSY'|'RECONCILE_REQUIRED'|'INVALID_INPUT'|'SIGN_DENIED'|'PROVIDER_UNAVAILABLE',message:string):never {
   throw new ContractError(code,message);
 }
 
@@ -78,7 +78,10 @@ async function begin(options:AttemptOptions,clock:Clock):Promise<{account:Accoun
   if(!options.accountId.startsWith(PROBE_TERMS.network+':'))refuse('POLICY_DENIED','Probe network differs');
   if(options.spentInputs.length===0)refuse('INVALID_INPUT','Earlier spent inputs are required');
   if(!options.spentInputs.every(ref=>OUT_REF.test(ref)))refuse('INVALID_INPUT','Invalid spent input reference');
-  if(await options.signerReady()!==true)refuse('BUSY','Delegate signer is not ready');
+  let state:string;
+  try {state=(await options.signerStatus()).state;}
+  catch {refuse('PROVIDER_UNAVAILABLE','Delegate signer status is unavailable');}
+  if(state!=='READY')refuse('BUSY','Delegate signer is not ready');
   const account=schemas.account.parse(await options.wallet.read(options.accountId));
   if(account.accountId!==options.accountId||account.confidence!=='confirmed'||options.spentInputs.includes(account.stateRef))
     refuse('STALE_STATE','A fresh confirmed account state is required');

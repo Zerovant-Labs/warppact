@@ -33,7 +33,7 @@ The fixture facade translates the pinned facilitator `/verify` and `/settle` env
 - B03 cutoff: **H50 = 2026-12-12 14:00 UTC (19:30 IST)**, replacing H42. It is not extended: if E02-P passes late, the probe gets less time.
 - Active probe budget: at most **4 hours**. The clock starts at the first probe action after authorization. Record start and stop.
 - Failure, `UNKNOWN`, or an exhausted budget: activate the [direct ADA fallback](#direct-ada-fallback) at once and record P0-07/G4 incomplete.
-- The pinned self-hosted option is **removed** (lead, pending plan decision D13): it cannot pass without a complete ledger phase-1 validator. A hosted no-go goes straight to direct ADA.
+- The pinned self-hosted option is **removed** (plan decision D13): it cannot pass without a complete ledger phase-1 validator. A hosted no-go goes straight to direct ADA.
 
 ### Fixed terms
 
@@ -42,8 +42,8 @@ The fixture facade translates the pinned facilitator `/verify` and `/settle` env
 ### Preconditions
 
 1. E02-P accepted in the lead ledger, with A5, A6 and A7 evidence.
-2. **A signer worker is running for this account.** No committed launcher exists (gateway `signer`/`serve` are E04-T02), so E02 or E04 must supply it. It has been up for 241 s and logged the end of its quarantine. Do not restart it.
-3. Fee and collateral references rotated after A7, the same as the signer's pool. Note every input A7 consumed, including its account state.
+2. **The E02 signer is running for this account:** `signer-launch.mjs config` after the pool rotation, then `start` as the signer user ([engine runbook](../engine/README.md)). `start` begins a 241 s quarantine; do not restart it. The script asks for its status itself and requests no quote unless the answer is an authentic `READY`.
+3. `signer-config.json` carries the post-A7 fee and collateral references; the script uses that same pool. Note every input A7 consumed, including its account state.
 4. The mandate is unexpired, and no earlier attempt on this account is unresolved.
 5. Recheck the [dependency conditions](../../planning/decisions/F0-dependencies.md). `npm ci && just build`.
 6. Run as the gateway OS user. State directory: absolute, owned by that user, mode 0700, outside every checkout, and **the same one** for the probe and the fallback.
@@ -59,12 +59,10 @@ One script for both paths; `WP_PROBE_MODE` is `probe` or `direct`. It reads no d
 | Variable | Value |
 |---|---|
 |`WP_PROBE_DIR`|state directory|
-|`WP_SIGNER_SOCKET`, `WP_SIGNER_LAYOUT`|signer socket; JSON `{signerUid,gatewayUid,agentUid,ipcGid,directory}`|
+|`WP_SIGNER_CONFIG`|installed `$WP_E02P_ROOT/signer/signer-config.json` (layout, pool, `ttlSlots`)|
 |`WP_E02P_ALLOCATION`, `WP_OWNER_DESCRIPTOR`|public allocation (genesis, checkpoint) and A4 descriptor|
-|`WP_FEE_REFS`, `WP_COLLATERAL_REF`, `WP_SPENT_INPUTS`|comma-separated refs; current pool; inputs A7 consumed|
-|`WP_TTL_SLOTS`|no more than the signer's `ttlSlots`; 90 fits the quote|
+|`WP_SPENT_INPUTS`|comma-separated inputs A7 consumed|
 |`BLOCKFROST_PROJECT_ID`|secret, set in this shell only|
-|`WP_SIGNER_READY`|set to `yes` only after the signer's quarantine-ended line|
 |`WP_DIRECT_AUTHORIZATION`|direct mode only: lead's ledger reference|
 |`WP_SETTLE_AUTHORIZATION`|**leave unset**; only a separate lead settlement approval allows it|
 
@@ -72,27 +70,29 @@ One script for both paths; `WP_PROBE_MODE` is `probe` or `direct`. It reads no d
 node --input-type=module <<'JS'
 import {readFileSync} from 'node:fs';
 import {createHash,randomUUID} from 'node:crypto';
-import {createBlockfrostProvider,createScriptSource,createEngineRuntime} from '@warppact/engine';
+import {createBlockfrostProvider,createScriptSource,createEngineRuntime,querySignerStatus} from '@warppact/engine';
 import {createSignerClient,prepareSignerEnvironment} from '@warppact/gateway';
+import {dirname,join} from 'node:path';
 import {runProbe,runDirectFallback,reconcileProbe,checkDelivery,hostedVerifier,hostedSettler,createQuote,createParameterReport,PROBE_TERMS} from '@warppact/commerce';
 const need=name=>{const value=process.env[name];if(!value)throw new Error('refused: '+name+' is not set');return value;};
 const json=path=>JSON.parse(readFileSync(path,'utf8'));
 const mode=need('WP_PROBE_MODE'),directory=need('WP_PROBE_DIR');
 if(mode!=='probe'&&mode!=='direct')throw new Error('refused: WP_PROBE_MODE is probe or direct');
-const a=json(need('WP_E02P_ALLOCATION')),descriptor=json(need('WP_OWNER_DESCRIPTOR'));
+const a=json(need('WP_E02P_ALLOCATION')),descriptor=json(need('WP_OWNER_DESCRIPTOR')),signerConfig=json(need('WP_SIGNER_CONFIG'));
+const socketPath=join(signerConfig.layout.directory,'signer.sock'),statusPath=join(dirname(socketPath),'signer-status.sock');
 const provider=createBlockfrostProvider({network:'preprod',baseUrl:'https://cardano-preprod.blockfrost.io/api/v0',genesisHash:a.genesisHash,checkpoint:a.checkpoint,
   projectId:need('BLOCKFROST_PROJECT_ID'),genesis:{networkMagic:1,systemStartMs:'1654041600000',epochLength:432000,slotLengthMs:'1000'},
-  era:{zeroTimeMs:'1655769600000',zeroSlot:'86400',slotLengthMs:'1000',ttlSlots:need('WP_TTL_SLOTS')}});
+  era:{zeroTimeMs:'1655769600000',zeroSlot:'86400',slotLengthMs:'1000',ttlSlots:signerConfig.era.ttlSlots}});
 const blueprint=readFileSync('blueprint/warppact-v1.json','utf8');
 const scripts=await createScriptSource({blueprint,blueprintHash:createHash('sha256').update(blueprint).digest('hex'),network:'preprod',genesisHash:provider.genesisHash});
-const {ipcSecret}=prepareSignerEnvironment('gateway',json(need('WP_SIGNER_LAYOUT')));
+// ipc.key beside the sockets, read as the gateway user after the layout preflight.
+const {ipcSecret}=prepareSignerEnvironment('gateway',signerConfig.layout);
 const clock=()=>BigInt(Date.now());
 const {wallet}=createEngineRuntime({ownerKeyHash:descriptor.ownerKeyHash,provider,scripts,descriptors:[descriptor],clock,
-  signer:createSignerClient({socketPath:need('WP_SIGNER_SOCKET'),secret:ipcSecret}),
-  delegateFunds:{feeRefs:need('WP_FEE_REFS').split(','),collateralRef:need('WP_COLLATERAL_REF')}});
+  signer:createSignerClient({socketPath,secret:ipcSecret}),delegateFunds:signerConfig.pool});
 let report;
 const options={wallet,directory,accountId:descriptor.accountId,spentInputs:need('WP_SPENT_INPUTS').split(','),clock,
-  signerReady:async()=>need('WP_SIGNER_READY')==='yes',
+  signerStatus:()=>querySignerStatus({socketPath:statusPath,secret:ipcSecret}),
   report:()=>report,
   requestQuote:async()=>{report=createParameterReport(json(directory+'/snapshot.json'));
     return createQuote(randomUUID(),{payTo:PROBE_TERMS.payTo,amount:PROBE_TERMS.amount},clock());}};
