@@ -257,7 +257,6 @@
     "tools/ownership/check.test.mjs": "lead",
     "tools/ownership/clean.mjs": "lead",
     "tools/ownership/imports.mjs": "lead",
-    "tools/ownership/imports.test.mjs": "lead",
     "tools/ownership/inventory.mjs": "lead",
     "tools/ownership/operator.test.mjs": "lead",
     "tools/ownership/policy.mjs": "lead",
