@@ -7,7 +7,7 @@
 // Safety shape: fresh build -> offline verification of the exact body -> "SIGN <txId16>" -> signed-body/witness check ->
 // "SUBMIT <txId16>" -> durable 0600 attempt marker -> exactly one submit (no retry) -> depth >= 2 -> public descriptor.
 import {createHash,createPublicKey,verify} from 'node:crypto';
-import {closeSync,existsSync,fsyncSync,ftruncateSync,openSync,readFileSync,writeFileSync} from 'node:fs';
+import {closeSync,existsSync,fsyncSync,ftruncateSync,lstatSync,openSync,readFileSync,writeFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {pathToFileURL} from 'node:url';
@@ -128,6 +128,7 @@ export function verifySet({draft,inputCbor,collateralCbor,stateCbor,action,accou
   if(body.mint()?.size?.())bad('Set must not mint');
   const stateIn=known.get(account.stateRef);
   commonChecks({tx,body,draft,inputs:feeInputs,known,outs,bad,ok,report,expect,redeemerTag:0,nowSlot,extraInput:stateIn.value.lovelace});
+  ok('inputs',inputs);ok('collateral',collateral);ok('stateOutput',{address:expect.scriptAddress,lovelace:state.amount().coin().toString(),marker});
   ok('successorDatumCbor',datum);ok('stateRef',account.stateRef);
   return report;
 }
@@ -342,21 +343,36 @@ export async function confirmCreate(o) {
   return {txId:marker.txId,descriptor,descriptorPath};
 }
 
+// Operator helper: stamp expiryMs = now + 48 h into the grant file (outside the repo, kept 0600) and print it in UTC.
+// Run right before diagnose-set and again right before set, because the approved expiry is 48 h from the set run.
+export const GRANT_EXPIRY_MS=172800000;
+export function setGrantExpiry(path,nowMs=Date.now()) {
+  const full=resolve(path),repoRoot=resolve(import.meta.dirname,'../..');
+  if(full===repoRoot||full.startsWith(repoRoot+'/'))stop('INVALID_INPUT','The grant file must be outside the repository');
+  const st=lstatSync(full);
+  if(!st.isFile()||st.isSymbolicLink()||(st.mode&0o077)!==0)stop('INVALID_INPUT','The grant file must be a regular file with mode 0600');
+  const grant=JSON.parse(readFileSync(full,'utf8'));
+  if(typeof grant!=='object'||grant===null||!('expiryMs' in grant))stop('INVALID_GRANT','The grant file has no expiryMs field');
+  grant.expiryMs=String(BigInt(nowMs)+BigInt(GRANT_EXPIRY_MS));
+  writeFileSync(full,JSON.stringify(grant,null,1));
+  const line='expiryMs '+grant.expiryMs+' = '+new Date(Number(grant.expiryMs)).toISOString()+' (now + 48 h)';
+  console.log(line);
+  return line;
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // A5 Set (prepared; not run until the TL approves a grant file)
 // ---------------------------------------------------------------------------------------------------------------
-export async function runSet(o) {
-  const out=o.out??(()=>{}),expectedOwner=o.expectedOwnerKeyHash??EXPECTED_OWNER_PKH;
-  const markerPath=join(o.runtimeDir,'e02p-a5-attempt.json');
-  if(existsSync(markerPath))stop('RECONCILE_REQUIRED',reconcileInstructions(markerPath,JSON.parse(readFileSync(markerPath,'utf8'))));
+// Fresh unsigned Set, built and verified exactly as `set` does. Needs no key; used by `set` and the read-only `diagnose-set`.
+async function prepareSet(o,expectedOwner) {
   const a=o.allocation;
-  if(deriveSigningKeyHash(o.keyMaterial)!==expectedOwner)stop('INVALID_INPUT','The signing key does not derive the expected owner key hash');
   const ownerKeyHash=hex(v.addressBytes(a.ownerAddress).slice(1,29));
   if(ownerKeyHash!==expectedOwner)stop('INVALID_INPUT','The allocation owner is not the expected owner');
   const delegateKeyHash=hex(blake.blake2b(Buffer.from(a.delegateVkeyCborHex.slice(4),'hex'),undefined,28));
   const grant=validateGrant(o.grant,{ownerKeyHash,delegateKeyHash,expectedDelegatePrefix:o.expectedDelegatePrefix,nowMs:o.clock().toString()});
   const refs=[grant.feeRef,grant.collateralRef];
-  if(refs.some(r=>r===a.ownerFeeHeadroomRef||r===o.manifest.e07dAccountRef||r===o.manifest.e07dSeedRef))stop('INVALID_INPUT','The grant names a preserved or E07-D reference');
+  // Preserved: the owner fee headroom, the E07-D account and seed, and the delegate's own Pay UTxOs (the allocation's feeRef and collateralRef).
+  if(refs.some(r=>r===a.ownerFeeHeadroomRef||r===a.feeRef||r===a.collateralRef||r===o.manifest.e07dAccountRef||r===o.manifest.e07dSeedRef))stop('INVALID_INPUT','The grant names a preserved, delegate Pay or E07-D reference');
   const descriptor=v.schemas.descriptor.parse(o.descriptor);
   if(descriptor.ownerKeyHash!==ownerKeyHash||descriptor.seedRef!==a.seedRef)stop('INVALID_INPUT','The descriptor is not this owner and seed');
   const ownerAddress=v.enterpriseAddress(ownerKeyHash);
@@ -374,8 +390,17 @@ export async function runSet(o) {
     expect:{ownerAddress,ownerKeyHash,accountId:descriptor.accountId,feeRefs:[grant.feeRef],collateralRef:grant.collateralRef,ownerFeeHeadroomRef:a.ownerFeeHeadroomRef,
       ownerCollateralRef:a.ownerCollateralRef,e07dSeedRef:o.manifest.e07dSeedRef,e07dScriptHash:o.manifest.e07dScriptHash,scriptHash:instance.scriptHash,
       scriptAddress:instance.address,upperTimeMs}});
+  return {runtime,built,report,descriptor,account,grant,ownerKeyHash,instance,action};
+}
+
+export async function runSet(o) {
+  const out=o.out??(()=>{}),expectedOwner=o.expectedOwnerKeyHash??EXPECTED_OWNER_PKH;
+  const markerPath=join(o.runtimeDir,'e02p-a5-attempt.json');
+  if(existsSync(markerPath))stop('RECONCILE_REQUIRED',reconcileInstructions(markerPath,JSON.parse(readFileSync(markerPath,'utf8'))));
+  if(deriveSigningKeyHash(o.keyMaterial)!==expectedOwner)stop('INVALID_INPUT','The signing key does not derive the expected owner key hash');
+  const {runtime,built,report,descriptor,account,grant,ownerKeyHash}=await prepareSet(o,expectedOwner);
   out('A5 Set, fresh build verified. Grant: '+JSON.stringify({limit:grant.limit,cap:grant.cap,delegate:grant.delegate,merchant:grant.merchant,expiryMs:grant.expiryMs}));
-  summaryLines(report,{accountId:descriptor.accountId,signer:ownerKeyHash}).forEach(out);
+  summaryLines(report,{accountId:descriptor.accountId,signer:ownerKeyHash,expiryUtc:new Date(Number(grant.expiryMs)).toISOString()}).forEach(out);
   const sent=await signAndSubmit({kind:'Set',draft:built.draft,runtime,keyMaterial:o.keyMaterial,ownerKeyHash,prompt:o.prompt,out,runtimeDir:o.runtimeDir,provider:o.provider,markerName:'e02p-a5-attempt.json',signWitness:o.signWitness});
   const confirmed=await pollUntil(async()=>{const next=await runtime.owner.read(descriptor.accountId);
     return next.confidence==='confirmed'&&next.policy.enabled===true&&next.policy.delegateKeyHash===grant.delegate&&next.policy.cap===grant.cap&&next.policy.ceiling===grant.limit&&
@@ -386,20 +411,43 @@ export async function runSet(o) {
   return {txId:sent.txId};
 }
 
+// Read-only A5 preview: no key, no prompt, no submit. Same build and verification as `set`, plus one evaluation-only POST.
+export async function diagnoseSet(o) {
+  const out=o.out??(()=>{}),expectedOwner=o.expectedOwnerKeyHash??EXPECTED_OWNER_PKH;
+  const markerPath=join(o.runtimeDir,'e02p-a5-attempt.json');
+  if(existsSync(markerPath))stop('RECONCILE_REQUIRED','A live A5 attempt marker exists, so diagnose-set refuses. '+reconcileInstructions(markerPath,JSON.parse(readFileSync(markerPath,'utf8'))));
+  const steps=o.provider.identityProbe?await o.provider.identityProbe():[];
+  for(const step of steps)out('identity '+step.path+': '+(step.ok?'ok':'FAILED '+JSON.stringify(sanitizeDiagnostic(step.diagnostic))));
+  const {built,report,descriptor,account,grant,ownerKeyHash}=await prepareSet(o,expectedOwner);
+  out('fresh Set built and verified (nothing was signed or sent). Grant: '+JSON.stringify({limit:grant.limit,cap:grant.cap,delegate:grant.delegate,merchant:grant.merchant,expiryMs:grant.expiryMs,
+    feeRef:grant.feeRef,collateralRef:grant.collateralRef}));
+  summaryLines(report,{accountId:descriptor.accountId,signer:ownerKeyHash,spentStateRef:account.stateRef,expiryUtc:new Date(Number(grant.expiryMs)).toISOString()}).forEach(out);
+  let evaluation;
+  try {
+    const ctx=await o.provider.context(),actions=await ctx.environment.evaluator.evaluateTx(built.draft.unsignedTxCborHex); // evaluation only, one POST, no retry
+    evaluation=actions.map(x=>({tag:x.tag,index:x.index,mem:x.budget.mem,steps:x.budget.steps}));
+    out('evaluation ex-units: '+JSON.stringify(evaluation));
+  } catch(error) {
+    evaluation={failed:sanitizeDiagnostic(error?.diagnostic)??{reason:'evaluation failed without a diagnostic'}};
+    out('evaluation FAILED: '+JSON.stringify(evaluation.failed));
+  }
+  return {identity:steps.map(step=>({path:step.path,ok:step.ok,diagnostic:sanitizeDiagnostic(step.diagnostic)})),report,evaluation,grant};
+}
+
 // ---------------------------------------------------------------------------------------------------------------
-// CLI: operator shell only. Usage: node verification/E02/owner-keyfile.mjs create | confirm | diagnose | set --grant FILE
+// CLI: operator shell only. Usage: node verification/E02/owner-keyfile.mjs create | confirm | diagnose | diagnose-set --grant FILE | set --grant FILE
 // Env: WP_E02P_ALLOCATION, WP_OWNER_KEY_FILE (0600, outside repo), WP_RUNTIME_DIR (outside repo), BLOCKFROST_PROJECT_ID (never printed),
 //      WP_OWNER_DESCRIPTOR (set only). The module itself is never imported with side effects.
 // ---------------------------------------------------------------------------------------------------------------
 export async function main(argv=process.argv.slice(2),env=process.env) {
   const action=argv[0];
-  if(!['create','set','confirm','diagnose'].includes(action))stop('INVALID_INPUT','Usage: owner-keyfile.mjs create | confirm | diagnose | set --grant FILE');
+  if(!['create','set','confirm','diagnose','diagnose-set'].includes(action))stop('INVALID_INPUT','Usage: owner-keyfile.mjs create | confirm | diagnose | diagnose-set --grant FILE | set --grant FILE');
   const need=n=>env[n]?.trim()||stop('INVALID_INPUT',n+' is not set');
   const repoRoot=resolve(import.meta.dirname,'../..');
   const allocation=JSON.parse(readFileSync(need('WP_E02P_ALLOCATION'),'utf8')),projectId=need('BLOCKFROST_PROJECT_ID');
   const runtimeDir=resolve(need('WP_RUNTIME_DIR'));
   if(runtimeDir===repoRoot||runtimeDir.startsWith(repoRoot+'/'))stop('INVALID_INPUT','WP_RUNTIME_DIR must be outside the repository');
-  const keyMaterial=action==='confirm'||action==='diagnose'?null:loadExternalSigningKey(need('WP_OWNER_KEY_FILE'),repoRoot,EXPECTED_OWNER_PKH); // confirm and diagnose load no key
+  const keyMaterial=action==='confirm'||action==='diagnose'||action==='diagnose-set'?null:loadExternalSigningKey(need('WP_OWNER_KEY_FILE'),repoRoot,EXPECTED_OWNER_PKH); // confirm, diagnose and diagnose-set load no key
   const blueprint=readFileSync(join(repoRoot,'blueprint/warppact-v1.json'),'utf8'),blueprintHash=sha256(blueprint);
   if(blueprintHash!==REVIEWED_BLUEPRINT_SHA256)stop('INVALID_INPUT','The blueprint is not the G1 publication');
   const m=JSON.parse(readFileSync(join(repoRoot,'release/preprod/manifest-v1.json'),'utf8'));
@@ -414,6 +462,13 @@ export async function main(argv=process.argv.slice(2),env=process.env) {
   const scripts=await createScriptSource({blueprint,blueprintHash,network:'preprod',genesisHash:provider.genesisHash});
   if(action==='diagnose') {
     await diagnoseCreate({allocation,manifest,provider,scripts,clock:()=>BigInt(Date.now()),runtimeDir,out:l=>console.error(l)});
+    return;
+  }
+  if(action==='diagnose-set') {
+    const grantPath=argv[argv.indexOf('--grant')+1];
+    if(argv.indexOf('--grant')<0||!grantPath)stop('INVALID_INPUT','diagnose-set requires --grant FILE');
+    await diagnoseSet({allocation,manifest,provider,scripts,clock:()=>BigInt(Date.now()),runtimeDir,out:l=>console.error(l),
+      grant:JSON.parse(readFileSync(resolve(grantPath),'utf8')),descriptor:JSON.parse(readFileSync(need('WP_OWNER_DESCRIPTOR'),'utf8'))});
     return;
   }
   const {createInterface}=await import('node:readline/promises');

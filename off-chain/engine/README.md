@@ -608,6 +608,31 @@ The marker also holds the public descriptor. If the process dies after submit or
 
 If an attempt marker exists, the CLI refuses to build or submit and prints the read-only reconcile steps. If the transaction is seen, wait for depth and stop. If it is not seen, the ttl slot has passed and the seed is still unspent, the operator may move the marker to an archive name by hand (never delete it) and start a new, separately approved attempt. The exit status is 2 for a declined prompt or invalid input and 1 for any other failure.
 
+**A5 preparation (read-only preview).** `diagnose-set` builds the unsigned Set through the same `prepareSet` code as `set`, runs the same `verifySet`, and prints: the txId, the spent account state and inputs, the collateral, the successor value and datum hex, the grant fields with the expiry in UTC, the fee, the collateral at risk, the validity, and one evaluation-only `POST /utils/txs/evaluate` (SPEND redeemer execution units). It loads no key, asks nothing, never submits, and refuses if a live A5 marker exists. `set` and `diagnose-set` refuse a grant that names the owner fee headroom, the E07-D account or seed, or the delegate's own Pay UTxOs (the allocation's `feeRef` and `collateralRef`).
+
+The grant file lives outside the repository with mode 0600. The approved expiry is 48 hours (172,800,000 ms) from the `set` run, so stamp it right before `diagnose-set` and again right before `set`. The helper prints the result in UTC. A fresh draft carries `expiryMs` `"0"`, which validation refuses, so nothing runs by accident. Consequence of the duration: payments must end before the expiry, and after it only a new owner Set (another owner fee) re-enables payment. 2 h leaves little room for the A6/A7 steps. 48 h covers them with margin, but the delegate's authority (at most the 10 tADA ceiling and the 3 tADA cap) stays open longer unless the owner revokes it.
+
+```sh
+# Operator shell. Pin the reviewed revision and files first (values come from the lead's message).
+test "$(git rev-parse HEAD)" = "$WP_PINNED_SHA" || { echo 'wrong revision'; exit 1; }
+test "$(shasum -a 256 verification/E02/owner-keyfile.mjs | cut -d' ' -f1)" = "$WP_PINNED_KEYFILE_SHA256" || { echo 'owner-keyfile.mjs differs'; exit 1; }
+test "$(shasum -a 256 off-chain/engine/src/blockfrost.ts | cut -d' ' -f1)" = "$WP_PINNED_PROVIDER_SHA256" || { echo 'blockfrost.ts differs'; exit 1; }
+npm ci && node_modules/typescript/bin/tsc -p shared/v1 && npm run build -w @warppact/engine
+export WP_E02P_ALLOCATION="$HOME/warppact-ops/e02p-allocation.json"
+export WP_RUNTIME_DIR="$HOME/warppact-ops/e02p-runtime"
+export WP_OWNER_DESCRIPTOR="$WP_RUNTIME_DIR/e02p-descriptor.json"
+export WP_A5_GRANT="$HOME/warppact-ops/e02p-a5-grant.json"      # copy of the reviewed draft, 0600, outside the repo
+[ -n "$BLOCKFROST_PROJECT_ID" ] || { printf 'Blockfrost key: '; read -rs BLOCKFROST_PROJECT_ID; echo; export BLOCKFROST_PROJECT_ID; }
+# 1. Preview (read-only; no key):
+node -e "import('./verification/E02/owner-keyfile.mjs').then(m=>m.setGrantExpiry(process.argv[1]))" "$WP_A5_GRANT"
+node verification/E02/owner-keyfile.mjs diagnose-set --grant "$WP_A5_GRANT"
+# 2. Only after the TL's A5 authorization. Re-stamp the expiry, then sign and submit (needs WP_OWNER_KEY_FILE, 0600, outside the repo):
+node -e "import('./verification/E02/owner-keyfile.mjs').then(m=>m.setGrantExpiry(process.argv[1]))" "$WP_A5_GRANT"
+export WP_OWNER_KEY_FILE="<absolute path to owner.skey>"
+node verification/E02/owner-keyfile.mjs set --grant "$WP_A5_GRANT"
+unset BLOCKFROST_PROJECT_ID
+```
+
 **A5 Set is prepared and not authorized.** `node verification/E02/owner-keyfile.mjs set --grant <file>` uses the same flow, markers (`e02p-a5-attempt.json`) and prompts, plus `WP_OWNER_DESCRIPTOR` (the public descriptor from A4). There is no default grant. The file must be exactly `limit`, `cap`, `delegate`, `merchant`, `expiryMs`, `feeRef` and `collateralRef`. Validation: `0 < cap ≤ limit`; delegate equals the allocated delegate key hash and starts `40bb7bf2`; merchant is a payment-key address that differs from the owner and delegate; expiry is at least one hour in the future; `feeRef` and `collateralRef` are distinct plain-ADA owner UTxOs and never the preserved fee headroom or an E07-D reference. Do not run it until the TL approves the grant file at A5.
 
 ## E02-P Preprod account provisioning on H1: operator runbook

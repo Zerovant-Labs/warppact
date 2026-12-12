@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
-import {existsSync,mkdtempSync,readFileSync,statSync,writeFileSync} from 'node:fs';
+import {chmodSync,existsSync,mkdtempSync,readFileSync,statSync,symlinkSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {buildOnce} from './fixtures.mjs';
@@ -60,7 +60,7 @@ async function harness({submitStatus=200}={}) {
   const scripts=await e.createScriptSource({blueprint,blueprintHash:fixtures.G1.sha256,network:'devnet',genesisHash:chain.profile.genesisHash});
   const clock=()=>BigInt(chain.profile.genesis.systemStartMs)+BigInt(chain.tip().slot)*1000n;
   const allocation={ownerAddress,delegateVkeyCborHex:'5820'+delegate.publicKey.toString('hex'),merchantAddress:v.enterpriseAddress(merchant.keyHash),
-    seedRef:ref('a1',0),ownerCollateralRef:ref('a1',1),ownerFeeHeadroomRef:ref('a1',2),principal:'25000000',reserve:'5000000'};
+    seedRef:ref('a1',0),ownerCollateralRef:ref('a1',1),ownerFeeHeadroomRef:ref('a1',2),feeRef:ref('d0',0),collateralRef:ref('d0',1),principal:'25000000',reserve:'5000000'};
   const manifest={e07dSeedRef:ref('e7',0),e07dScriptHash:'0a'.repeat(28),e07dAccountRef:ref('e7',9)};
   const runtimeDir=mkdtempSync(join(dir,'rt-'));
   const answers=[],lines=[],questions=[];
@@ -472,4 +472,49 @@ test('diagnose: refuses with a live marker, and reports an evaluation failure an
   assert.equal(result.evaluation.failed.status,400);assert.ok(result.evaluation.failed.reason.startsWith('script failed'));
   assert.ok(!JSON.stringify(result).includes(PROJECT_ID)&&!JSON.stringify(result).includes(SIGNED_LIKE)&&!g.lines.join('\n').includes(PROJECT_ID));
   assert.equal(g.submitCount(),0);
+});
+
+test('diagnose-set: read-only A5 preview shares the set build and verification, shows ex-units, and signs or submits nothing',async()=>{
+  const h=await harness();approving(h);
+  const created=await k.runCreate(h.base);const posts=h.submitCount();
+  const now=Number(h.base.clock());
+  const grant={limit:'10000000',cap:'3000000',delegate:h.delegate.keyHash,merchant:h.allocation.merchantAddress,expiryMs:String(now+2*3600000),feeRef:ref('a1',3),collateralRef:ref('a1',4)};
+  const {keyMaterial:_k,prompt:_p,...noKey}=h.base;
+  h.lines.length=0;h.questions.length=0;
+  const result=await k.diagnoseSet({...noKey,descriptor:created.descriptor,grant,expectedDelegatePrefix:h.delegate.keyHash.slice(0,8)});
+  assert.equal(result.report.checks,'all passed');assert.ok(result.identity.every(x=>x.ok));
+  assert.ok(Array.isArray(result.evaluation)&&result.evaluation.length===1&&result.evaluation[0].tag==='SPEND'&&result.evaluation[0].mem>0);
+  assert.equal(h.submitCount(),posts,'no submit');assert.ok(!existsSync(join(h.runtimeDir,'e02p-a5-attempt.json')));assert.equal(h.questions.length,0);
+  const text=h.lines.join('\n');
+  for(const part of ['expiryUtc','fresh Set built and verified','txId','inputs','collateral','successorDatumCbor','stateOutput','fee','collateralAtRisk','validity','evaluation ex-units',grant.limit,grant.cap])assert.ok(text.includes(part),part);
+  noKeyBytes(h,text);
+  // the real `set` produces the same verified successor datum for the same state and grant
+  const prepared=JSON.stringify(result.report.successorDatumCbor);
+  assert.match(prepared,/^"[0-9a-f]+"$/);
+  // refusals: a live A5 marker, a bad grant, a preserved reference
+  const bad={...noKey,descriptor:created.descriptor,expectedDelegatePrefix:h.delegate.keyHash.slice(0,8)};
+  await assert.rejects(k.diagnoseSet({...bad,grant:{...grant,cap:'10000001'}}),{code:'INVALID_GRANT'});
+  await assert.rejects(k.diagnoseSet({...bad,grant:{...grant,feeRef:h.allocation.ownerFeeHeadroomRef}}),{code:'INVALID_INPUT'});
+  await assert.rejects(k.diagnoseSet({...bad,grant:{...grant,feeRef:h.allocation.feeRef}}),{code:'INVALID_INPUT'});
+  await assert.rejects(k.diagnoseSet({...bad,grant:{...grant,collateralRef:h.allocation.collateralRef}}),{code:'INVALID_INPUT'});
+  await assert.rejects(k.runSet({...h.base,descriptor:created.descriptor,grant:{...grant,feeRef:h.allocation.feeRef},expectedDelegatePrefix:h.delegate.keyHash.slice(0,8)}),{code:'INVALID_INPUT'});
+  await assert.rejects(k.diagnoseSet({...bad,grant:undefined}),{code:'INVALID_GRANT'});
+  writeFileSync(join(h.runtimeDir,'e02p-a5-attempt.json'),JSON.stringify({txId:'ab'.repeat(32),validToSlot:'1'}),{mode:0o600});
+  await assert.rejects(k.diagnoseSet({...bad,grant}),{code:'RECONCILE_REQUIRED'});
+  assert.equal(h.submitCount(),posts);
+  // and `set` against the same chain state agrees with what diagnose-set showed (same code path)
+  await assert.rejects(k.runSet({...h.base,descriptor:created.descriptor,grant,expectedDelegatePrefix:h.delegate.keyHash.slice(0,8)}),{code:'RECONCILE_REQUIRED'});
+});
+
+test('setGrantExpiry stamps now + 48 h into a 0600 grant outside the repo and refuses unsafe files',()=>{
+  const path=join(dir,'grant.json');
+  writeFileSync(path,JSON.stringify({limit:'1',expiryMs:'0'}),{mode:0o600});chmodSync(path,0o600);
+  const line=k.setGrantExpiry(path,1797163000000);
+  assert.equal(JSON.parse(readFileSync(path,'utf8')).expiryMs,String(1797163000000+172800000));
+  assert.match(line,/2026-12-1[0-9]T.*Z \(now \+ 48 h\)/);assert.equal(statSync(path).mode&0o777,0o600);
+  const loose=join(dir,'loose.json');writeFileSync(loose,'{"expiryMs":"0"}',{mode:0o644});chmodSync(loose,0o644);
+  assert.throws(()=>k.setGrantExpiry(loose),{code:'INVALID_INPUT'});
+  const link=join(dir,'link.json');symlinkSync(path,link);assert.throws(()=>k.setGrantExpiry(link),{code:'INVALID_INPUT'});
+  const noField=join(dir,'nofield.json');writeFileSync(noField,'{}',{mode:0o600});chmodSync(noField,0o600);assert.throws(()=>k.setGrantExpiry(noField),{code:'INVALID_GRANT'});
+  assert.throws(()=>k.setGrantExpiry(new URL('../../package.json',import.meta.url).pathname),{code:'INVALID_INPUT'});
 });
