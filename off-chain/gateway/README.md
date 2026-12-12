@@ -2,7 +2,7 @@
 
 Owner E04, WP-PLAN-R2. Local, single-instance agent gateway: scoped authentication, durable operations in SQLite, an isolated signer socket and chain reconciliation. The ledger remains the authority; the gateway only narrows what an agent may ask for.
 
-**Status: E04-T02, real wallet, no merchant.** `serve` runs the gateway over E02's wallet engine and Blockfrost provider, and `signer` runs E02's delegate signer. Only direct payments work; x402 requests get `COMMERCE_UNAVAILABLE` until E04-T03. Tested on a local Blockfrost-shaped chain with the published validator. Not yet run against Preprod.
+**Status: E04-T03 code, real wallet, direct ADA merchant.** `serve` runs the gateway over E02's wallet engine and Blockfrost provider, and `signer` runs E02's delegate signer. Only direct payments work. x402 is incomplete (P0-07): x402 requests get `COMMERCE_UNAVAILABLE`. Tested on a local Blockfrost-shaped chain with the published validator. Not yet run against Preprod.
 
 ## Agent API
 
@@ -25,6 +25,17 @@ Rules a client must follow:
 - `reconciliation_required` means the outcome is unknown. Poll; do not pay again.
 - One unresolved attempt per account. Others get `BUSY`.
 - Payment (`phase`) and delivery (`delivery`) are separate facts.
+
+## Buying the report with a direct payment
+
+A direct payment of exactly 2000000 lovelace to the reference merchant (`PROBE_TERMS` in `@warppact/commerce`) buys `report-v1`, the current Preprod protocol parameters. This is the direct ADA fallback (decision D13), not x402.
+
+1. Before signing, the merchant freezes the report. If it cannot, the request ends with `COMMERCE_UNAVAILABLE` and nothing is paid.
+2. The operation shows `delivery: waiting`. After the payment is confirmed the merchant reads the chain itself and releases the frozen bytes. The receipt then has `delivery: delivered`, `resourceId`, `resourceHash` and `resource`.
+3. A lost merchant answer leaves the payment `confirmed` and the delivery `waiting`. It is asked again on every pass. The account is free for other payments.
+4. After a rollback the delivery is `disputed` and the delivered bytes stay in the receipt.
+
+Any other amount or destination is a plain payment with `delivery: none`. The merchant runs inside the gateway process and keeps its records in `merchant/` beside the database. It never receives signed bytes.
 
 ## Owner activity (read-only)
 
@@ -85,4 +96,4 @@ Generate a delegate key under `umask 077` or write it with `writeSecretFile`; ne
 
 ## Checks
 
-`node --test verification/E04/E04-T01.test.mjs` (local fixtures, no chain) and `node --test verification/E04/E04-T02.test.mjs` (real engine and signer, local chain, needs pinned Aiken). Both need Linux or macOS and a non-root user.
+`node --test verification/E04/E04-T01.test.mjs` (local fixtures, no chain) and `node --test verification/E04/E04-T02.test.mjs` (real engine and signer, local chain, needs pinned Aiken). `verification/E04/E04-T03.test.mjs` adds the merchant in the same way. All need Linux or macOS and a non-root user.

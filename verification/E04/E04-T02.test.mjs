@@ -4,101 +4,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {generateKeyPairSync,randomBytes} from 'node:crypto';
-import {mkdtempSync,rmSync} from 'node:fs';
-import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import * as chainFixtures from '../E02/fixtures.mjs';
 await chainFixtures.buildOnce();
-const v=await import('../../shared/v1/dist/index.js');
 const testing=await import('@warppact/v1/testing');
-const e=await import('../../off-chain/engine/dist/index.js');
 const g=await import('../../off-chain/gateway/dist/index.js');
-const scripted=await import('./fixtures.mjs');
+const scripted=await import('./fixtures.mjs'),{scratch,setupLive:setup}=scripted;
 const {deserializeTx}=await import('@meshsdk/core-cst');
-const {blake2b}=await import('blakejs');
 
 const ADA=1000000n,merchant=testing.intent.payTo;
 const pay=(amount=2n*ADA,payTo=merchant)=>({kind:'direct',amount:String(amount),payTo,asset:'lovelace'});
 const code=expected=>error=>error?.code===expected;
-const scratch=t=>{const dir=mkdtempSync(join(tmpdir(),'wp-e04t02-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));return dir;};
 
-function delegateKey() {
-  const pair=generateKeyPairSync('ed25519');
-  const raw=name=>Buffer.from((name==='x'?pair.publicKey:pair.privateKey).export({format:'jwk'})[name],'base64url');
-  return {keyHash:Buffer.from(blake2b(raw('x'),undefined,28)).toString('hex'),
-    envelope:Buffer.from(JSON.stringify({type:'PaymentSigningKeyShelley_ed25519',cborHex:'5820'+raw('d').toString('hex')}))};
-}
-
-/** A granted account, a delegate pool, a signer behind its socket and a gateway served over HTTP. */
-async function setup(t,{fees=[5n*ADA],collateral=5n*ADA,quarantined=false,settledIntervalMs=0,signerTimes={}}={}) {
-  const dir=scratch(t),key=delegateKey();
-  const payer=await chainFixtures.fixturePayer(e,v,testing,{dir,delegateKeyHash:key.keyHash}),{chain,descriptor,scripts,clock,delegateAddress}=payer;
-  const fund=(hash,amounts)=>chain.addTx({hash,outputs:amounts.map(amount=>({address:delegateAddress,amount}))});
-  const ada=q=>[{unit:'lovelace',quantity:String(q)}];
-  fund('d1'.repeat(32),[collateral,...fees].map(x=>typeof x==='bigint'?ada(x):x));
-  const mine=(n=2)=>{for(let i=0;i<n;i++)chain.block(chain.tip().slot+1);};
-  mine();
-  const pool={feeRefs:fees.map((_,i)=>'d1'.repeat(32)+'#'+(i+1)),collateralRef:'d1'.repeat(32)+'#0'};
-
-  // land: the ledger takes the bytes; answer: the sender hears about it.
-  const submits=[],net={land:true,answer:true,reads:0};
-  const apply=hex=>{
-    const tx=deserializeTx(hex),body=tx.body(),id=String(tx.getId());
-    if(!chain.txs.has(id))chain.addTx({hash:id,inputs:body.inputs().values().map(i=>({ref:i.transactionId()+'#'+Number(i.index())})),
-      outputs:body.outputs().map(o=>({address:o.address().toBech32(),inline_datum:o.datum()?.asInlineData()?.toCbor()??null,
-        amount:[...ada(o.amount().coin()),...[...(o.amount().multiasset()?.entries()??[])].map(([unit,q])=>({unit:String(unit),quantity:String(q)}))]}))});
-    return id;
-  };
-  const provider=e.createBlockfrostProvider({...chain.profile,async fetch(url,init={}){
-    if(!String(url).endsWith('/tx/submit')){net.reads++;return chain.fetch(url,init);}
-    submits.push(String(init.body));
-    const id=net.land?apply(String(init.body)):deserializeTx(String(init.body)).getId();
-    if(!net.answer)throw new Error('connection reset');
-    return new Response(JSON.stringify(String(id)),{headers:{'content-type':'application/json'}});
-  }});
-
-  const monotonic={now:0n};
-  const instance=await scripts.verify(descriptor);
-  const backend=e.createDelegateSigner({delegateKey:key.envelope,pool,era:chain.profile.era,clock,monotonicClock:()=>monotonic.now,
-    accounts:{[descriptor.accountId]:{scriptHash:instance.scriptHash,scriptAddress:instance.address,delegateKeyHash:key.keyHash,payTo:merchant,expiryMs:testing.datum.expiryMs}}});
-  if(!quarantined)monotonic.now=241000n;
-  const ipc=randomBytes(32),socketPath=join(dir,'signer.sock'),statusPath=join(dir,'signer-status.sock');
-  const worker=await g.startSignerWorker({socketPath,secret:ipc,backend,accounts:new Set([descriptor.accountId]),clock});
-  t.after(()=>worker.close());
-  const status=await e.serveSignerStatus({socketPath:statusPath,secret:ipc,backend,clock});
-  t.after(()=>status.close());
-
-  const path=join(dir,'gateway.sqlite'),pepper=g.loadSecret(join(dir,'auth.key'),{create:true});
-  const c={chain,descriptor,accountId:descriptor.accountId,payer,pool,net,submits,mine,apply,clock,monotonic,provider,fund,ada,delegateAddress,path,store:null};
-  c.stop=async()=>{if(c.service)await c.service.close();c.store?.close();c.service=c.store=null;};
-  c.boot=async()=>{
-    await c.stop();
-    c.store=g.openStore(path,{exclusive:true});
-    g.createOwnerActivity({store:c.store,pepper,network:'devnet',clock,activity:()=>({items:[],nextCursor:null})}).registerAccount(descriptor);
-    const auth=g.createAuth(c.store,pepper,clock);
-    auth.registerPrincipal('agent-1',c.accountId,['read','preview','pay']);auth.registerPrincipal('viewer',c.accountId,['read']);
-    c.tokens={agent:auth.issueToken('agent-1').token,viewer:auth.issueToken('viewer').token};
-    // The interval is far longer than any test: every pass after the first is an explicit c.pass().
-    c.service=await g.startGateway({store:c.store,pepper,provider,scripts,era:chain.profile.era,clock,port:0,intervalMs:3600000,settledIntervalMs,
-      signer:{...g.createSignerClient({socketPath,secret:ipc}),status:()=>e.querySignerStatus({socketPath:statusPath,secret:ipc,clock}),...signerTimes},
-      pool:{...pool,accountId:c.accountId,delegateKeyHash:key.keyHash}});
-    await c.service.gateway.reconcile();
-  };
-  c.pass=()=>c.service.gateway.reconcile();
-  c.http=async(path,{body,token=c.tokens.agent,key:intentKey}={})=>{
-    const response=await fetch(`http://127.0.0.1:${c.service.port}${path}`,{method:body?'POST':'GET',body:body&&JSON.stringify(body),
-      headers:{authorization:`Bearer ${token}`,...(body?{'content-type':'application/json'}:{}),...(intentKey?{'idempotency-key':intentKey}:{})}});
-    return {status:response.status,body:await response.json()};
-  };
-  const base=`/v1/accounts/${encodeURIComponent(c.accountId)}`;
-  c.pay=(n=1,intent=pay(),token)=>c.http(base+'/operations',{body:intent,key:scripted.key(n),token});
-  c.get=(suffix='',options)=>c.http(base+suffix,options);
-  c.operation=async opId=>(await c.get('/operations/'+opId)).body;
-  t.after(()=>c.stop());
-  await c.boot();
-  return c;
-}
 const inputsOf=hex=>deserializeTx(hex).body().inputs().values().map(i=>i.transactionId()+'#'+Number(i.index()));
 
 test('direct payment: agent HTTP request, real signature, confirmed on chain with an exact receipt',async t=>{
