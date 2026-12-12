@@ -2,13 +2,14 @@
 //   node --test verification/E06/E06-T03.test.mjs
 // Local part (always): the production console refuses to start without its services and never shows
 // fixture data. Live part (Preprod, G7): runs only after the lead's explicit release following
-// G5-ACCEPTANCE. It reads what the operator's walkthrough produced through the running console. It signs,
-// pays and submits nothing. Owner steps (connect, create, grant, revoke, close and recover) are done by the
-// operator in the console with the CIP-30 wallet, as planning/progress/E06.md describes.
+// G5-ACCEPTANCE (AUTH-G7-READONLY-CONSOLE, option A). Read-only: one gateway pairing, then the activity
+// and receipt routes. It signs, pays and submits nothing and takes no owner action. The live console has no
+// agent credential, so it shows "Receipt unavailable"; the receipt evidence is G6's SDK/MCP receipt.
+// Live revoke and recover are NOT_RUN here.
 // Live variables, all or none (a partial set fails):
 //   WP_E06_T03_RELEASE   the lead's release message ID, recorded with the evidence
 //   WP_E06_T03_ORIGIN    console origin from `just frontend`, http://127.0.0.1:<port>
-//   WP_E06_T03_ACCOUNT   the account ID created in the walkthrough
+//   WP_E06_T03_ACCOUNT   the existing Preprod account
 //   WP_E06_T03_OP        the opId of the agent's purchase made through the E05 SDK/MCP
 //   WP_E06_T03_PAIRING   a fresh one-time gateway pairing code (12 characters)
 //   WP_E06_T03_EVIDENCE  an existing directory outside the repository for screenshots and the summary
@@ -54,11 +55,13 @@ test('t03_live_config: the live variables are all set or all absent',()=>{
  assert.ok(!evidence.startsWith(resolve('.')+'/'),'evidence stays outside the repository');
 });
 
-test('t03_live_receipt: purchase confirmed and delivered, canonical status, desktop and phone',
- {skip:set.length===LIVE.length?false:'NOT_RUN: needs the lead release after G5-ACCEPTANCE and the WP_E06_T03_* variables',timeout:120000},async()=>{
+test('t03_live_console: G6 purchase Confirmed and Delivered in activity, receipt not shown by the console, desktop and phone',
+ {skip:set.length===LIVE.length?false:'NOT_RUN: needs the lead release and the WP_E06_T03_* variables',timeout:120000},async()=>{
  const context=await browser.newContext({viewport:DESKTOP});
+ const page=await context.newPage();
  try{
-  const page=await context.newPage(),account=encodeURIComponent(live.ACCOUNT);
+  const account=encodeURIComponent(live.ACCOUNT),shot=name=>page.screenshot({path:join(live.EVIDENCE,`e06-t03-${name}.png`),fullPage:true});
+  const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth),'no horizontal overflow');
   const health=await fetch(live.ORIGIN+'/health');assert.equal(health.status,200,'the console is running');
   await page.goto(`${live.ORIGIN}/accounts/${account}/activity`);
   assert.equal(await page.innerText('#wp-network'),'Preprod testnet');
@@ -67,23 +70,37 @@ test('t03_live_receipt: purchase confirmed and delivered, canonical status, desk
   await page.fill('#wp-pair-code',live.PAIRING);await page.keyboard.press('Enter');
   const card=page.locator(`#wp-activity [data-op="${live.OP}"]`);
   await card.waitFor({timeout:30000});
-  assert.match(await card.innerText(),/Payment\s+Confirmed[\s\S]*Delivery\s+Delivered/);
-  for(const text of await page.locator('#wp-activity > li').allInnerTexts())
+  const cardText=await card.innerText();
+  assert.match(cardText,/Payment\s+Confirmed[\s\S]*Delivery\s+Delivered/);
+  const txId=(cardText.match(/Transaction\s+([0-9a-f]{64})/)??[])[1];
+  assert.ok(txId,'the card shows the transaction');
+  const cards=await page.locator('#wp-activity > li').allInnerTexts();
+  for(const text of cards)
    if(/Needs reconciliation|Pending confirmation|Submitted|Signed, not sent/.test(text))assert.doesNotMatch(text,/Payment\s+Confirmed/,'an unsettled outcome is never shown as success');
+  await shot('activity-desktop');
+  await page.setViewportSize(PHONE);await fits();await shot('activity-phone');await page.setViewportSize(DESKTOP);
+  // The live console has no agent credential (src/main.ts mounts receipts:null), so it never shows a receipt.
   await card.getByRole('link',{name:'View receipt'}).click();
-  await page.waitForSelector('#wp-receipt-amount');
+  await page.waitForSelector('.notice:has-text("Receipt unavailable")',{timeout:30000});
   const main=await page.innerText('main');
-  assert.ok(main.includes(CANONICAL),'canonical commerce status');
-  assert.match(main,/SHA-256 matches the receipt/);
-  assert.equal(await page.innerText('#wp-receipt-delivery'),'Delivered');
+  assert.equal(await page.locator('#wp-receipt-amount, #wp-receipt-delivery, section.receipt').count(),0,'no receipt fields');
+  assert.ok(!main.includes(CANONICAL)&&!/resource delivered \(authorized fallback/.test(main),'no success wording in the console');
   assert.doesNotMatch(main,/x402 (payment )?(confirmed|compliant)/i,'no x402 claim');
-  const txId=(main.match(/Transaction\s+([0-9a-f]{64})/)??[])[1],hash=(main.match(/Resource hash\s+([0-9a-f]{64})/)??[])[1];
-  assert.ok(txId&&hash,'transaction and resource hash shown');
-  await page.screenshot({path:join(live.EVIDENCE,'e06-t03-receipt-desktop.png'),fullPage:true});
-  await page.setViewportSize(PHONE);
-  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth),'no horizontal overflow at 375px');
-  await page.screenshot({path:join(live.EVIDENCE,'e06-t03-receipt-phone.png'),fullPage:true});
-  writeFileSync(join(live.EVIDENCE,'e06-t03-summary.json'),JSON.stringify({release:live.RELEASE,network:'preprod',accountId:live.ACCOUNT,opId:live.OP,
-   txId,resourceHash:hash,status:CANONICAL,checkedAt:new Date().toISOString()},null,1)+'\n');
+  await shot('receipt-route-desktop');
+  await page.setViewportSize(PHONE);await fits();await shot('receipt-route-phone');
+  writeFileSync(join(live.EVIDENCE,'e06-t03-summary.json'),JSON.stringify({
+   release:live.RELEASE,scope:'read-only console and one pairing; no payment, no owner action',network:'preprod',
+   accountId:live.ACCOUNT,opId:live.OP,txId,activity:{payment:'Confirmed',delivery:'Delivered',unsettledShownAsSuccess:false,cards:cards.length},
+   receipt:'NOT_SHOWN_BY_CONSOLE',receiptEvidence:'G6 SDK/MCP receipt for this opId, recorded at G6-ACCEPTANCE; not produced by this console run',
+   ownerLifecycle:{revoke:'NOT_RUN',recover:'NOT_RUN',priorEvidence:'G2-G5 records in planning/integration-ledger.md, in their original environment and scope; not live G7'},
+   commerceStatus:'Direct ADA fallback (not x402); x402 commerce is incomplete (P0-07)',
+   screenshots:['activity-desktop','activity-phone','receipt-route-desktop','receipt-route-phone'].map(n=>`e06-t03-${n}.png`),
+   checkedAt:new Date().toISOString()},null,1)+'\n');
+ }catch(error){
+  // Diagnostics for a failed live run: what the console showed, never the pairing code.
+  const shown=(await page.innerText('main').catch(()=>'')).split(live.PAIRING).join('[REDACTED]');
+  writeFileSync(join(live.EVIDENCE,'e06-t03-failure.txt'),`${new Date().toISOString()}\n${page.url()}\n${String(error.message).split(live.PAIRING).join('[REDACTED]')}\n---\n${shown}\n`);
+  await page.screenshot({path:join(live.EVIDENCE,'e06-t03-failure.png'),fullPage:true}).catch(()=>{});
+  throw error;
  }finally{await context.close();}
 });
