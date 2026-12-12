@@ -8,7 +8,7 @@ import { GiftCardContract, hasBundledBlueprint } from "./contract.js";
 import { resolveNetwork, waitForTx, waitUntil } from "./node.js";
 import type { BuiltTx } from "@meshsdk/core";
 
-import { launchSettings, ProtocolSettings } from "./settings.js";
+import { launchSettings, MIN_PROPOSE_TTL_MS, ProtocolSettings } from "./settings.js";
 
 // End-to-end integration test against a real local devnet (Yaci DevKit):
 // launch a Settings instance, lock a gift card, pause the protocol (redeeming
@@ -123,7 +123,10 @@ async function poll<T>(
     });
 
     const setPaused = async (paused: boolean) => {
-      const proposal = await settings.proposePaused(paused);
+      // DEC-CI-OPTIMIZATION-02: on this ephemeral local devnet (about 1 s blocks) the
+      // proposal window is the library default 30 s instead of 180 s. Both
+      // transactions, the real chain-time wait and every assertion are unchanged.
+      const proposal = await settings.proposePaused(paused, undefined, MIN_PROPOSE_TTL_MS);
       await waitForTx(provider, await signAndSubmit(proposal.built));
       await waitUntil(provider, proposal.applyAfter);
       await waitForTx(provider, await signAndSubmit(await settings.apply()));
