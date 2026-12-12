@@ -1,6 +1,6 @@
 # WarpPact V0.1 Submission and Release Checklist (E07-R Draft)
 
-Release verification and submission guide for `Zerovant-Labs/warppact` synced to `origin/develop` `20bb5d8` (`12 December 2026`). `G5` and `G6` passed (direct ADA fallback only). Final submission SHA and `E07-T03` / `G8` / `G9` checks remain gated on `G7`.
+Release verification and submission guide for `Zerovant-Labs/warppact` synced to `origin/develop` `20bb5d8` (`12 December 2026`). `G5` and `G6` passed (direct ADA fallback only); `G7` passed within read-only scope. Final submission SHA and `G8` / `G9` remain open.
 
 ## 1. Environment Setup and Reproducible Build
 
@@ -44,7 +44,7 @@ Key runtime variables (see `.env.example` for full list):
    - `release/frontend.mjs` targets `https://cardano-preprod.blockfrost.io/api/v0` exclusively. Blockfrost announced Preprod API shutdown on `30 December 2026`; live Preprod verification and judging demos must run before that shutdown.
 3. **Downstream Live Integration Pending (`E07-T03`):**
    - `G6` (`E05-T03`) `PASSED` (ledger `G6-ACCEPTANCE`, `foundation/f0` `b251c48`): one direct ADA payment of `2000000` lovelace requested through the E05 MCP stdio server and SDK, tx `b7983b098be67eae61993e767c9738e424908013410251d48e5b09ed18731ec6` (block `5521200`, Koios depth `4` at check), `confirmed`/`delivered` with a matching receipt resource hash; repeated `wallet_pay` returned the same opId and txId, exactly one payment. Account state: spent `8000000` of ceiling `10000000`, remaining authority `2000000`. Direct ADA payment confirmed and resource delivered (authorized fallback; not x402). x402 commerce is incomplete (`P0-07`). `WP-13` and `WP-16` keep their in-process and Yaci scope.
-   - Read-only live console (`G7` / `E06-T03`) remains `NOT_RUN`; `E07-T03` has not started.
+   - `G7` (`E06-T03`, ledger `G7-ACCEPTANCE`): read-only live console verification passed; live receipt rendering, revoke and recovery `NOT_RUN` (receipt `NOT_SHOWN_BY_CONSOLE`); `P0-09` `PARTIAL`; `P0-07` `INCOMPLETE`; no payment or owner wallet mutation in `G7`.
 4. **POSIX Exclusive Store & Agent Token Permissions:**
    - `openStore` and the stdio MCP token reader enforce POSIX file ownership (`process.getuid()`) and `0600`/`0700` permissions; live operator deployments target Linux / macOS.
 5. **NPM Advisory Disposition:**
@@ -98,7 +98,7 @@ Key runtime variables (see `.env.example` for full list):
 
 - [x] `G5` (`E04-T02`, `E04-T03`) `PASSED` (direct ADA fallback only; ledger `G5-ACCEPTANCE`)
 - [x] `G6` (`E05-T03`) `PASSED` (direct ADA fallback only; ledger `G6-ACCEPTANCE`)
-- [ ] `G7` (`E06-T03`) accepted in the ledger (`NOT_RUN`)
-- [ ] `E07-T03` live verification suite executed and passed (`verification/E07/E07-T03.test.mjs`)
+- [x] `G7` (`E06-T03`) `PASSED` within `AUTH-G7-READONLY-CONSOLE` only (ledger `G7-ACCEPTANCE`)
+- [ ] `E07-T03` final mandatory-feature assessment approved by the human lead (`release/acceptance-record.md`); independent rerun `verification/E07/E07-T03.test.mjs` `NOT_RUN`
 - [ ] `G8` fresh-clone replay (`npm ci --ignore-scripts`, `just build`, `CARDANO_INIT_REQUIRE_DEVNET=1 just test`, `gitleaks`) passed on exact release commit
 - [ ] Exact final release SHA recorded on `main` / hackathon submission before `13 Dec 2026 18:00 UTC`
