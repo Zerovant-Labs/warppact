@@ -6,10 +6,8 @@ import {createConnection} from 'node:net';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {buildOnce} from './fixtures.mjs';
-await buildOnce();
+await buildOnce(); // includes the gateway package
 // Generated keys, temporary directories and a fake chain only. No network, no real key, nothing can reach Preprod.
-const {execFileSync}=await import('node:child_process');
-execFileSync('npm',['run','build','-w','@warppact/gateway'],{stdio:'ignore',cwd:new URL('../..',import.meta.url)});
 const v=await import('../../shared/v1/dist/index.js');
 const e=await import('../../off-chain/engine/dist/index.js');
 const fixtures=await import('./fixtures.mjs');
