@@ -1,5 +1,6 @@
 import type {Account,Descriptor,GatewayPort,Network,OwnerAction,OwnerActivityPort,OwnerPort} from '@warppact/v1';
-import {h,notice,errorPanel,errorCode,loading,announce,icon,type IconName} from './ui.js';
+import {h,notice,errorPanel,errorCode,loading,announce,icon,input,type IconName} from './ui.js';
+import {normalizePairingCode,type Pairing} from './gateway.js';
 import {parseRoute,href,title,type Route} from './routes.js';
 import {discoverWallets,connectWallet,walletNotice,accountCard,accountView,runOwnerFlow,withSeed,createForm,fundForm,withdrawForm,closeForm,submissionsNotice,Halt,ACTION_LABEL,type FlowContext,type OwnerForm,type Submission,type WalletInfo,type WalletState} from './owner.js';
 import {policyView,setForm,revokeForm,paymentPreview} from './policy.js';
@@ -12,6 +13,8 @@ export type AppDeps={
  owner:OwnerPort;
  activity:OwnerActivityPort;
  receipts:GatewayPort|null;
+ /** Exchanges an operator pairing code for a read-only owner session cookie. */
+ pair?:(code:string)=>Promise<Pairing>;
  cardano:()=>unknown;
  now:()=>bigint;
 };
@@ -241,9 +244,35 @@ export function mount(root:HTMLElement,deps:AppDeps):{navigate(path:string):void
  async function load<T>(current:number,slot:HTMLElement,label:string,run:()=>Promise<T>,show:(value:T)=>Node|Promise<Node>):Promise<void> {
   slot.replaceChildren(loading(label));slot.setAttribute('aria-busy','true');
   let node:Node;
-  try{node=await show(await run());}catch(error){node=errorPanel(error,()=>void load(current,slot,label,run,show));}
+  try{node=await show(await run());}
+  catch(error){node=errorCode(error)==='UNAUTHENTICATED'&&deps.pair?pairingForm(deps.pair):errorPanel(error,()=>void load(current,slot,label,run,show));}
   if(current!==token)return;
   slot.replaceChildren(node);slot.removeAttribute('aria-busy');
+ }
+
+ // Read-only pairing: the code is sent once and never stored; the session lives in an HttpOnly cookie.
+ function pairingForm(pair:(code:string)=>Promise<Pairing>):HTMLElement {
+  const field=input('wp-pair-code','Pairing code','12 characters printed by the gateway operator. Used once; pairs this browser for 15 minutes, read only.',{autocapitalize:'characters',maxlength:'20'});
+  const result=h('div',{id:'wp-pair-result'});
+  const submit=h('button',{type:'submit',id:'wp-pair-submit'},'Pair console');
+  const form=h('form',{class:'owner-form',id:'wp-pair-form',novalidate:true},
+   notice('info','Owner session not paired','Pair this browser with the local gateway to read your accounts and activity. Pairing cannot sign, pay or change anything.'),
+   field.wrap,h('div',{class:'actions'},submit),result);
+  form.addEventListener('submit',event=>{
+   event.preventDefault();
+   result.replaceChildren();
+   const code=normalizePairingCode(field.input.value);
+   if(!field.fail(code?null:'Enter the 12-character code exactly as printed.')){field.input.focus();return;}
+   submit.disabled=true;
+   void pair(code!).then(()=>{field.input.value='';announce('Console paired');void render(true);},error=>{
+    submit.disabled=false;
+    const known=errorCode(error);
+    if(known==='UNAUTHENTICATED'){field.fail('Code not accepted. Each code works once and expires after 10 minutes.');field.input.focus();}
+    else if(known==='BUSY'){field.fail('Too many attempts. Wait a minute, then try again.');field.input.focus();}
+    else result.replaceChildren(errorPanel(error));
+   });
+  });
+  return form;
  }
 
  function homeView(current:number):HTMLElement[] {
