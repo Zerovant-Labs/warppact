@@ -608,7 +608,7 @@ The marker also holds the public descriptor. If the process dies after submit or
 
 If an attempt marker exists, the CLI refuses to build or submit and prints the read-only reconcile steps. If the transaction is seen, wait for depth and stop. If it is not seen, the ttl slot has passed and the seed is still unspent, the operator may move the marker to an archive name by hand (never delete it) and start a new, separately approved attempt. The exit status is 2 for a declined prompt or invalid input and 1 for any other failure.
 
-**A5 preparation (read-only preview).** `diagnose-set` builds the unsigned Set through the same `prepareSet` code as `set`, runs the same `verifySet`, and prints: the txId, the spent account state and inputs, the collateral, the successor value and datum hex, the grant fields with the expiry in UTC, the fee, the collateral at risk, the validity, and one evaluation-only `POST /utils/txs/evaluate` (SPEND redeemer execution units). It loads no key, asks nothing, never submits, and refuses if a live A5 marker exists. `set` and `diagnose-set` refuse a grant that names the owner fee headroom, the E07-D account or seed, or the delegate's own Pay UTxOs (the allocation's `feeRef` and `collateralRef`).
+**A5 preparation (read-only preview).** `diagnose-set` builds the unsigned Set through the same `prepareSet` code as `set`, runs the same `verifySet`, and prints: the txId, the spent account state and inputs, the collateral, the successor value and datum hex, the grant fields with the expiry in UTC, the fee, the collateral at risk, the validity, and one evaluation-only `POST /utils/txs/evaluate` (SPEND redeemer execution units). It loads no key, asks nothing, never submits, and refuses if a live A5 marker exists. It exits non-zero with `DIAGNOSE_FAILED` if any identity read or the evaluation fails. `set-expiry --grant FILE` stamps the expiry and needs no key, provider or credential. `set` and `diagnose-set` refuse a grant that names the owner fee headroom, the E07-D account or seed, or the delegate's own Pay UTxOs (the allocation's `feeRef` and `collateralRef`).
 
 The grant file lives outside the repository with mode 0600. The approved expiry is 48 hours (172,800,000 ms) from the `set` run, so stamp it right before `diagnose-set` and again right before `set`. The helper prints the result in UTC. A fresh draft carries `expiryMs` `"0"`, which validation refuses, so nothing runs by accident. Consequence of the duration: payments must end before the expiry, and after it only a new owner Set (another owner fee) re-enables payment. 2 h leaves little room for the A6/A7 steps. 48 h covers them with margin, but the delegate's authority (at most the 10 tADA ceiling and the 3 tADA cap) stays open longer unless the owner revokes it.
 
@@ -624,10 +624,10 @@ export WP_OWNER_DESCRIPTOR="$WP_RUNTIME_DIR/e02p-descriptor.json"
 export WP_A5_GRANT="$HOME/warppact-ops/e02p-a5-grant.json"      # copy of the reviewed draft, 0600, outside the repo
 [ -n "$BLOCKFROST_PROJECT_ID" ] || { printf 'Blockfrost key: '; read -rs BLOCKFROST_PROJECT_ID; echo; export BLOCKFROST_PROJECT_ID; }
 # 1. Preview (read-only; no key):
-node -e "import('./verification/E02/owner-keyfile.mjs').then(m=>m.setGrantExpiry(process.argv[1]))" "$WP_A5_GRANT"
+node verification/E02/owner-keyfile.mjs set-expiry --grant "$WP_A5_GRANT"
 node verification/E02/owner-keyfile.mjs diagnose-set --grant "$WP_A5_GRANT"
 # 2. Only after the TL's A5 authorization. Re-stamp the expiry, then sign and submit (needs WP_OWNER_KEY_FILE, 0600, outside the repo):
-node -e "import('./verification/E02/owner-keyfile.mjs').then(m=>m.setGrantExpiry(process.argv[1]))" "$WP_A5_GRANT"
+node verification/E02/owner-keyfile.mjs set-expiry --grant "$WP_A5_GRANT"
 export WP_OWNER_KEY_FILE="<absolute path to owner.skey>"
 node verification/E02/owner-keyfile.mjs set --grant "$WP_A5_GRANT"
 unset BLOCKFROST_PROJECT_ID

@@ -435,17 +435,26 @@ export async function diagnoseSet(o) {
     evaluation={failed:sanitizeDiagnostic(error?.diagnostic)??{reason:'evaluation failed without a diagnostic'}};
     out('evaluation FAILED: '+JSON.stringify(evaluation.failed));
   }
+  // Exit non-zero on any failed identity read or evaluation, after everything has been printed.
+  const failed=[...(steps.some(step=>!step.ok)?['identity reads']:[]),...(evaluation.failed?['evaluation']:[])];
+  if(failed.length)stop('DIAGNOSE_FAILED','diagnose-set failed: '+failed.join(' and ')+'. Do not run set until this is resolved.');
   return {identity:steps.map(step=>({path:step.path,ok:step.ok,diagnostic:sanitizeDiagnostic(step.diagnostic)})),report,evaluation,grant};
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// CLI: operator shell only. Usage: node verification/E02/owner-keyfile.mjs create | confirm | diagnose | diagnose-set --grant FILE | set --grant FILE
+// CLI: operator shell only. Usage: node verification/E02/owner-keyfile.mjs create | confirm | diagnose | set-expiry --grant FILE | diagnose-set --grant FILE | set --grant FILE
 // Env: WP_E02P_ALLOCATION, WP_OWNER_KEY_FILE (0600, outside repo), WP_RUNTIME_DIR (outside repo), BLOCKFROST_PROJECT_ID (never printed),
 //      WP_OWNER_DESCRIPTOR (set only). The module itself is never imported with side effects.
 // ---------------------------------------------------------------------------------------------------------------
 export async function main(argv=process.argv.slice(2),env=process.env) {
   const action=argv[0];
-  if(!['create','set','confirm','diagnose','diagnose-set'].includes(action))stop('INVALID_INPUT','Usage: owner-keyfile.mjs create | confirm | diagnose | diagnose-set --grant FILE | set --grant FILE');
+  if(action==='set-expiry') { // local file edit only: no key, no provider, no credential
+    const grantPath=argv[argv.indexOf('--grant')+1];
+    if(argv.indexOf('--grant')<0||!grantPath)stop('INVALID_INPUT','set-expiry requires --grant FILE');
+    setGrantExpiry(grantPath);
+    return;
+  }
+  if(!['create','set','confirm','diagnose','diagnose-set'].includes(action))stop('INVALID_INPUT','Usage: owner-keyfile.mjs create | confirm | diagnose | set-expiry --grant FILE | diagnose-set --grant FILE | set --grant FILE');
   const need=n=>env[n]?.trim()||stop('INVALID_INPUT',n+' is not set');
   const repoRoot=resolve(import.meta.dirname,'../..');
   const allocation=JSON.parse(readFileSync(need('WP_E02P_ALLOCATION'),'utf8')),projectId=need('BLOCKFROST_PROJECT_ID');

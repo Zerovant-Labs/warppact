@@ -533,3 +533,32 @@ test('verifySet refuses a spend redeemer that disagrees with the grant even when
     assert.throws(()=>k.verifySet({...p.verifyArgs,draft:tampered}),error=>error.code==='VERIFY_FAILED'&&/redeemer/.test(error.message),name);
   }
 });
+
+test('diagnose-set exits with DIAGNOSE_FAILED when an identity read or the evaluation fails, after printing it',async()=>{
+  const h=await harness();approving(h);
+  const created=await k.runCreate(h.base);
+  const grant={limit:'10000000',cap:'3000000',delegate:h.delegate.keyHash,merchant:h.allocation.merchantAddress,expiryMs:String(Number(h.base.clock())+2*3600000),feeRef:ref('a1',3),collateralRef:ref('a1',4)};
+  const {keyMaterial:_k,prompt:_p,...noKey}=h.base;
+  const opts={...noKey,descriptor:created.descriptor,grant,expectedDelegatePrefix:h.delegate.keyHash.slice(0,8)};
+  let armed=false;
+  h.faults.handler=(url,init)=>armed&&init.method==='POST'&&new URL(url).pathname.endsWith('/utils/txs/evaluate')?reply(400,{message:'script failed'}):undefined;
+  await assert.rejects(k.diagnoseSet({...opts,out:l=>{h.lines.push(l);if(l.includes('fresh Set built'))armed=true;}}),error=>error.code==='DIAGNOSE_FAILED'&&/evaluation/.test(error.message));
+  assert.ok(h.lines.some(l=>l.includes('evaluation FAILED')&&l.includes('script failed')));
+  h.faults.handler=null;
+  const provider={...h.provider,identityProbe:async()=>[{path:'/genesis',ok:false,diagnostic:{stage:'identity',method:'GET',path:'/genesis',status:500,kind:'http',attempts:4}}]};
+  await assert.rejects(k.diagnoseSet({...opts,provider}),error=>error.code==='DIAGNOSE_FAILED'&&/identity/.test(error.message));
+  assert.ok(h.lines.some(l=>l.includes('identity /genesis: FAILED')));
+  assert.equal(h.submitCount(),1,'only the earlier Create');
+});
+
+test('CLI set-expiry stamps the grant with no key, provider or credential in the environment',async()=>{
+  const {spawnSync}=await import('node:child_process');
+  const path=join(dir,'cli-grant.json');writeFileSync(path,JSON.stringify({expiryMs:'0'}),{mode:0o600});chmodSync(path,0o600);
+  const before=Date.now();
+  const run=spawnSync(process.execPath,['verification/E02/owner-keyfile.mjs','set-expiry','--grant',path],{env:{PATH:process.env.PATH},encoding:'utf8'});
+  assert.equal(run.status,0,run.stderr);assert.match(run.stdout,/expiryMs \d+ = .*Z \(now \+ 48 h\)/);
+  const expiry=Number(JSON.parse(readFileSync(path,'utf8')).expiryMs);
+  assert.ok(expiry>=before+172800000&&expiry<=Date.now()+172800000);
+  const missing=spawnSync(process.execPath,['verification/E02/owner-keyfile.mjs','set-expiry'],{env:{PATH:process.env.PATH},encoding:'utf8'});
+  assert.equal(missing.status,2);assert.match(missing.stderr,/INVALID_INPUT/);
+});
