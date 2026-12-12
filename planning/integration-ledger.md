@@ -2474,6 +2474,25 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E02-P-A4-ATTEMPT-1",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "BLOCKED",
+  "recordedAtUTC": "2026-12-12T02:20:01Z",
+  "decision": "DEC-E02-P-A4-LIVE",
+  "operatorReport": "Fresh body checks passed; signed body byte-identical with one verified owner witness; SUBMIT returned RECONCILE_REQUIRED (exit 1). No resubmission.",
+  "txId": "6fe66395b7cd91f6cbaf2110415bbdbfac1d651aeff0916f05322cf149bcf474",
+  "validity": "141358553–141358673 (02:15:53–02:17:53 UTC)",
+  "marker": "/Users/integral0830/warppact-ops/e02p-runtime/e02p-a4-attempt.json written 2026-12-12T02:16:28.218Z; signedCborSha256 69ddddedd3181331b9550bf7d5bb09e1d8514c9add82eb84c652ffbb55b2332d; holds the public descriptor.",
+  "leadReconciliation": "Read-only via public Koios Preprod API at 02:19:28Z: tx_status not found; blocks 5518812 (slot 141358698), 5518813 (141358737), 5518814 (141358756) are past the ttl; no transactions at addr_test1wq6w8zey…pudnu; seed 554d0e6e…#2 (9914.658174 tADA), collateral 41eaf9ff…#2, fee headroom cdc2593f…#1 and E07-D account cdc2593f…#0 all unspent.",
+  "conclusion": "NOT INCLUDED and can no longer be included (validity expired, three blocks past ttl, seed unspent). Nothing spent, no collateral consumed, E07-D and preserved UTxOs intact.",
+  "rootCause": "Undetermined. Engine provider.submit() first runs identity() GETs (/blocks/{checkpoint}, /genesis) and then POST /tx/submit; any failure of either, including a ledger rejection (HTTP 400), maps to the generic PROVIDER_UNAVAILABLE, and the CLI withholds details. Whether the POST was sent is unknown. First live use of the engine submit path on Preprod.",
+  "next": "Marker is to be archived (mv, never delete). No new attempt without sanitized submit diagnostics and a new TL transaction-specific approval."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
