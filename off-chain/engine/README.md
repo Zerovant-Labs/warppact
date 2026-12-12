@@ -626,6 +626,9 @@ for f in verification/E02/signer-launch.mjs off-chain/engine/src/signer.ts off-c
 npm ci && node_modules/typescript/bin/tsc -p shared/v1 && npm run build -w @warppact/engine && npm run build -w @warppact/gateway
 sudo test ! -e "$WP_E02P_ROOT/repo"            # never overwrite an earlier copy
 sudo cp -R "$BUILD/repo" "$WP_E02P_ROOT/repo"; sudo chown -R root:wheel "$WP_E02P_ROOT/repo"; sudo chmod -R go-w,go+rX "$WP_E02P_ROOT/repo"
+# The gateway user builds the Pay, and the engine runs `aiken` from PATH: give it a root-owned copy of the pinned binary.
+sudo install -o root -g wheel -m 0755 "$HOME/.aiken/versions/v1.1.24/aiken-aarch64-apple-darwin/aiken" "$WP_E02P_ROOT/tools/aiken"
+shasum -a 256 "$WP_E02P_ROOT/tools/aiken"   # 49ecb9d12452d97a4ae8a25e66f930cd26f486e708b6296eb1f42a919c1bb717
 ```
 
 **1. Signer settings (operator, after A5 confirms; read-only).** Public values from a fresh confirmed read of the Set successor. The delegate Pay UTxOs are the only inputs; owner, headroom and E07-D references are refused.
@@ -666,14 +669,14 @@ cd / && sudo -u "$WP_GATEWAY_USER" env -i PATH=/usr/bin:/bin WP_SIGNER_SOCKET="$
 **5. A7 Pay (separate authorization; gateway user; the signer is `READY`).** The key is pasted at a hidden prompt, so it is not in the process list. The command builds fresh, checks, asks `SIGN <txId16>`, has the signer process sign, asks `SUBMIT <txId16>`, writes a 0600 marker, submits once with no retry, then waits read-only for depth ≥ 2. Answer promptly: the body is valid for 120 slots. After declining `SUBMIT`, the signer answers `BUSY` to a different body for that account state until the old one expires plus 30 s.
 
 ```sh
-cd / && sudo -u "$WP_GATEWAY_USER" env -i PATH=/usr/bin:/bin HOME=/var/empty WP_E02P_ROOT="$WP_E02P_ROOT" bash -c '
+cd / && sudo -u "$WP_GATEWAY_USER" env -i PATH="$WP_E02P_ROOT/tools:/usr/bin:/bin" HOME=/var/empty WP_E02P_ROOT="$WP_E02P_ROOT" bash -c '
   printf "Blockfrost key: "; read -rs BLOCKFROST_PROJECT_ID; echo; export BLOCKFROST_PROJECT_ID
   export WP_E02P_ALLOCATION="$WP_E02P_ROOT/tools/allocation.json" WP_OWNER_DESCRIPTOR="$WP_E02P_ROOT/tools/descriptor.json"
   export WP_RUNTIME_DIR="$WP_E02P_ROOT/gateway" WP_SIGNER_SOCKET="$WP_E02P_ROOT/signer/signer.sock" WP_SMOKE_MODE=authorized
   exec "$WP_E02P_ROOT/tools/node" "$WP_E02P_ROOT/repo/verification/E02/signer-launch.mjs" pay'
 ```
 
-`confirm-pay` (same environment, read-only) resumes the wait. On success it prints the txId, depth, the new account state, `spent`, remaining authority, the rotated delegate fee reference `<txId>#2` and the unchanged collateral: these are what E03 needs. On `NOT_SUBMITTED`, `REJECTED` or `AMBIGUOUS` the marker stays; reconcile read-only and ask for a new authorization. The E03 facilitator probe is a separate attempt with its own marker, and E02 never submits bytes the facilitator path owns.
+Before `pay`, run the same block once with `preview-pay` in place of `pay` and without `WP_SMOKE_MODE`: it is read-only and proves the exact gateway environment (`aiken` on `PATH`, readable files, provider) without contacting the signer. `confirm-pay` (same environment, read-only) resumes the wait. On success it prints the txId, depth, the new account state, `spent`, remaining authority, the rotated delegate fee reference `<txId>#2` and the unchanged collateral: these are what E03 needs. On `NOT_SUBMITTED`, `REJECTED` or `AMBIGUOUS` the marker stays; reconcile read-only and ask for a new authorization. The E03 facilitator probe is a separate attempt with its own marker, and E02 never submits bytes the facilitator path owns.
 
 **Before E03-P:** A7 consumes `…#0`, so the signer pool must be rebuilt: set `feeRef` to `<A7 txId>#2` in the allocation, repeat step 1, restart the signer and wait out the 241 s.
 
