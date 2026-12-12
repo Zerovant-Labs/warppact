@@ -26,3 +26,22 @@ Required prerequisites before running `E07-D` (`just deploy-preprod`):
 - **Deployed Preprod manifest:** [`release/preprod/manifest-v1.json`](preprod/manifest-v1.json) (`sha256` `3284048e4f3b18c55e8119329aa3dfffa909312da05b4c26dfdbb5cee91eb17c`, account `preprod:0a58a5167aa073ddc95e619a546a18ea98754eeeb115de63cb6ea8c3.5750`, script `addr_test1wq993fgk02s88hwftese54r2rr4fsa2wa6c3thnredh23sc68vqc3`, ref `a1b7dc91f159a82a0f181e454b9317ed2e4f51ed1a73e99b4ffd1642678e2580#0`, create `cdc2593f8fc5ed8c9dc71cc0ad1db09b8c96ac32ad4c5f91d1fdabc163e40245`).
 - **Commerce status (`PR #67`, `P0-07` / `G4`):** Direct ADA payment confirmed and resource delivered (authorized fallback; not x402). x402 commerce is incomplete (`P0-07`). Transaction: `fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739` (`deliverDirect` at `a61eaa4`: `delivered=true`, `depth=173`, `resourceHash` `b23db44991c8e29a4972bb5fa2565de57ac144df4d8334e08a5ed783bdab6c59`; hosted x402 `/verify` failed `invalid_exact_cardano_payload_phase1_invalid` on `c45adba3...`). Gateway integration (`G5`) remains separate and incomplete.
 - **Release documents:** [`acceptance-record.md`](acceptance-record.md) (gate snapshot, `P0-01..P0-12`, `WP-01..WP-16`, `NOT_RUN` list) and [`submission-checklist.md`](submission-checklist.md) (setup, replay commands, limitations, published Preprod IDs, and pinned `package-lock.json` / `aiken.toml` licenses).
+
+## First CIP-30 Account and Independent Recovery Startup
+
+`release/frontend.mjs` supports both fresh first-account onboarding (no pre-existing `WP_OWNER_DESCRIPTOR`) and independent account recovery (`WP-08`) with strict process separation from the privileged delegate signer and gateway database:
+
+1. **Common external configuration (mode `0600` outside git via `WP_OPERATOR_ENV` or private shell):**
+   - Required toolchain: pinned `aiken v1.1.24+...` on `PATH` and built workspace packages (`npm ci --ignore-scripts && npm run build`).
+   - Required provider settings: `WP_NETWORK=preprod` (or `devnet`), `WP_PROVIDER_URL=https://cardano-preprod.blockfrost.io/api/v0`, `BLOCKFROST_PROJECT_ID=<key>`, `WP_PAIRING_FILE=/path/outside/repo/pairing.json` (`{"operatorCode":"<64-hex>"}`), and loopback ports (`WP_WEB_PORT=8571`, `WP_OWNER_PORT=8572`, `WP_GATEWAY_PORT=8573`).
+   - Fresh first CIP-30 account (no existing descriptor yet): set `WP_OWNER_KEY_HASH=<56-hex>` and leave `WP_OWNER_DESCRIPTOR` unset (Preprod Shelley genesis hash is pinned automatically when `WP_MANIFEST` is omitted).
+   - Independent recovery (`WP-08`) or existing account management: set `WP_OWNER_DESCRIPTOR=/path/outside/repo/descriptor.json` (plus `WP_MANIFEST=release/preprod/manifest-v1.json` on Preprod or `WP_GENESIS_HASH` on devnet).
+2. **Two-terminal startup (recommended process isolation):**
+   - Terminal 1 (owner service, `warppact-owner` only): `just recover-owner`
+   - Terminal 2 (console proxy, `warppact-web` only, holds no provider key): `just frontend`
+   - Optional Terminal 3 (if gateway activity/agent Pay is also used): run the E04 delegate signer and gateway separately in isolated OS accounts with `--web-port` matching `WP_WEB_PORT`; keep `WP_DELEGATE_KEY_FILE`, `WP_AGENT_TOKEN_FILE`, and `WP_DB` out of the owner/console environments.
+3. **Single-command convenience startup (spawns `--recover-owner` in an allowlisted child process):**
+   - Preflight check without listeners: `node release/frontend.mjs --check --with-owner`
+   - Start isolated owner child + console proxy: `just frontend --with-owner` (the allowlisted child receives owner/provider env only and never receives signer keys, gateway DB paths, or agent credentials).
+
+Note: this startup support prepares `P0-09`, `P0-12`, `G7`, and `G8` only; a live Preprod first-account CIP-30 walkthrough (`E06-T03` / `G7`) remains separately gated on `G5` and explicit human Preprod authorization.
