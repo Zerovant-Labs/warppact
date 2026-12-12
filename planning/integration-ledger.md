@@ -3198,6 +3198,32 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "LEAD-RECOVERY-2026-12-12",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "IN_PROGRESS",
+  "recordedAtUTC": "2026-12-12T09:34:04.989094+00:00",
+  "authorizedBy": "Technical lead: continue Lead integration; publish six pending foundation ledger commits, integrate E03 documentation and E01 evidence, coordinate active owners; no new Preprod operations.",
+  "preservedLedgerCommits": [
+    "abe7e58",
+    "f275aa5",
+    "0106ef4",
+    "6a10803",
+    "6966c7d",
+    "5cfc20e"
+  ],
+  "published": "foundation/f0 5cfc20e and feat/e03-x402-commerce 3251210 were pushed; both remote heads confirmed by successful push. Lead branch synchronized with develop c1300db without conflicts.",
+  "E03": "983e307 and 3251210 are documentation only: direct ADA delivery evidence and corrected commerce status. Integration review pending.",
+  "E01": "Reserve verification/E01/G1-VALIDATOR-EVIDENCE.md to E01 in the literal registry so pushed documentation commit 7de6c11 can pass inventory and integrate without changing G1 artifacts.",
+  "gateState": "G0-G3 passed; G4 passed for DIRECT-ADA FALLBACK ONLY at 6966c7d. P0-07/x402 remains INCOMPLETE. No G5 acceptance or E05-T03/E06-T03 release is recorded by this recovery increment.",
+  "ownership": "Friend retains E04/E06 implementation; separate E05 agent retains PR #62 and SDK/MCP implementation; second agent retains E07 verification/release documentation. Lead handles integration and gate acceptance.",
+  "nextAction": "Merge reviewed recovery and evidence PRs through the protected develop queue. Review E04-T02 then E04-T03/G5 with tested startup, reconciliation, receipt and honest resource-delivery evidence; release E05-T03 and E06-T03 immediately after verified G5 acceptance.",
+  "limits": "No new Preprod operation, signer restart/rotation, secret access, dependency change or architecture change. Existing public evidence is reused with its original scope; missing downstream evidence remains incomplete."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
