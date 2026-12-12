@@ -2265,6 +2265,153 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E07-Q-INC1-PR50",
+  "revision": "WP-PLAN-R2",
+  "owner": "E07",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T00:49:09Z",
+  "pr": "#50",
+  "head": "fd49673c1571b60fc369fd2fe5946f63955b5076",
+  "merged": "368018b69e7307b025f70d4bbe7ebbafe4cb809a",
+  "scope": "verification/E07/E07-Q.test.mjs (system suite v1.0.0) and progress note: evaluator rejects failing/empty/inflated aiken reports; WP-01..16 case existence (not a verdict); independent pinned aiken check (v1.1.24) with passing validator tests for WP-01..07, 09, 10.",
+  "evidence": "CI run 48906474083 all four SUCCESS; lead code review (read-only apart from aiken check); E07-Q 4/4 against develop + the planning/10 note.",
+  "notCovered": "Devnet/public cases (WP-08, 11, 12, 13, 16), MCP redaction (WP-15), independent-case list; E07-T03 gated on E07-Q, G6, G7. E07-Q task stays IN_PROGRESS."
+}
+```
+
+```json
+{
+  "id": "LEDGER-PR51",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T00:49:09Z",
+  "pr": "#51",
+  "head": "133c982650704633d7914344295833b11105ec56",
+  "merged": "532c6c716dcaac6ecbb1931a84e05d27076da41f",
+  "mergedTreeEqualsHead": true,
+  "scope": "Registry cherry-pick of E02 254fd93 (695eeb4), planning/10 location note, ledger (E07-D PASSED, releases, DEC-LEAD-RESUME, A1–A3, signer status).",
+  "ci": "Run 48907553947 all four SUCCESS."
+}
+```
+
+```json
+{
+  "id": "E02-P-SIGNER-REVIEW-PR52",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "WAITING",
+  "recordedAtUTC": "2026-12-12T00:49:09Z",
+  "pr": "#52",
+  "head": "addb49c3db9ae111f603360f384cdc16c980a56b",
+  "leadReview": "signer.ts conforms to DEC-E02-SIGNER (per-input records, identical-body reuse, BUSY until slotTime(ttl)+M, 4-record cap, W from decoded ttl, validToSlot equality, fixed 241 s monotonic quarantine, slot length ≤ 1000 ms and ttl×slot ≤ 120 s, fee ≤ 2 tADA and collateral ≤ 5 tADA, ledger-sorted Spend pointer, restricted input set, single signer, generic errors). E02-P 13/13; verification/E02 50/50 in three runs; one cold-run file-level failure did not reproduce (E02 asked to report any recurrence). Non-blocking: successor lovelace conservation not checked by the signer (validator-enforced).",
+  "waitingOn": "E02 sync of develop 532c6c7 (removes the registry.json ownership flag) and green CI; then lead merge and E02-P signer acceptance. A4 needs DR-4 and TL approval; A5 and live smoke gated."
+}
+```
+
+```json
+{
+  "id": "DEC-COMMIT-ATTRIBUTION",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T01:10:41Z",
+  "approvedBy": "technical lead",
+  "decision": "All commits by every session use the host git config with no Claude attribution: no Co-Authored-By Claude trailer and no 'Generated with Claude Code' PR line. History is kept as is: the trailers already on c2f3130 (develop), 9c2d110, addb49c, 9211523 and 1546770 (PR #52) are not rewritten and nothing is force-pushed.",
+  "enforcement": "E02 and E07 sessions instructed; the lead checks commit messages for trailers at each PR review."
+}
+```
+
+```json
+{
+  "id": "E02-P-SIGNER-PR52",
+  "revision": "WP-PLAN-R2",
+  "owner": "E02",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T01:25:09Z",
+  "acceptedBy": "lead (DEC-LEAD-RESUME)",
+  "pr": "#52",
+  "head": "1546770ef220827ee080c50d03d23c1a88e9aaa0",
+  "merged": "cfc0be9313a363a5c80eb434f59f878c08e44e90",
+  "tree": "92ea50a78de00faf6e34879df25353e959244515",
+  "mergedTreeEqualsHead": true,
+  "scope": "off-chain/engine/src/signer.ts (createDelegateSigner, DEC-E02-SIGNER guard, fixed 241 s quarantine), E02-P tests, shared serialized engine build for verification/E02 (buildOnce in fixtures.mjs), A2 helper, G1 conformance test, runbook and progress.",
+  "evidence": [
+    "CI run 48910685417 on the head: classify, fast, strict, ci-required SUCCESS (and 48908584352 on 9211523)",
+    "Lead: E02-P 13/13; verification/E02 50/50 warm ×3 and cold (dist removed) ×3; ownership and gitleaks clean",
+    "Executor: old code failed cold (E02-T02 import of a half-written dist); prepare-funding was a fifth unguarded dist consumer, now guarded"
+  ],
+  "residualLimitations": "As approved in DEC-E02-SIGNER, plus: the signer does not check successor lovelace conservation (validator-enforced).",
+  "attribution": "Commits 9c2d110, addb49c, 9211523, 1546770 carry Claude trailers; kept per DEC-COMMIT-ATTRIBUTION.",
+  "taskState": "E02-P remains IN_PROGRESS: A4 (Create of the independent E02 account, seed 554d0e6e…#2) needs operator DR-4 and TL approval; A5 and live Pay smoke gated. E02-T03 and E03-P stay gated on E02-P.",
+  "nextAction": "E02 prepares the A4 request (no signing)."
+}
+```
+
+```json
+{
+  "id": "E02-P-A4-REQUEST",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "READY_FOR_REVIEW",
+  "recordedAtUTC": "2026-12-12T01:32:34Z",
+  "procedure": "off-chain/engine/README.md lines 515–637 at ba6ec01 (section sha256 ad3c7052…942d)",
+  "dr4p": {
+    "file": "/Users/integral0830/warppact-ops/a4-preview.20261212T013003Z/a4-create-preview.json",
+    "sha256": "8c7d2fd4a3d16dfdb6224248699bef7bee53d697047057c8d748ce3824b7b7e3",
+    "builtAtUtc": "2026-12-12T01:30:38Z",
+    "operator": "TL, live Preprod reads, nothing signed"
+  },
+  "dr4vLead": "Block 2 at ba6ec01 on the file: all checks passed.",
+  "independentLead": [
+    "txId c05dfe00f3da7d3b040f118ce86fe078b6f8a04aa35e36a251e7a6c99f06c6bf = blake2b-256 of bodyCborHex; body embedded; witness set has no vkeys",
+    "E07 release decoder (describeUnsignedTransaction): input 554d0e6e…#2 9914.658174 tADA (owner); outputs #0 30 tADA + 1 marker 34e38b24…5750 to addr_test1wq6w8zey…pudnu, datum d8798a01001a004c4b40d87a800000d87a8000d87a8000, no script ref; #1 9884.204586 tADA owner change; fee 0.453588; conserved",
+    "collateral 41eaf9ff…#2 5 tADA (owner), total 0.680382, return 4.319618 to owner; sole signer owner d565…b09a; mint exactly 1 marker; no reference inputs",
+    "validity 141355835–141355865 (01:30:35–01:31:05 UTC, expired preview)",
+    "Applied script 34e38b24…cc3a re-derived both by the engine and by the pinned Aiken v1.1.24 path from the G1 blueprint with owner d565…b09a and seed 554d0e6e…#2; independent from E07-D (0a58…c3)"
+  ],
+  "requestedApproval": "A4: owner signs one Create for preprod:34e38b24a09e7665458d89b346f8b6504f2218a0ad6f69747996cc3a.5750 via the DR-4 page, rebuilt fresh at signing; the page summary must match this review (seed, script address, 30 tADA, marker, fee ≈0.45 tADA ≤ 2, collateral 41eaf9ff…#2 at risk ≤ 0.69 tADA).",
+  "notGranted": "A5, Pay, live smoke."
+}
+```
+
+```json
+{
+  "id": "DEC-E02-P-A4",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T01:33:59Z",
+  "approvedBy": "technical lead",
+  "answers": "E02-P-A4-REQUEST",
+  "authorization": "One Create transaction for preprod:34e38b24a09e7665458d89b346f8b6504f2218a0ad6f69747996cc3a.5750, conditional on fresh verification against the DR-4P/DR-4V evidence: seed 554d0e6e…#2, script address addr_test1wq6w8zey…pudnu, 30 tADA, single marker, initial datum d8798a01001a004c4b40d87a800000d87a8000d87a8000, owner-only signer d565…b09a, fee and collateral within the reviewed bounds (collateral 41eaf9ff…#2).",
+  "preserve": "E07-D account cdc2593f…#0 and the owner fee-headroom UTxO cdc2593f…#1 must not be spent.",
+  "conditions": "No automatic retries; canonical confirmation at depth ≥ 2; save the public account descriptor.",
+  "notGranted": "A5, A6, A7 and all subsequent transactions.",
+  "openQuestion": "The DR-4 page signs through a CIP-30 wallet; the E02-P owner identity is the E07-D owner key file under the task-only exception. Signing path to be confirmed by the TL before execution.",
+  "status": "Authorized; not yet executed."
+}
+```
+
+```json
+{
+  "id": "DEC-E02-P-OWNER-SIGNING",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T01:35:43Z",
+  "approvedBy": "technical lead",
+  "decision": "No verified CIP-30 wallet controls owner d565…b09a; the owner is the protected owner.skey under the existing E02-P key-file exception. E02 implements an operator-only Create (A4) key-file signing procedure and prepares the Set (A5) procedure on the same infrastructure, without executing either.",
+  "requirements": "Reuse engine builders, DR-4P/DR-4V checks and A2 signing primitives; fresh rebuild and verification; exact owner key-hash check; separate transaction-bound SIGN and SUBMIT confirmations; signed body unchanged; durable attempt marker before broadcast; exactly one submission, no automatic retry; canonical depth ≥ 2; public descriptor saved; synthetic-key tests; independent lead review.",
+  "paths": "verification/E02/owner-keyfile.mjs, verification/E02/owner-keyfile.test.mjs registered to E02 (lead registry change).",
+  "preserve": "E07-D account, owner collateral 41eaf9ff…#2 (collateral only) and fee headroom cdc2593f…#1 unchanged.",
+  "notSubstitute": "CIP-30 owner acceptance remains a separate mandatory requirement.",
+  "authorization": "Implementation authorized; A4 signing and broadcast remain subject to the reviewed operator procedure and transaction-specific approval; A5 not authorized."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
