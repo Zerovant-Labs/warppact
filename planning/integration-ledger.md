@@ -2921,6 +2921,31 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E02-P-SIGNER-ROTATE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T08:04:57Z",
+  "evidence": "TL health output: BUSY -> READY, quarantine end 2026-12-12T08:04:17.341Z, 242 s after process start 08:00:15Z (pid 18991, warppactsigner)."
+}
+```
+
+```json
+{
+  "id": "DEC-E03-P-PROBE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T08:04:57Z",
+  "approvedBy": "technical lead",
+  "scope": "One verify-only E03-P probe attempt: blocks 1–3 of ~/warppact-ops/e03p-operator-commands.md (sha256 e20a2fdd…74ad) at develop 2f4b0e1; signed 2000000-lovelace Pay bytes sent once to the hosted facilitator /verify.",
+  "conditions": "Pinned hashes and block-2 preflight pass (pool eabfae17…#2 / 554d0e6e…#1 / 120; /supported shows x402 v2, exact, cardano:preprod); signer READY; typed SEND-2-TADA-BYTES.",
+  "notApproved": "Settlement, any retry, and any direct fallback payment."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
