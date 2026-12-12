@@ -399,6 +399,9 @@ test('sanitizer: project id, signed CBOR, key bytes and long hex never reach a d
   const clean=e.scrubReason(text,PROJECT_ID);
   assert.ok(clean.length<=500);for(const secret of [PROJECT_ID,SIGNED_LIKE,key,'5820'+key])assert.ok(!clean.includes(secret),secret.slice(0,8));
   assert.ok(clean.startsWith('bad request'));
+  // a project id that matches no generic pattern is removed only by the explicit redaction
+  const plainId='X9'.repeat(16),plain=e.scrubReason('denied for '+plainId+' end',plainId);
+  assert.ok(!plain.includes(plainId)&&plain.startsWith('denied for '));
   assert.ok(e.scrubReason('tx '+'cd'.repeat(32)+' ok').includes('cd'.repeat(32)),'a 64-hex txId is kept');
   const diag=k.sanitizeDiagnostic({stage:'submit',method:'POST',path:'/tx/submit?token='+PROJECT_ID,status:400,kind:'http',reason:text,attempts:1,signedCbor:SIGNED_LIKE,projectId:PROJECT_ID,headers:{project_id:PROJECT_ID}});
   assert.deepEqual(Object.keys(diag).sort(),['attempts','kind','method','path','reason','stage','status']);
