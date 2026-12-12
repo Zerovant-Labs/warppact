@@ -152,10 +152,48 @@ E03-T03 additionally needs G2, its own authorization and live merchant, provider
 
 The script marks its direct attempt after signing and before the single `submitDirect`. It does not use the gateway, whose live `serve` waits for E04-T02.
 
+## Merchant delivery for a confirmed direct payment
+
+**Status: written and tested offline; not run. A run needs its own TL decision.** It is G4 resource evidence for the direct ADA fallback and is **not x402**: no HTTP 402 exchange, no facilitator, no signer, no submission. The reference merchant's release check runs once against the chain ([`deliverDirect`](src/probe.ts)) and writes `direct.delivery.json`.
+
+The attempt run with the script pinned at `2f4b0e1` kept its resource only in memory. Its bytes can only be rebuilt from the `snapshot.json` that run used, so preserve that file and never rerun a probe or direct block over it. A rebuilt resource is released only if its hash equals the one printed by that run. Attempts made with the current code freeze `direct.quote.json` before submitting.
+
+| Variable | Value |
+|---|---|
+|`WP_PROBE_DIR`|the state directory holding `direct.json`|
+|`WP_SNAPSHOT`, `WP_SNAPSHOT_SHA256`|archived copy of that run's `snapshot.json` and its recorded SHA-256|
+|`WP_DIRECT_TXID`|the confirmed transaction|
+|`WP_EXPECTED_RESOURCE_HASH`|`resourceHash` printed by that run|
+|`WP_E02P_ALLOCATION`|public allocation (genesis, checkpoint)|
+|`BLOCKFROST_PROJECT_ID`|secret, set in this shell only; used for read-only GET queries|
+
+```sh
+node --input-type=module <<'DELIVER'
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {createBlockfrostProvider} from '@warppact/engine';
+import {createParameterReport,deliverDirect} from '@warppact/commerce';
+const need=name=>{const value=process.env[name];if(!value)throw new Error('refused: '+name+' is not set');return value;};
+const bytes=readFileSync(need('WP_SNAPSHOT'));
+if(createHash('sha256').update(bytes).digest('hex')!==need('WP_SNAPSHOT_SHA256'))throw new Error('refused: snapshot differs from the archived copy');
+const report=createParameterReport(JSON.parse(bytes.toString('utf8')));
+if(report.resourceHash!==need('WP_EXPECTED_RESOURCE_HASH'))throw new Error('refused: this snapshot does not rebuild the resource of that run');
+const a=JSON.parse(readFileSync(need('WP_E02P_ALLOCATION'),'utf8'));
+const provider=createBlockfrostProvider({network:'preprod',baseUrl:'https://cardano-preprod.blockfrost.io/api/v0',genesisHash:a.genesisHash,checkpoint:a.checkpoint,
+  projectId:need('BLOCKFROST_PROJECT_ID'),genesis:{networkMagic:1,systemStartMs:'1654041600000',epochLength:432000,slotLengthMs:'1000'},
+  era:{zeroTimeMs:'1655769600000',zeroSlot:'86400',slotLengthMs:'1000',ttlSlots:'120'}});
+const result=await deliverDirect(provider.observe,need('WP_PROBE_DIR'),report,need('WP_DIRECT_TXID'));
+console.log(JSON.stringify(result));
+if(result.delivered)console.log(Buffer.from(result.resource.bodyBase64,'base64').toString('utf8'));
+DELIVER
+```
+
+`delivered:true` needs a script-valid canonical inclusion at depth >= 2 with one exact ADA-only merchant output. A repeat returns the same bytes and leaves the first record unchanged.
+
 ### Product status text
 
 Use the line that matches the evidence. Root README and web copy belong to their owners.
 
 - **Now:** "x402 payment from the WarpPact script account is not yet verified. Commerce runs against local test fixtures only."
 - **Fallback activated, no confirmed payment:** "x402 commerce is incomplete (P0-07, G4 not passed). No direct ADA payment has been confirmed."
-- **Fallback activated, payment confirmed:** "x402 commerce is incomplete (P0-07, G4 not passed). The merchant was paid with a direct ADA payment from the script account on Cardano Preprod. This is not an x402 payment: no facilitator verified or settled it, and no paid resource delivery is claimed. Transaction: `<txId>`."
+- **Fallback activated, payment confirmed:** "Direct ADA payment confirmed (authorized fallback; not x402). Merchant delivery not exercised." Add: "x402 commerce is incomplete (P0-07, G4 not passed). Transaction: `<txId>`."
