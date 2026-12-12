@@ -3224,6 +3224,24 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "DEC-E04-E06-ENGINE-AND-WEB-SERVER-BOUNDARY",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T09:54:05.841510+00:00",
+  "approvedBy": "Technical lead: resolve approved gateway/web engine dependency declarations and E06 import-boundary decision (PR #69/#70 integration instruction). Gateway approval also recorded in DECISION-E04-GATEWAY-DEPS.",
+  "declarations": "Declare existing workspace @warppact/engine 0.1.0 in gateway and web manifests. No third-party dependency, version, resolution or integrity change. Refresh only workspace lock metadata and the V1 lock digest.",
+  "boundary": "off-chain/web/src/index.ts is the Node-only server entry and may import node: builtins. Browser entry src/main.ts and other browser source files cannot import/re-export this entry or load Node builtins via process.getBuiltinModule. Browser engine imports remain restricted to @warppact/engine/browser. E06 replaces its workaround with static Node imports after this handoff; Lead changes no E06 implementation.",
+  "validation": "Targeted import-boundary regression first reproduced three failures on the old policy. The revised policy must allow server Node imports while rejecting browser Node/builtin-module access, server-entry imports/re-exports/dynamic imports and non-browser engine imports. Installed TypeScript 5.9.3 public typings checked for the AST guards; Context7 consulted at that exact version.",
+  "acceptedRecovery": "PR #67 merged b5970448de250cc8ca3f2a24e4ff9daf303761a0; reviewed head e5a08199e2b6f89194e723bb403bb0e4a81c379b. V1/ownership 13/13 independently passed; required PR CI 48958541814 and forced mandatory strict run 48958764397 passed.",
+  "reviews": "PR #69 at 092703f: independent targeted tests 13/13, zero skip, synthetic only; real local devnet evidence requested, E04-T02 acceptance held. PR #70 at 72383aa: independent new gateway/browser tests 4/4, zero skip, synthetic only. PR #68 corrections requested for evidence attribution, concurrency synchronization, stdio coverage and premature P0-10 PASS. PR #62 ready scope reviewed; T03 preparation remains held separately.",
+  "gates": "G4 remains PASSED for direct ADA fallback only; P0-07/x402 INCOMPLETE. Release E04-T03 immediately after verified E04-T02 acceptance; release E05-T03 and E06-T03 immediately after verified G5 acceptance. None is released by this dependency/boundary increment.",
+  "limits": "No new Preprod operation, signer restart/rotation, dependency upgrade or cross-owner implementation. G5/G8 dependency reachability rechecks remain required."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
