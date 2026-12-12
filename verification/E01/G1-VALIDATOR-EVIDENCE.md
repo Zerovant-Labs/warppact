@@ -21,7 +21,7 @@ the applied script that is derived from this blueprint.
 ## How to reproduce
 
 ```sh
-cd on-chain && aiken check            # 193 team tests (189 unit + 4 property x 100), 0 failures
+(cd on-chain && aiken check)          # 193 team tests (189 unit + 4 property x 100), 0 failures
 node --test verification/E01/E01-T01.test.mjs verification/E01/E01-T02.test.mjs verification/E01/E01-T03.test.mjs
 ```
 
