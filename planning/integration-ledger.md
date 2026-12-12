@@ -3389,6 +3389,38 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "AUTH-E05-T03-G6-LIVE-MCP-PURCHASE",
+  "alias": "AUTH-G6-LIVE-MCP-PURCHASE (technical lead's name; the AUTH-E05-T03 prefix is the ID format the E05-T03 runner requires)",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T16:19:08.566704+00:00",
+  "approvedBy": "Technical lead (verbatim): AUTH-G6-LIVE-MCP-PURCHASE — APPROVED. I authorize one new Preprod direct ADA payment of exactly 2,000,000 lovelace through the E05 SDK/MCP execution path to the previously approved merchant. Conditions: Record this authorization in the canonical integration ledger before execution. Independently verify the current account state, remaining authority, collateral and fee UTxO. Authorize fee-input rotation to fc7c75478d0d282c1c12bc3692a7d0c83e659bc39f3c901cd2085ea6fca27314#2, containing 3,517,407 lovelace. Authorize one controlled signer restart and the required gateway startup. Complete all quarantine, readiness and preview checks. Use the working interactive PTY approach established during G5 recovery. Do not repeat the problematic sudo/tee confirmation pattern. I will provide sudo authentication, Blockfrost credentials and explicit payment confirmation directly through the terminal whenever required. Exactly one new payment. No blind retries or duplicate transactions. Preserve the existing G5 evidence. Independently verify G6 settlement, accounting, SDK/MCP execution provenance and all mandatory acceptance conditions.",
+  "scope": "Exactly one direct ADA Pay (D13, not x402) of 2000000 lovelace from preprod:34e38b24a09e7665458d89b346f8b6504f2218a0ad6f69747996cc3a.5750 (state fc7c75478d0d282c1c12bc3692a7d0c83e659bc39f3c901cd2085ea6fca27314#0) to addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz, requested by the E05-T03 runner through the E05 MCP stdio server and SDK as the agent OS user. Fee input rotation to fc7c75478d0d282c1c12bc3692a7d0c83e659bc39f3c901cd2085ea6fca27314#2 (3517407); collateral 554d0e6e8473fa586290d0a7ba2d9aab891fbc3150fcca4bcfcafb8c3220ef5e#1 unchanged; one signer restart (full 241 s quarantine) and gateway startup from the pinned G5 runtime 1ea5aa620c4048169d9c6748f3ed72a4206b48a1 (repo-g5). New gateway database g6.sqlite with principals e05-agent (read,preview,pay) and e05-reader (read); g5.sqlite and all G5 evidence untouched.",
+  "preVerification": "Lead agent, Koios read-only before recording: fc7c75478d0d282c1c12bc3692a7d0c83e659bc39f3c901cd2085ea6fca27314#0 24000000 at the script address, datum seq 4, reserve 5000000, ceiling 10000000, spent 6000000 (remaining 4000000), cap 3000000, expiry 1797233055336; fc7c75478d0d282c1c12bc3692a7d0c83e659bc39f3c901cd2085ea6fca27314#2 3517407 unspent; collateral 554d0e6e…#1 5000000 unspent; tip block 5521105.",
+  "procedure": "g5-driver.sh g6 phase (lead agent), with every privileged step at an operator terminal under script(1), never sudo inside a pipe; operator types sudo, the Blockfrost key and the payment confirmation. One-time marker per authorization; the runner's own marker also fails closed on a second payment.",
+  "notAuthorized": "x402 settlement; any second payment or new intent key after a payment request was sent; automatic or blind retry; owner wallet actions; key or token exposure; any other UTxO.",
+  "stop": "Any failure: stop and report. reconciliation_required: keep services running and the original intentKey; never delete markers or the database.",
+  "status": "Authorized; not yet executed."
+}
+```
+
+```json
+{
+  "id": "AUTH-G7-READONLY-CONSOLE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T16:19:08.566704+00:00",
+  "approvedBy": "Technical lead (verbatim): Once G6 produces its confirmed SDK/MCP operation and PRs #73 and #74 have merged, immediately coordinate E06-T03. Authorize the read-only G7 verification and one-time pairing flow. No additional G7 payment or owner wallet mutation is authorized.",
+  "scope": "E06-T03 read-only live console verification of the G6 SDK/MCP operation against the lead-run gateway, with one-time pairing codes issued by the lead (gateway CLI `pair`). No payment and no owner CIP-30 mutation.",
+  "prerequisites": "G6 accepted with a confirmed and delivered SDK/MCP operation; PRs #73 and #74 merged to develop.",
+  "status": "Authorized; not yet executed."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
