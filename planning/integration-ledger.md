@@ -3185,6 +3185,19 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "RELEASE-COPY-COMMERCE-STATUS",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "RECORDED",
+  "recordedAtUTC": "2026-12-12T09:18:59Z",
+  "canonicalStatus": "Direct ADA payment confirmed and resource delivered (authorized fallback; not x402). x402 commerce is incomplete (P0-07). Transaction: fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739.",
+  "consumers": "E07 (root README / acceptance record / submission checklist) and E06 (web wallet copy) adopt this wording verbatim at release.",
+  "heldCommits": "E03 local unpushed on feat/e03-x402-commerce: 983e307 (G4 evidence), 3251210 (commerce README status); release batch."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
