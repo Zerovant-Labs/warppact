@@ -2493,6 +2493,20 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "DEC-E02D-1",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "IN_PROGRESS",
+  "recordedAtUTC": "2026-12-12T02:21:31Z",
+  "approvedBy": "technical lead",
+  "scope": "E02: sanitized Blockfrost submit diagnostics (stage, method, endpoint, status, provider reason) and outcome categories NOT_SUBMITTED / REJECTED / ACKNOWLEDGED / AMBIGUOUS; GET-only bounded retries per E07D-5; POST never retried; markers and reconcile preserved; regression tests (identity failure, 400 ledger rejection, 429, timeout, mismatching ack, at-most-once POST); read-only diagnose action (identity reads, fresh unsigned Create, evaluate-only).",
+  "resolved": "E02-P-A4-ATTEMPT-1 resolved as not included; marker archived, not deleted.",
+  "authorization": "No signing or broadcast; new A4 attempt needs a new TL approval after verification; A5–A7 gated."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
