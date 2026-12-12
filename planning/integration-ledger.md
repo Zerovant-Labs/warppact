@@ -2442,6 +2442,86 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E02-P-OWNER-SIGNING-PR54",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T02:10:37Z",
+  "decision": "DEC-E02-P-OWNER-SIGNING",
+  "pr": "#54 merged (ordinary merge) into develop 990942548d41a0b8e74e84cf66bdcdef6c1af81e; head 16b9d1e1df564ad076a9a8e47e31cedc1da29ad1, tree 7b71076e52c3c412dde01138550a9c45bf627847 equals merged tree; CI run 48915820133 green on all four jobs.",
+  "leadReview": "b83c4f7: 14/14 clean clone; engine request() has no retry; verifyCreation requires depth >= 2; mutations (no marker, submit retry, no depth check) each caught. Findings F1 read-only confirm after submit, F2 expiry check before marker, F3 full Set confirmation: fixed at 6efd0fa/fb6e698, 67/67 cold in clean clone, F2 mutation caught. No change to engine/src or release/frontend.mjs; no Claude trailers.",
+  "operatorPath": "off-chain/engine/README.md section 'A4/A5 operator signing with the protected owner key file'.",
+  "limits": "Preprod path (real provider, real owner.skey loader, ttl 120 on Preprod) unexercised; synthetic fake chain only. CIP-30 owner acceptance remains separately mandatory.",
+  "authorization": "A4 signing and broadcast need the TL's go for this procedure under DEC-E02-P-A4; A5, A6, A7 not authorized."
+}
+```
+
+```json
+{
+  "id": "DEC-E02-P-A4-LIVE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T02:12:02Z",
+  "approvedBy": "technical lead",
+  "authorization": "Reviewed key-file operator procedure (verification/E02/owner-keyfile.mjs at 16b9d1e1df564ad076a9a8e47e31cedc1da29ad1, merged as develop 9909425) for one Create of preprod:34e38b24a09e7665458d89b346f8b6504f2218a0ad6f69747996cc3a.5750, conditional on the fresh transaction matching the approved A4 parameters and passing all checks; operator types SIGN and SUBMIT manually after reviewing the summary.",
+  "preserve": "E07-D account, owner collateral 41eaf9ff…#2 (collateral only) and fee headroom cdc2593f…#1.",
+  "conditions": "No automatic resubmission or replacement transaction; uncertain outcomes reconciled only through the read-only confirm command; canonical depth >= 2; public descriptor saved.",
+  "notGranted": "A5, A6, A7 and all subsequent transactions.",
+  "status": "Authorized; not yet executed."
+}
+```
+
+```json
+{
+  "id": "E02-P-A4-ATTEMPT-1",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "BLOCKED",
+  "recordedAtUTC": "2026-12-12T02:20:01Z",
+  "decision": "DEC-E02-P-A4-LIVE",
+  "operatorReport": "Fresh body checks passed; signed body byte-identical with one verified owner witness; SUBMIT returned RECONCILE_REQUIRED (exit 1). No resubmission.",
+  "txId": "6fe66395b7cd91f6cbaf2110415bbdbfac1d651aeff0916f05322cf149bcf474",
+  "validity": "141358553–141358673 (02:15:53–02:17:53 UTC)",
+  "marker": "/Users/integral0830/warppact-ops/e02p-runtime/e02p-a4-attempt.json written 2026-12-12T02:16:28.218Z; signedCborSha256 69ddddedd3181331b9550bf7d5bb09e1d8514c9add82eb84c652ffbb55b2332d; holds the public descriptor.",
+  "leadReconciliation": "Read-only via public Koios Preprod API at 02:19:28Z: tx_status not found; blocks 5518812 (slot 141358698), 5518813 (141358737), 5518814 (141358756) are past the ttl; no transactions at addr_test1wq6w8zey…pudnu; seed 554d0e6e…#2 (9914.658174 tADA), collateral 41eaf9ff…#2, fee headroom cdc2593f…#1 and E07-D account cdc2593f…#0 all unspent.",
+  "conclusion": "NOT INCLUDED and can no longer be included (validity expired, three blocks past ttl, seed unspent). Nothing spent, no collateral consumed, E07-D and preserved UTxOs intact.",
+  "rootCause": "Undetermined. Engine provider.submit() first runs identity() GETs (/blocks/{checkpoint}, /genesis) and then POST /tx/submit; any failure of either, including a ledger rejection (HTTP 400), maps to the generic PROVIDER_UNAVAILABLE, and the CLI withholds details. Whether the POST was sent is unknown. First live use of the engine submit path on Preprod.",
+  "next": "Marker is to be archived (mv, never delete). No new attempt without sanitized submit diagnostics and a new TL transaction-specific approval."
+}
+```
+
+```json
+{
+  "id": "DEC-E02D-1",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "IN_PROGRESS",
+  "recordedAtUTC": "2026-12-12T02:21:31Z",
+  "approvedBy": "technical lead",
+  "scope": "E02: sanitized Blockfrost submit diagnostics (stage, method, endpoint, status, provider reason) and outcome categories NOT_SUBMITTED / REJECTED / ACKNOWLEDGED / AMBIGUOUS; GET-only bounded retries per E07D-5; POST never retried; markers and reconcile preserved; regression tests (identity failure, 400 ledger rejection, 429, timeout, mismatching ack, at-most-once POST); read-only diagnose action (identity reads, fresh unsigned Create, evaluate-only).",
+  "resolved": "E02-P-A4-ATTEMPT-1 resolved as not included; marker archived, not deleted.",
+  "authorization": "No signing or broadcast; new A4 attempt needs a new TL approval after verification; A5–A7 gated."
+}
+```
+
+```json
+{
+  "id": "E02D-1-PR59",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T02:46:41Z",
+  "decision": "DEC-E02D-1",
+  "pr": "#59 merged (ordinary merge) into develop 76e5ab40299abc981bc3a2f1bc474b56ae8eeddb; head cec86deef64f6c789d84e60e320ee8503d1f9172, tree 946e697567593d69055517d8aa1ad88800a52cbd equals merged tree; CI run 48919346815 green on all four jobs.",
+  "leadReview": "Clean clone: E02 79/79 cold, E04 51/51 (downstream engine consumer unaffected). Mutation network-error->REJECTED caught (1 fail); E02's POST-retry mutation caught (3 fails). ContractError codes preserved (ProviderFailure subclass). POST /tx/submit and /utils/txs/evaluate attempted once; GET retries 4 at 400/1200/2800 ms on Preprod.",
+  "findings": "(minor) scrub test uses a project id that also matches the generic preprod pattern, so removing the explicit project-id redaction is not caught; real Blockfrost ids are covered by both. (note) release/frontend.mjs adds its own GET retry layer over the engine, up to 16 read attempts, never POST; E07 follow-up. (note) a death mid-POST leaves a marker without submitOutcome: treat as AMBIGUOUS.",
+  "next": "Operator runs read-only diagnose; A4 attempt 2 needs a new TL approval."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
