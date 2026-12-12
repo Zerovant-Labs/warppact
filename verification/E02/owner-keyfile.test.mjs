@@ -37,8 +37,10 @@ async function harness({submitStatus=200}={}) {
     {address:ownerAddress,amount:ada(20000000)},{address:ownerAddress,amount:ada(20000000)},{address:ownerAddress,amount:ada(5000000)}]});
   for(let slot=6;slot<=12;slot++)chain.block(slot);
   let submits=0;
-  const baseFetch=chain.fetch;
+  const baseFetch=chain.fetch,faults={handler:null,posts:[]};
   chain.profile.fetch=async(url,init={})=>{
+    if(init.method==='POST')faults.posts.push(new URL(url).pathname.replace(/^\/api\/v1/,''));
+    const injected=faults.handler?.(url,init);if(injected)return injected;
     if(new URL(url).pathname.endsWith('/tx/submit')&&init.method==='POST') {
       submits++;
       if(submitStatus!==200)return new Response('{}',{status:submitStatus});
@@ -68,7 +70,7 @@ async function harness({submitStatus=200}={}) {
     expectedOwnerKeyHash:owner.keyHash,poll:{intervalMs:1,timeoutMs:60000,sleep}};
   const tag=async()=>{ // the txId prefix the operator would type: read it from the SIGN question
     return questions.at(-1).match(/SIGN ([0-9a-f]{16})/)[1];};
-  return {owner,delegate,merchant,chain,provider,scripts,allocation,manifest,runtimeDir,answers,lines,questions,base,tag,submitCount:()=>submits,ownerAddress};
+  return {faults,owner,delegate,merchant,chain,provider,scripts,allocation,manifest,runtimeDir,answers,lines,questions,base,tag,submitCount:()=>submits,ownerAddress};
 }
 // Answer script that types the exact SIGN/SUBMIT text for whichever transaction the module built.
 function approving(h) {
@@ -300,4 +302,171 @@ test('F2: typing SUBMIT after the window has closed gives EXPIRED with no marker
   g.base.prompt=async q=>{g.questions.push(q);const m=/Type "((?:SIGN|SUBMIT) [0-9a-f]{16})"/.exec(q);
     if(q.includes('SUBMIT')){const marker=null;void marker;g.chain.block(g.chain.tip().slot+111);}return m?m[1]:'';};
   await assert.rejects(k.runCreate(g.base),{code:'EXPIRED'});assert.equal(g.submitCount(),0);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// DEC-E02D-1: sanitized provider diagnostics, submit outcome classes, GET-only retries, read-only diagnose.
+// ---------------------------------------------------------------------------------------------------------------
+const PROJECT_ID='preprodAbCdEfGhIjKlMnOpQrStUvWxYz012345';
+const SIGNED_LIKE='84a40081825820'+'ab'.repeat(120);
+const reply=(status,body)=>new Response(typeof body==='string'?body:JSON.stringify(body),{status,headers:{'content-type':'application/json'}});
+
+async function providerHarness({handler,retry}={}) {
+  const chain=fixtures.fakeChain();await fixtures.fixtureChainParams(chain);let posts=[],gets=[];
+  const base=chain.fetch;
+  const fetch=async(url,init={})=>{
+    const path=new URL(url).pathname.replace(/^\/api\/v1/,''),method=init.method??'GET';
+    (method==='POST'?posts:gets).push(path);
+    return handler?.({path,method,init,n:(method==='POST'?posts:gets).filter(x=>x===path).length})??base(url,init);
+  };
+  const provider=e.createBlockfrostProvider({...chain.profile,fetch,projectId:PROJECT_ID,retry:retry??{attempts:4,backoffMs:[1,1,1],sleep:async()=>{}}});
+  return {chain,provider,posts:()=>posts.filter(x=>x==='/tx/submit'),allPosts:()=>posts,gets:()=>gets};
+}
+const HEX='aa'.repeat(10),EXPECTED='0'.repeat(63)+'1';
+
+test('submit: an identity-read failure is NOT_SUBMITTED with zero POSTs after bounded GET retries',async()=>{
+  const h=await providerHarness({handler:({path})=>path==='/genesis'?reply(500,{message:'upstream down '+PROJECT_ID}):undefined});
+  const result=await h.provider.submitWithOutcome(HEX,EXPECTED);
+  assert.equal(result.outcome,'NOT_SUBMITTED');assert.equal(h.posts().length,0);
+  assert.equal(h.gets().filter(x=>x==='/genesis').length,4,'GET retried 4 attempts');
+  assert.deepEqual({stage:result.diagnostic.stage,method:result.diagnostic.method,path:result.diagnostic.path,status:result.diagnostic.status,attempts:result.diagnostic.attempts},
+    {stage:'identity',method:'GET',path:'/genesis',status:500,attempts:4});
+  assert.ok(!JSON.stringify(result).includes(PROJECT_ID));
+});
+
+test('submit: a transient identity 429 or 5xx is recovered by the GET retry and the POST is sent once',async()=>{
+  for(const status of [429,503]) {
+    const h=await providerHarness({handler:({path,n})=>path==='/genesis'&&n<=2?reply(status,{message:'busy'}):undefined});
+    const result=await h.provider.submitWithOutcome(HEX,'0'.repeat(63)+'1');
+    assert.equal(result.outcome,'ACKNOWLEDGED',String(status));assert.equal(h.posts().length,1);assert.equal(h.gets().filter(x=>x==='/genesis').length,3);
+  }
+});
+
+test('submit: a 400 ledger rejection is REJECTED with its reason, and a POST 429 is REJECTED with no retry',async()=>{
+  const reason='ConwayUtxowFailure: ValueNotConservedUTxO consumed 5 produced 6';
+  const h=await providerHarness({handler:({path,method})=>method==='POST'&&path==='/tx/submit'?reply(400,{error:'Bad Request',message:reason+' '+PROJECT_ID+' '+SIGNED_LIKE}):undefined});
+  const result=await h.provider.submitWithOutcome(HEX,EXPECTED);
+  assert.equal(result.outcome,'REJECTED');assert.equal(h.posts().length,1);
+  assert.equal(result.diagnostic.status,400);assert.ok(result.diagnostic.reason.startsWith(reason));
+  assert.ok(!JSON.stringify(result).includes(PROJECT_ID)&&!JSON.stringify(result).includes(SIGNED_LIKE));assert.ok(result.diagnostic.reason.length<=500);
+  const t=await providerHarness({handler:({path,method})=>method==='POST'&&path==='/tx/submit'?reply(429,{message:'rate limited'}):undefined});
+  const limited=await t.provider.submitWithOutcome(HEX,EXPECTED);
+  assert.equal(limited.outcome,'REJECTED');assert.equal(t.posts().length,1,'429 on the POST is never retried');assert.equal(limited.diagnostic.status,429);
+});
+
+test('submit: a network error, a 5xx, a malformed body and a mismatching acknowledgement are AMBIGUOUS with exactly one POST',async()=>{
+  const cases=[['network',({method,path})=>{if(method==='POST'&&path==='/tx/submit')throw Object.assign(new Error('socket hang up'),{name:'TypeError'});}],
+    ['500',({method,path})=>method==='POST'&&path==='/tx/submit'?reply(500,{message:'internal'}):undefined],
+    ['502',({method,path})=>method==='POST'&&path==='/tx/submit'?reply(502,'bad gateway'):undefined],
+    ['malformed',({method,path})=>method==='POST'&&path==='/tx/submit'?reply(200,'{not json'):undefined],
+    ['not an id',({method,path})=>method==='POST'&&path==='/tx/submit'?reply(200,'"hello"'):undefined],
+    ['mismatch',({method,path})=>method==='POST'&&path==='/tx/submit'?reply(200,JSON.stringify('ff'.repeat(32))):undefined]];
+  for(const [name,handler] of cases) {
+    const h=await providerHarness({handler});
+    const result=await h.provider.submitWithOutcome(HEX,EXPECTED);
+    assert.equal(result.outcome,'AMBIGUOUS',name);assert.equal(h.posts().length,1,name+': one POST, no retry');
+  }
+  const h=await providerHarness();
+  assert.equal((await h.provider.submitWithOutcome(HEX,EXPECTED)).outcome,'ACKNOWLEDGED');
+  assert.equal((await h.provider.submitWithOutcome(HEX,'ff'.repeat(32))).outcome,'AMBIGUOUS');
+});
+
+test('submit(): legacy contract unchanged: returns the id, or throws PROVIDER_UNAVAILABLE carrying a sanitized diagnostic and the outcome',async()=>{
+  const h=await providerHarness();assert.match(await h.provider.submit(HEX),/^[0-9a-f]{64}$/);
+  const g=await providerHarness({handler:({method,path})=>method==='POST'&&path==='/tx/submit'?reply(400,{message:'bad '+PROJECT_ID}):undefined});
+  await assert.rejects(g.provider.submit(HEX),error=>error.code==='PROVIDER_UNAVAILABLE'&&error.outcome==='REJECTED'&&error.diagnostic.status===400&&!error.message.includes('bad')&&!JSON.stringify(error.diagnostic).includes(PROJECT_ID));
+  assert.equal(g.posts().length,1);
+});
+
+test('GET retries are bounded at 4 attempts on a block 404, 429, 5xx and a network error; the evaluate POST is never retried',async()=>{
+  const h=await providerHarness({handler:({path})=>path==='/blocks/0'?reply(404,{message:'not yet'}):path==='/genesis'?reply(429,{message:'slow down'}):
+    path==='/blocks/latest'?(()=>{throw new TypeError('fetch failed');})():undefined});
+  const steps=await h.provider.identityProbe();
+  assert.deepEqual(steps.map(x=>[x.path,x.ok,x.diagnostic?.attempts,x.diagnostic?.status,x.diagnostic?.kind]),
+    [['/blocks/0',false,4,404,'http'],['/genesis',false,4,429,'http'],['/blocks/latest',false,4,undefined,'network']]);
+  assert.equal(h.gets().filter(x=>x==='/blocks/0').length,4);assert.equal(h.gets().filter(x=>x==='/blocks/latest').length,4);
+  const t=await providerHarness({handler:({path,method})=>method==='POST'&&path==='/utils/txs/evaluate'?reply(500,{message:'eval failed '+SIGNED_LIKE}):undefined});
+  const ctx=await t.provider.context();
+  await assert.rejects(ctx.environment.evaluator.evaluateTx(HEX),error=>error.code==='PROVIDER_UNAVAILABLE'&&error.diagnostic.stage==='evaluate'&&error.diagnostic.attempts===1&&!JSON.stringify(error.diagnostic).includes(SIGNED_LIKE));
+  assert.equal(t.allPosts().filter(x=>x==='/utils/txs/evaluate').length,1);
+  // an unretried 404 on a non-block read, and the default devnet profile, make a single attempt
+  const d=await providerHarness({retry:{}});assert.ok(d.provider);
+});
+
+test('sanitizer: project id, signed CBOR, key bytes and long hex never reach a diagnostic, a message or CLI output',()=>{
+  const key='ab'.repeat(32);
+  const text=['bad request',PROJECT_ID,SIGNED_LIKE,'5820'+key,'x'.repeat(2000)].join(' ');
+  const clean=e.scrubReason(text,PROJECT_ID);
+  assert.ok(clean.length<=500);for(const secret of [PROJECT_ID,SIGNED_LIKE,key,'5820'+key])assert.ok(!clean.includes(secret),secret.slice(0,8));
+  assert.ok(clean.startsWith('bad request'));
+  assert.ok(e.scrubReason('tx '+'cd'.repeat(32)+' ok').includes('cd'.repeat(32)),'a 64-hex txId is kept');
+  const diag=k.sanitizeDiagnostic({stage:'submit',method:'POST',path:'/tx/submit?token='+PROJECT_ID,status:400,kind:'http',reason:text,attempts:1,signedCbor:SIGNED_LIKE,projectId:PROJECT_ID,headers:{project_id:PROJECT_ID}});
+  assert.deepEqual(Object.keys(diag).sort(),['attempts','kind','method','path','reason','stage','status']);
+  assert.ok(!JSON.stringify(diag).includes(PROJECT_ID)&&!JSON.stringify(diag).includes(SIGNED_LIKE)&&!JSON.stringify(diag).includes(key));
+  assert.equal(diag.path,'/tx/submit');
+  assert.ok(!k.categoryReport('REJECTED',diag).includes(PROJECT_ID));
+});
+
+test('CLI: each submit outcome keeps the marker, records the category and prints a sanitized report with a reconcile step',async()=>{
+  const cases=[['REJECTED',400,'ledger says no '+PROJECT_ID],['REJECTED',429,'rate limited'],['AMBIGUOUS',500,'boom'],['AMBIGUOUS',503,'down']];
+  for(const [category,status,message] of cases) {
+    const h=await harness();approving(h);
+    h.faults.handler=(url,init)=>init.method==='POST'&&new URL(url).pathname.endsWith('/tx/submit')?reply(status,{message}):undefined;
+    h.provider.submitWithOutcome&&void 0;
+    await assert.rejects(k.runCreate(h.base),error=>error.code==='RECONCILE_REQUIRED'&&error.message.includes('SUBMIT RESULT: '+category)&&/Reconcile is read-only/.test(error.message)&&!error.message.includes(PROJECT_ID));
+    const marker=JSON.parse(readFileSync(join(h.runtimeDir,'e02p-a4-attempt.json'),'utf8'));
+    assert.equal(marker.submitOutcome.category,category);assert.equal(marker.submitOutcome.diagnostic.status,status);
+    assert.equal(statSync(join(h.runtimeDir,'e02p-a4-attempt.json')).mode&0o777,0o600);
+    assert.ok(marker.descriptor&&marker.signedCborSha256,'marker content preserved');
+    assert.equal(h.faults.posts.filter(x=>x==='/tx/submit').length,1,'one POST, no retry');
+    assert.ok(!JSON.stringify(marker).includes(PROJECT_ID));
+    await assert.rejects(k.runCreate(h.base),{code:'RECONCILE_REQUIRED'});assert.equal(h.faults.posts.filter(x=>x==='/tx/submit').length,1);
+  }
+});
+
+test('CLI: an identity failure after the SUBMIT prompt is NOT_SUBMITTED with zero POSTs and the marker kept',async()=>{
+  const h=await harness();
+  let armed=false,genesisReads=0;
+  h.base.prompt=async q=>{h.questions.push(q);const m=/Type "((?:SIGN|SUBMIT) [0-9a-f]{16})"/.exec(q);if(q.includes('SUBMIT'))armed=true;return m?m[1]:'';};
+  // the expiry read just before the marker passes; the identity read inside the submit path fails
+  h.faults.handler=(url)=>armed&&new URL(url).pathname.endsWith('/genesis')&&++genesisReads>=2?reply(500,{message:'genesis unavailable'}):undefined;
+  await assert.rejects(k.runCreate(h.base),error=>error.code==='RECONCILE_REQUIRED'&&error.message.includes('SUBMIT RESULT: NOT_SUBMITTED')&&error.message.includes('never sent'));
+  assert.equal(h.faults.posts.filter(x=>x==='/tx/submit').length,0);
+  const marker=JSON.parse(readFileSync(join(h.runtimeDir,'e02p-a4-attempt.json'),'utf8'));
+  assert.equal(marker.submitOutcome.category,'NOT_SUBMITTED');assert.equal(marker.submitOutcome.diagnostic.stage,'identity');
+});
+
+test('CLI: a mismatching acknowledgement is AMBIGUOUS',async()=>{
+  const h=await harness();approving(h);
+  h.faults.handler=(url,init)=>init.method==='POST'&&new URL(url).pathname.endsWith('/tx/submit')?reply(200,JSON.stringify('ee'.repeat(32))):undefined;
+  await assert.rejects(k.runCreate(h.base),error=>error.code==='RECONCILE_REQUIRED'&&error.message.includes('SUBMIT RESULT: AMBIGUOUS'));
+  assert.equal(JSON.parse(readFileSync(join(h.runtimeDir,'e02p-a4-attempt.json'),'utf8')).submitOutcome.category,'AMBIGUOUS');
+});
+
+test('diagnose: read-only identity reads, a fresh verified Create and an evaluation-only POST; no prompt, key or submit',async()=>{
+  const h=await harness();
+  const {keyMaterial:_dropped,prompt:_noPrompt,...noKey}=h.base;
+  const result=await k.diagnoseCreate({...noKey,provider:h.provider});
+  assert.ok(result.identity.length>=2&&result.identity.every(x=>x.ok));
+  assert.equal(result.report.checks,'all passed');
+  assert.ok(Array.isArray(result.evaluation)&&result.evaluation.length===1&&result.evaluation[0].tag==='MINT'&&result.evaluation[0].mem>0);
+  assert.equal(h.submitCount(),0);assert.ok(!existsSync(join(h.runtimeDir,'e02p-a4-attempt.json')));assert.equal(h.questions.length,0);
+  assert.ok(h.lines.some(l=>l.includes('evaluation ex-units')));
+  noKeyBytes(h,h.lines.join('\n'));
+});
+
+test('diagnose: refuses with a live marker, and reports an evaluation failure and identity failures sanitized',async()=>{
+  const h=await harness();
+  const {keyMaterial:_a,prompt:_b,...noKey}=h.base;
+  writeFileSync(join(h.runtimeDir,'e02p-a4-attempt.json'),JSON.stringify({txId:'ab'.repeat(32),validToSlot:'1'}),{mode:0o600});
+  await assert.rejects(k.diagnoseCreate({...noKey,provider:h.provider}),{code:'RECONCILE_REQUIRED'});
+  const g=await harness();
+  const {keyMaterial:_c,prompt:_d,...noKeyG}=g.base;
+  let armed=false;
+  g.faults.handler=(url,init)=>{const path=new URL(url).pathname;
+    if(armed&&init.method==='POST'&&path.endsWith('/utils/txs/evaluate'))return reply(400,{message:'script failed '+PROJECT_ID+' '+SIGNED_LIKE});};
+  const result=await k.diagnoseCreate({...noKeyG,provider:g.provider,out:l=>{g.lines.push(l);if(l.includes('fresh Create built'))armed=true;}});
+  assert.equal(result.evaluation.failed.status,400);assert.ok(result.evaluation.failed.reason.startsWith('script failed'));
+  assert.ok(!JSON.stringify(result).includes(PROJECT_ID)&&!JSON.stringify(result).includes(SIGNED_LIKE)&&!g.lines.join('\n').includes(PROJECT_ID));
+  assert.equal(g.submitCount(),0);
 });

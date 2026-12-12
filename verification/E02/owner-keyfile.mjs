@@ -7,7 +7,7 @@
 // Safety shape: fresh build -> offline verification of the exact body -> "SIGN <txId16>" -> signed-body/witness check ->
 // "SUBMIT <txId16>" -> durable 0600 attempt marker -> exactly one submit (no retry) -> depth >= 2 -> public descriptor.
 import {createHash,createPublicKey,verify} from 'node:crypto';
-import {closeSync,existsSync,fsyncSync,openSync,readFileSync,writeFileSync} from 'node:fs';
+import {closeSync,existsSync,fsyncSync,ftruncateSync,openSync,readFileSync,writeFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {pathToFileURL} from 'node:url';
@@ -173,6 +173,32 @@ export function utxoCbor(u,ownerAddress) {
     new CborArray([new CborBytes(Buffer.from(v.addressBytes(u.address))),new CborUInt(u.value.lovelace)])])).toBuffer()).toString('hex');
 }
 
+// The provider already sanitizes; this keeps only known fields and re-scrubs text so nothing credential-like or transaction-sized is printed or stored.
+export function sanitizeDiagnostic(d) {
+  if(!d||typeof d!=='object')return null;
+  const clean=x=>typeof x==='string'?x.replace(/(?:preprod|mainnet|preview|testnet)[A-Za-z0-9]{20,}/g,'[redacted]').replace(/[0-9a-fA-F]{65,}/g,'[hex]').slice(0,500):undefined;
+  const out={};
+  for(const key of ['stage','method','kind'])if(typeof d[key]==='string')out[key]=clean(d[key]).slice(0,40);
+  if(typeof d.path==='string')out.path=clean(d.path.split('?')[0]).slice(0,120);
+  if(Number.isSafeInteger(d.status))out.status=d.status;
+  if(Number.isSafeInteger(d.attempts))out.attempts=d.attempts;
+  if(typeof d.reason==='string')out.reason=clean(d.reason);
+  return out;
+}
+const GUIDANCE={
+  NOT_SUBMITTED:'The submit request was never sent (an identity read failed first), so the transaction cannot have been included. Reconcile read-only, and once the ttl slot has passed and the seed is still unspent, archive the marker and ask for a new approval.',
+  REJECTED:'The provider refused the transaction with a 4xx answer, so it was not accepted. Read the reason, fix the cause, reconcile read-only, then archive the marker and ask for a new approval.',
+  AMBIGUOUS:'The provider may or may not have accepted the transaction. Do not resubmit. Look the txId up read-only: if it is seen run confirm; if it is not seen after the ttl slot and the seed is unspent, archive the marker and ask for a new approval.'};
+export function categoryReport(category,diagnostic) {
+  return 'SUBMIT RESULT: '+category+(diagnostic?' '+JSON.stringify(diagnostic):'')+'\n'+(GUIDANCE[category]??'');
+}
+function updateMarker(path,patch) {
+  // Rewrites the existing 0600 marker in place (same inode and mode) and flushes it; the marker is never replaced or deleted.
+  const next=JSON.stringify({...JSON.parse(readFileSync(path,'utf8')),...patch},null,1);
+  const fd=openSync(path,'r+');
+  try {ftruncateSync(fd,0);writeFileSync(fd,next,{flag:'r+'});fsyncSync(fd);} finally {closeSync(fd);}
+}
+
 function writeNew(path,text) {
   // O_EXCL + 0600, flushed before returning, so an existing file is never overwritten and a marker survives a crash.
   const fd=openSync(path,'wx',0o600);
@@ -207,10 +233,16 @@ async function signAndSubmit({kind,draft,runtime,keyMaterial,ownerKeyHash,prompt
   if(tipSlot>=BigInt(draft.validToSlot)-EXPIRY_MARGIN_SLOTS)stop('EXPIRED','The validity window is closing or closed (tip slot '+tipSlot+', ttl slot '+draft.validToSlot+'). Nothing was submitted and no marker was written. Start again from the beginning.');
   const marker={...markerExtra,kind,txId,signedCborSha256:sha256(signed),validFromSlot:String(deserializeTx(signed).body().validityStartInterval()),validToSlot:draft.validToSlot,writtenAtUtc:new Date().toISOString()};
   writeNew(markerPath,JSON.stringify(marker,null,1));
-  let id;
-  try {id=await provider.submit(signed);}  // exactly one call, never retried
-  catch {stop('RECONCILE_REQUIRED','Submission outcome is unknown. '+reconcileInstructions(markerPath,marker));}
-  if(id!==txId)stop('RECONCILE_REQUIRED','Submission acknowledgement did not match the txId. '+reconcileInstructions(markerPath,marker));
+  // Exactly one submission attempt, never retried. The provider reports what it knows: NOT_SUBMITTED (the POST was never sent),
+  // REJECTED (a 4xx with the reason), ACKNOWLEDGED (200 with the expected txId) or AMBIGUOUS (anything else once the POST began).
+  let result;
+  try {result=provider.submitWithOutcome?await provider.submitWithOutcome(signed,txId):{outcome:'ACKNOWLEDGED',txId:await provider.submit(signed)};}
+  catch(error) {result={outcome:'AMBIGUOUS',diagnostic:error?.diagnostic};}
+  if(result.outcome==='ACKNOWLEDGED'&&result.txId!==txId)result={outcome:'AMBIGUOUS',diagnostic:{stage:'submit',kind:'malformed',reason:'acknowledgement differs from the expected transaction id'}};
+  const category=['NOT_SUBMITTED','REJECTED','ACKNOWLEDGED','AMBIGUOUS'].includes(result.outcome)?result.outcome:'AMBIGUOUS';
+  const diagnostic=sanitizeDiagnostic(result.diagnostic);
+  updateMarker(markerPath,{submitOutcome:{category,diagnostic,atUtc:new Date().toISOString()}});
+  if(category!=='ACKNOWLEDGED')stop('RECONCILE_REQUIRED',categoryReport(category,diagnostic)+'\n'+reconcileInstructions(markerPath,marker));
   out('submitted '+txId);
   return {txId,markerPath,marker};
 }
@@ -231,14 +263,9 @@ const summaryLines=(report,extra)=>Object.entries({...extra,...report}).map(([k,
 // ---------------------------------------------------------------------------------------------------------------
 // A4 Create
 // ---------------------------------------------------------------------------------------------------------------
-export async function runCreate(o) {
-  const out=o.out??(()=>{}),expectedOwner=o.expectedOwnerKeyHash??EXPECTED_OWNER_PKH;
-  const markerPath=join(o.runtimeDir,'e02p-a4-attempt.json'),descriptorPath=join(o.runtimeDir,'e02p-descriptor.json');
-  if(existsSync(markerPath))stop('RECONCILE_REQUIRED',reconcileInstructions(markerPath,JSON.parse(readFileSync(markerPath,'utf8'))));
-  if(existsSync(descriptorPath))stop('INVALID_INPUT','A descriptor already exists at '+descriptorPath+'; refusing to create a second account');
-  const a=o.allocation;
-  if(deriveSigningKeyHash(o.keyMaterial)!==expectedOwner)stop('INVALID_INPUT','The signing key does not derive the expected owner key hash');
-  const ownerKeyHash=hex(v.addressBytes(a.ownerAddress).slice(1,29));
+// Fresh unsigned Create, built and verified exactly as `create` does. Needs no key; used by `create` and the read-only `diagnose`.
+async function prepareCreate(o,expectedOwner) {
+  const a=o.allocation,ownerKeyHash=hex(v.addressBytes(a.ownerAddress).slice(1,29));
   if(ownerKeyHash!==expectedOwner)stop('INVALID_INPUT','The allocation owner is not the expected owner');
   if(a.principal!=='25000000'&&!o.allowOtherAmounts||a.reserve!=='5000000'&&!o.allowOtherAmounts)stop('INVALID_INPUT','A4 is 25 tADA principal plus 5 tADA reserve');
   if(a.seedRef===o.manifest.e07dAccountRef||a.seedRef===a.ownerFeeHeadroomRef||a.seedRef===a.ownerCollateralRef||a.seedRef===o.manifest.e07dSeedRef)stop('INVALID_INPUT','The seed is a preserved or E07-D reference');
@@ -253,6 +280,17 @@ export async function runCreate(o) {
   const report=verifyCreate({draft:built.draft,inputCbor:[seedCbor],collateralCbor:[collateralCbor],nowSlot:ctx.point.slot,expect:{ownerAddress,ownerKeyHash,seedRef:a.seedRef,
     ownerCollateralRef:a.ownerCollateralRef,ownerFeeHeadroomRef:a.ownerFeeHeadroomRef,e07dSeedRef:o.manifest.e07dSeedRef,e07dScriptHash:o.manifest.e07dScriptHash,
     scriptHash:instance.scriptHash,scriptAddress:instance.address,principal:a.principal,reserve:a.reserve}});
+  return {runtime,built,report,instance,ownerKeyHash,ctx};
+}
+
+export async function runCreate(o) {
+  const out=o.out??(()=>{}),expectedOwner=o.expectedOwnerKeyHash??EXPECTED_OWNER_PKH;
+  const markerPath=join(o.runtimeDir,'e02p-a4-attempt.json'),descriptorPath=join(o.runtimeDir,'e02p-descriptor.json');
+  if(existsSync(markerPath))stop('RECONCILE_REQUIRED',reconcileInstructions(markerPath,JSON.parse(readFileSync(markerPath,'utf8'))));
+  if(existsSync(descriptorPath))stop('INVALID_INPUT','A descriptor already exists at '+descriptorPath+'; refusing to create a second account');
+  const a=o.allocation;
+  if(deriveSigningKeyHash(o.keyMaterial)!==expectedOwner)stop('INVALID_INPUT','The signing key does not derive the expected owner key hash');
+  const {runtime,built,report,instance,ownerKeyHash}=await prepareCreate(o,expectedOwner);
   out('A4 Create, fresh build verified. Review before typing anything:');
   summaryLines(report,{accountId:'preprod:'+instance.scriptHash+'.5750',signer:ownerKeyHash,collateralRef:a.ownerCollateralRef}).forEach(out);
   const descriptor=v.schemas.descriptor.parse(await runtime.descriptorForDraft(built.draft));
@@ -262,6 +300,29 @@ export async function runCreate(o) {
   writeNew(descriptorPath,JSON.stringify(descriptor,null,1));
   out('confirmed at depth >= 2; public descriptor written to '+descriptorPath);
   return {txId:sent.txId,descriptor,descriptorPath};
+}
+
+// Read-only operator diagnostic: no key, no prompt, no submit. Identity reads, a fresh verified Create, and an evaluation-only POST.
+export async function diagnoseCreate(o) {
+  const out=o.out??(()=>{}),expectedOwner=o.expectedOwnerKeyHash??EXPECTED_OWNER_PKH;
+  const markerPath=join(o.runtimeDir,'e02p-a4-attempt.json');
+  if(existsSync(markerPath))stop('RECONCILE_REQUIRED','A live attempt marker exists, so diagnose refuses. '+reconcileInstructions(markerPath,JSON.parse(readFileSync(markerPath,'utf8'))));
+  const steps=o.provider.identityProbe?await o.provider.identityProbe():[];
+  for(const step of steps)out('identity '+step.path+': '+(step.ok?'ok':'FAILED '+JSON.stringify(sanitizeDiagnostic(step.diagnostic))));
+  if(steps.some(step=>!step.ok))out('identity reads failed: a later submit would end as NOT_SUBMITTED');
+  const {built,report}=await prepareCreate(o,expectedOwner);
+  out('fresh Create built and verified (nothing was signed or sent):');
+  summaryLines(report,{}).forEach(out);
+  let evaluation;
+  try {
+    const ctx=await o.provider.context(),actions=await ctx.environment.evaluator.evaluateTx(built.draft.unsignedTxCborHex); // evaluation only, one POST, no retry
+    evaluation=actions.map(x=>({tag:x.tag,index:x.index,mem:x.budget.mem,steps:x.budget.steps}));
+    out('evaluation ex-units: '+JSON.stringify(evaluation));
+  } catch(error) {
+    evaluation={failed:sanitizeDiagnostic(error?.diagnostic)??{reason:'evaluation failed without a diagnostic'}};
+    out('evaluation FAILED: '+JSON.stringify(evaluation.failed));
+  }
+  return {identity:steps.map(step=>({path:step.path,ok:step.ok,diagnostic:sanitizeDiagnostic(step.diagnostic)})),report,evaluation};
 }
 
 // Read-only recovery after a submitted Create: no key, no prompt, never submits.
@@ -326,19 +387,19 @@ export async function runSet(o) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// CLI: operator shell only. Usage: node verification/E02/owner-keyfile.mjs create | confirm | set --grant FILE
+// CLI: operator shell only. Usage: node verification/E02/owner-keyfile.mjs create | confirm | diagnose | set --grant FILE
 // Env: WP_E02P_ALLOCATION, WP_OWNER_KEY_FILE (0600, outside repo), WP_RUNTIME_DIR (outside repo), BLOCKFROST_PROJECT_ID (never printed),
 //      WP_OWNER_DESCRIPTOR (set only). The module itself is never imported with side effects.
 // ---------------------------------------------------------------------------------------------------------------
 export async function main(argv=process.argv.slice(2),env=process.env) {
   const action=argv[0];
-  if(!['create','set','confirm'].includes(action))stop('INVALID_INPUT','Usage: owner-keyfile.mjs create | confirm | set --grant FILE');
+  if(!['create','set','confirm','diagnose'].includes(action))stop('INVALID_INPUT','Usage: owner-keyfile.mjs create | confirm | diagnose | set --grant FILE');
   const need=n=>env[n]?.trim()||stop('INVALID_INPUT',n+' is not set');
   const repoRoot=resolve(import.meta.dirname,'../..');
   const allocation=JSON.parse(readFileSync(need('WP_E02P_ALLOCATION'),'utf8')),projectId=need('BLOCKFROST_PROJECT_ID');
   const runtimeDir=resolve(need('WP_RUNTIME_DIR'));
   if(runtimeDir===repoRoot||runtimeDir.startsWith(repoRoot+'/'))stop('INVALID_INPUT','WP_RUNTIME_DIR must be outside the repository');
-  const keyMaterial=action==='confirm'?null:loadExternalSigningKey(need('WP_OWNER_KEY_FILE'),repoRoot,EXPECTED_OWNER_PKH); // confirm loads no key
+  const keyMaterial=action==='confirm'||action==='diagnose'?null:loadExternalSigningKey(need('WP_OWNER_KEY_FILE'),repoRoot,EXPECTED_OWNER_PKH); // confirm and diagnose load no key
   const blueprint=readFileSync(join(repoRoot,'blueprint/warppact-v1.json'),'utf8'),blueprintHash=sha256(blueprint);
   if(blueprintHash!==REVIEWED_BLUEPRINT_SHA256)stop('INVALID_INPUT','The blueprint is not the G1 publication');
   const m=JSON.parse(readFileSync(join(repoRoot,'release/preprod/manifest-v1.json'),'utf8'));
@@ -351,6 +412,10 @@ export async function main(argv=process.argv.slice(2),env=process.env) {
     return;
   }
   const scripts=await createScriptSource({blueprint,blueprintHash,network:'preprod',genesisHash:provider.genesisHash});
+  if(action==='diagnose') {
+    await diagnoseCreate({allocation,manifest,provider,scripts,clock:()=>BigInt(Date.now()),runtimeDir,out:l=>console.error(l)});
+    return;
+  }
   const {createInterface}=await import('node:readline/promises');
   const rl=createInterface({input:process.stdin,output:process.stderr});
   const common={allocation,manifest,provider,scripts,clock:()=>BigInt(Date.now()),keyMaterial,runtimeDir,out:l=>console.error(l),prompt:q=>rl.question(q)};
