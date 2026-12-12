@@ -10,6 +10,7 @@ import {createServer} from 'node:http';
 import {existsSync,readFileSync} from 'node:fs';
 import {build} from 'esbuild';
 import {chromium} from 'playwright';
+import {buildOnce} from '../E02/fixtures.mjs';
 
 const WEB='off-chain/web',OUT=`${WEB}/dist/e06-t01`;
 const PORT=Number(process.env.WP_WEB_PORT??8561);
@@ -22,13 +23,13 @@ const DESKTOP={width:1280,height:800},PHONE={width:375,height:812};
 let server,browser,bundle='fixture',ui,routes,owner;
 
 function tsc(project){
- const r=spawnSync(process.execPath,['node_modules/typescript/bin/tsc','-p',project],{encoding:'utf8'});
+ const r=spawnSync(process.execPath,['node_modules/typescript/bin/tsc','--noEmit','-p',project],{encoding:'utf8'});
  assert.equal(r.status,0,`tsc -p ${project}\n${r.stdout}${r.stderr}`);
 }
 
 before(async()=>{
  assert.ok(existsSync(`${WEB}/index.html`),'run from the repository root');
- tsc('shared/v1');
+ await buildOnce(); // V1 and the engine browser entry the console imports
  tsc(WEB);
  const common={bundle:true,target:'es2022',logLevel:'silent'};
  await build({...common,entryPoints:[`${WEB}/tests/fixture-entry.ts`],outfile:`${OUT}/fixture/app.js`,format:'esm',platform:'browser'});

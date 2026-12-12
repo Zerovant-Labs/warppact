@@ -4,12 +4,17 @@ import {randomUUID} from 'node:crypto';
 import {ContractError,SCHEMA_VERSION,intentDigest,schemas,verifyReceipt} from '@warppact/v1';
 import type {ActivityPage,CommercePort,ErrorCode,GatewayPort,Intent,Network,Permissions,Preview,Quote,WalletPort} from '@warppact/v1';
 import {authorize,type Principal} from './auth.js';
-import {createLocks,createReconciler,operationView,refuse,timed} from './reconcile.js';
-import type {Store} from './store.js';
+import {createLocks,createReconciler,operationView,refuse,timed,type DirectMerchant} from './reconcile.js';
+import type {Row,Store} from './store.js';
 
 export type GatewayOptions={
   store:Store;wallet:WalletPort;commerce:CommercePort|null;network:Network;
+  directMerchant?:DirectMerchant|null;
   clock?:()=>bigint;health?:()=>Promise<boolean>;finalityDepth?:bigint;portTimeoutMs?:number;
+  /** Chain time of a slot. When set, nothing is signed unless this host's clock agrees with the tip. */
+  slotTimeMs?:(slot:bigint)=>bigint;
+  /** How often an already confirmed or failed attempt is read again until finality. 0 reads it every pass. */
+  settledIntervalMs?:number;
 };
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const ACCOUNT=/^(preprod|devnet):[0-9a-f]{56}\.5750$/;
@@ -17,12 +22,12 @@ const REFUSALS:readonly ErrorCode[]=['INVALID_INPUT','POLICY_DENIED','STALE_STAT
 const RETRYABLE:readonly ErrorCode[]=['PROVIDER_UNAVAILABLE','COMMERCE_UNAVAILABLE','BUSY'];
 
 export function createGateway(options:GatewayOptions) {
-  const {store,wallet,commerce,network}=options;
+  const {store,wallet,commerce,network}=options,directMerchant=options.directMerchant??null;
   // Startup recovery assumes no other process is part-way through signing against this database.
   if(!store.exclusive)throw new Error('The gateway needs a store opened with {exclusive:true}');
   const clock=options.clock??(()=>BigInt(Date.now()));
   const portTimeoutMs=options.portTimeoutMs??60000;
-  const reconciler=createReconciler({store,wallet,commerce,clock,portTimeoutMs,finalityDepth:options.finalityDepth??2160n});
+  const reconciler=createReconciler({store,wallet,commerce,directMerchant,clock,portTimeoutMs,finalityDepth:options.finalityDepth??2160n});
   const locked=createLocks();
   const now=()=>new Date(Number(clock())).toISOString();
 
@@ -44,6 +49,13 @@ export function createGateway(options:GatewayOptions) {
     try{return schema.parse(value);}catch{throw refuse(fallback,null,RETRYABLE.includes(fallback));}
   }
 
+  // The signer's equivocation guard assumes local time tracks chain time (DEC-E02-SIGNER).
+  function clockAgrees(slot:string):boolean {
+    if(!options.slotTimeMs)return true;
+    const ahead=clock()-options.slotTimeMs(BigInt(slot));
+    return ahead>=-2000n&&ahead<=120000n;
+  }
+
   function onNetwork(accountId:string):void {
     if(!ACCOUNT.test(accountId))throw refuse('INVALID_INPUT');
     if(!accountId.startsWith(network+':'))throw refuse('NETWORK_MISMATCH');
@@ -56,6 +68,14 @@ export function createGateway(options:GatewayOptions) {
     if(quote.network!==network)throw refuse('NETWORK_MISMATCH');
     if(BigInt(quote.amount)>BigInt(intent.maxAmount)||BigInt(quote.expiresAtMs)<=clock())throw refuse('POLICY_DENIED');
     return quote;
+  }
+
+  /** A direct payment of exactly this merchant's price buys its resource. Any other payment buys nothing. */
+  async function saleFor(opId:string,intent:Intent):Promise<Quote|null> {
+    if(intent.kind!=='direct'||!directMerchant||intent.payTo!==directMerchant.payTo||intent.amount!==directMerchant.amount)return null;
+    const sale=await port('COMMERCE_UNAVAILABLE',()=>directMerchant.quote(opId),schemas.quote);
+    if(sale.purchaseId!==opId||sale.payTo!==intent.payTo||sale.amount!==intent.amount)throw refuse('COMMERCE_UNAVAILABLE');
+    return sale;
   }
 
   async function previewFor(accountId:string,intent:Intent,quote:Quote|null):Promise<Preview> {
@@ -73,15 +93,17 @@ export function createGateway(options:GatewayOptions) {
     try{
       const quote=await quoteFor(intent,intentKey);
       const preview=await previewFor(accountId,intent,quote);
+      const purchase=quote??await saleFor(opId,intent);
       try{
-        store.run("UPDATE operations SET phase='validated',amount=?,pay_to=?,quote=?,purchase_id=?,updated_at=? WHERE op_id=?",
-          preview.amount,preview.payTo,quote&&JSON.stringify(quote),quote?.purchaseId??null,now(),opId);
+        store.run("UPDATE operations SET phase='validated',amount=?,pay_to=?,quote=?,purchase_id=?,delivery=?,updated_at=? WHERE op_id=?",
+          preview.amount,preview.payTo,purchase&&JSON.stringify(purchase),purchase?.purchaseId??null,purchase?'waiting':'none',now(),opId);
       }catch(error){
         if(String(error).includes('UNIQUE'))throw refuse('IDEMPOTENCY_CONFLICT');
         throw error;
       }
       const draft=await port('PROVIDER_UNAVAILABLE',()=>wallet.buildPay(preview,preview.stateRef),schemas.draft);
       if(draft.inputRef!==preview.stateRef)throw refuse('STALE_STATE');
+      if(!clockAgrees(preview.point.slot))throw refuse('PROVIDER_UNAVAILABLE');
       const attempt=await port('PROVIDER_UNAVAILABLE',()=>wallet.authorizePay(draft,preview),schemas.signedAttempt);
       if(attempt.inputRef!==draft.inputRef||attempt.validToSlot!==draft.validToSlot)throw refuse('SIGN_DENIED');
       // The signed attempt is durable before any broadcaster or merchant can receive it.
@@ -165,19 +187,24 @@ export function createGateway(options:GatewayOptions) {
       const delivery=store.get('SELECT * FROM deliveries WHERE op_id=?',opId);
       return verifyReceipt({opId,accountId,network,stateRef:row.input_ref,txId:row.tx_id,outputIndex:receipt.output_index,
         amount:row.amount,asset:'lovelace',payTo:row.pay_to,point:{slot:receipt.slot,blockHash:receipt.block_hash},depth:receipt.depth,
-        delivery:row.delivery,resourceId:row.mode==='x402'?'report-v1':null,resourceHash:delivery?.resource_hash??null,
+        delivery:row.delivery,resourceId:row.purchase_id===null?null:'report-v1',resourceHash:delivery?.resource_hash??null,
         resource:delivery?{mediaType:delivery.media_type,bodyBase64:delivery.body_base64}:null});
     },
   });
+
+  const readAt=new Map<string,bigint>();
+  /** A decided attempt only needs watching for a rollback, so it does not cost a provider read every pass. */
+  const due=(row:Row)=>!(['confirmed','failed'].includes(row.phase)&&row.delivery!=='waiting')||
+    clock()-(readAt.get(row.op_id)??0n)>=BigInt(options.settledIntervalMs??0);
 
   let running:Promise<void>|null=null;
   /** One reconciliation pass; concurrent callers share it. */
   function reconcile():Promise<void> {
     return running??=(async()=>{
-      const rows=store.all('SELECT op_id,account_id FROM operations WHERE tx_id IS NOT NULL AND settled=0 ORDER BY serial');
+      const rows=store.all('SELECT op_id,account_id,phase,delivery FROM operations WHERE tx_id IS NOT NULL AND settled=0 ORDER BY serial').filter(due);
       const dark=new Set<string>();
       await Promise.all(rows.map(row=>locked(row.account_id,async()=>{
-        try{if(!await reconciler.reconcile(row.op_id))dark.add(row.account_id);}
+        try{if(await reconciler.reconcile(row.op_id))readAt.set(row.op_id,clock());else dark.add(row.account_id);}
         catch{dark.add(row.account_id);}
       })));
       for(const accountId of unverified)if(!dark.has(accountId))unverified.delete(accountId);

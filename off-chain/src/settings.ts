@@ -49,6 +49,13 @@ import { findSettingsUtxo, type GiftCardProvider, type SettingsRef } from "./con
 export const PROPOSE_TTL_MS = 180_000;
 
 /**
+ * Shortest propose window a caller may request: the contracts library's own
+ * default (30 s). Only the ephemeral local devnet test asks for it (blocks
+ * arrive about every second there); every other caller keeps PROPOSE_TTL_MS.
+ */
+export const MIN_PROPOSE_TTL_MS = 30_000;
+
+/**
  * The chain's "now": the latest block's time (POSIX ms). Validity ranges built
  * from it never start ahead of the slot the node checks them against, as the
  * local clock can while the next block is pending.
@@ -265,17 +272,26 @@ export class ProtocolSettings {
    * Build the transaction that proposes `{ pause_protocol: paused }`, valid
    * from `now` (default: the chain's). Returns the built, UNSIGNED transaction
    * and the earliest time (POSIX ms) it can be applied.
+   *
+   * `ttlMs` is how long the proposal stays valid, from MIN_PROPOSE_TTL_MS up to
+   * PROPOSE_TTL_MS (the default). Only the local devnet integration test
+   * shortens it; the CLI and public networks always use the default.
    */
   async proposePaused(
     paused: boolean,
     now?: number,
+    ttlMs: number = PROPOSE_TTL_MS,
   ): Promise<{ built: BuiltTx; applyAfter: number }> {
+    if (!Number.isSafeInteger(ttlMs) || ttlMs < MIN_PROPOSE_TTL_MS || ttlMs > PROPOSE_TTL_MS)
+      throw new Error(
+        `proposal ttlMs must be an integer from ${MIN_PROPOSE_TTL_MS} to ${PROPOSE_TTL_MS}`,
+      );
     const validFrom = now ?? (await chainTime(this.input.provider));
     const { utxo, datum } = await this.fetch();
     const timing = {
       validFrom,
       applyDelay: this.deployment.applyDelay,
-      ttlMs: PROPOSE_TTL_MS,
+      ttlMs,
     };
     const parts = proposeParts({
       ...timing,

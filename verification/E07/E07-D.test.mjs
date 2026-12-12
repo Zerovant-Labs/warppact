@@ -1660,5 +1660,16 @@ test('E07-D suite: Aiken v1.1.24 G1 reconstruction, Preprod reference publish, C
     assert.equal(submitFail.count('POST', '/tx/submit'), 1, 'submit is never retried');
     assert.equal(g.chain.submittedHexes.length, 0);
     assert.ok(JSON.parse(readFileSync(g.statePath, 'utf8')).prospectiveReferenceTxId);
+
+    // (4) Retry layers do not multiply: a persistently failing read is attempted exactly the wrapper's 4 times
+    //     (not 4 x the engine's own 4), and nothing was submitted.
+    const h = await fixture('retry-layers');
+    t.after(() => rmSync(h.dir, { recursive: true, force: true }));
+    const readFail = counting(h.chain, ({ path, method }) =>
+      method === 'GET' && path === '/epochs/latest/parameters' ? new Response('{"message":"upstream down"}', { status: 500 }) : undefined);
+    const readError = await h.deploy(readFail.fetchImpl).catch((e) => e);
+    assert.equal(readError.code, 'PROVIDER_UNAVAILABLE', String(readError.message));
+    assert.equal(readFail.count('GET', '/epochs/latest/parameters'), 4, 'one retry layer: 4 attempts, not 16');
+    assert.equal(readFail.count('POST', '/tx/submit'), 0);
   });
 });

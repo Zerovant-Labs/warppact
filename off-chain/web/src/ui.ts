@@ -85,10 +85,14 @@ const MESSAGES:Partial<Record<ErrorCode,[string,string]>>={
  PROVIDER_UNAVAILABLE:['Chain provider unavailable','No balance or policy is shown until a verified provider responds.'],
  UNAUTHENTICATED:['Owner session not paired','Pair this browser with the local owner service using the code from the operator console.'],
  SCOPE_DENIED:['Access denied','This owner session is not allowed to read that account.'],
- NOT_FOUND:['Not found','The account or operation is not registered for this owner session.'],
+ NOT_FOUND:['Not found','It is not registered for this owner session, or the chain has no current output for it. A closed account reads this way.'],
  NETWORK_MISMATCH:['Network mismatch','The wallet, provider and deployment manifest must all be on the same network.'],
- NOT_CONFIRMED:['Not confirmed yet','The receipt is available after inclusion plus one newer block.'],
+ NOT_CONFIRMED:['Not confirmed yet','This is available after inclusion plus one newer block.'],
  COMMERCE_UNAVAILABLE:['Merchant unavailable','The merchant service did not respond.'],
+ INVALID_INPUT:['Request refused','The request or its transaction preview did not pass validation. Nothing was signed.'],
+ COST_LIMIT:['Wallet funds do not fit','Owner actions need one separate ADA-only collateral input and plain ADA for the fee, within the cost limit. Nothing was signed.'],
+ SIGN_DENIED:['Signature not accepted','The wallet signature does not match this transaction and owner key. Nothing was submitted.'],
+ BUSY:['Busy','The service is limiting requests. Wait a minute, then try again.'],
  STALE_STATE:['State changed','The account changed on chain. Reload and review again.'],
 };
 

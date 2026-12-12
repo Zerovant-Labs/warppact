@@ -1,17 +1,19 @@
-import type {Account,Descriptor,GatewayPort,Network,OwnerAction,OwnerActivityPort,OwnerPort} from '@warppact/v1';
-import {h,notice,errorPanel,errorCode,loading,announce,icon,type IconName} from './ui.js';
+import type {Account,Descriptor,GatewayPort,Network,OwnerAction,OwnerActivityPort} from '@warppact/v1';
+import {h,notice,code,errorPanel,errorCode,loading,announce,icon,input,type IconName} from './ui.js';
 import {parseRoute,href,title,type Route} from './routes.js';
-import {discoverWallets,connectWallet,walletNotice,accountCard,accountView,runOwnerFlow,withSeed,createForm,fundForm,withdrawForm,closeForm,submissionsNotice,Halt,ACTION_LABEL,type FlowContext,type OwnerForm,type Submission,type WalletInfo,type WalletState} from './owner.js';
+import {discoverWallets,connectWallet,walletNotice,accountCard,accountView,runOwnerFlow,withSeed,createForm,fundForm,withdrawForm,closeForm,submissionsNotice,Halt,ACTION_LABEL,type ConsoleOwner,type FlowContext,type OwnerForm,type Submission,type WalletInfo,type WalletState} from './owner.js';
 import {policyView,setForm,revokeForm,paymentPreview} from './policy.js';
-import {operationItem,receiptView} from './activity.js';
+import {normalizeCode,operationItem,receiptView,type Pair,type PairTarget} from './activity.js';
 
 export type Mode='fixture'|'live';
 export type AppDeps={
  mode:Mode;
  network:Network;
- owner:OwnerPort;
+ owner:ConsoleOwner;
  activity:OwnerActivityPort;
  receipts:GatewayPort|null;
+ /** Exchanges a one-time operator code for an HttpOnly session cookie of that service. */
+ pair?:Pair;
  cardano:()=>unknown;
  now:()=>bigint;
 };
@@ -130,11 +132,12 @@ export function mount(root:HTMLElement,deps:AppDeps):{navigate(path:string):void
    if(!action){announce('Check the highlighted fields');return;}
    const chosen=action;
    formSlot.hidden=true;
-   await runOwnerFlow(flowSlot,ctx,w=>withSeed(chosen,w),{
+   await runOwnerFlow(flowSlot,ctx,(w,utxos)=>withSeed(chosen,w,utxos),{
     back:showForm,
     restart(){rerenderOnClose=true;close();announce('The account changed. Review it again before acting.');},
-    submitted(txId,accountId){
-     submissions=[...submissions.filter(x=>x.txId!==txId),{accountId,kind,txId,seq:ctx.account?.seq??null}];
+    pairing:()=>deps.pair?pairingForm('owner',showForm):null,
+    submitted(txId,accountId,outcome){
+     submissions=[...submissions.filter(x=>x.txId!==txId),{accountId,kind,txId,seq:ctx.account?.seq??null,outcome}];
      rerenderOnClose=true;
      const done=h('button',{type:'button',id:'wp-done'},'Done');done.addEventListener('click',close);
      flowSlot.append(h('p',{class:'actions'},done));done.focus();
@@ -158,7 +161,7 @@ export function mount(root:HTMLElement,deps:AppDeps):{navigate(path:string):void
  });
 
  function pendingFor(accountId:string,account:Account|null):HTMLElement|null {
-  if(account)submissions=submissions.filter(x=>x.accountId!==accountId||x.seq===null||BigInt(account.seq)<=BigInt(x.seq)||account.confidence!=='confirmed');
+  if(account)submissions=submissions.filter(x=>x.accountId!==accountId||account.confidence!=='confirmed'||(x.seq!==null&&BigInt(account.seq)<=BigInt(x.seq)));
   return submissionsNotice(submissions.filter(x=>x.accountId===accountId));
  }
 
@@ -238,12 +241,57 @@ export function mount(root:HTMLElement,deps:AppDeps):{navigate(path:string):void
    h('li',null,h('a',{href:href(target),'data-link':true,'aria-current':target.name===route.name?'page':undefined},label)))));
  }
 
- async function load<T>(current:number,slot:HTMLElement,label:string,run:()=>Promise<T>,show:(value:T)=>Node|Promise<Node>):Promise<void> {
+ async function load<T>(current:number,slot:HTMLElement,label:string,run:()=>Promise<T>,show:(value:T)=>Node|Promise<Node>,from:PairTarget='owner'):Promise<void> {
   slot.replaceChildren(loading(label));slot.setAttribute('aria-busy','true');
   let node:Node;
-  try{node=await show(await run());}catch(error){node=errorPanel(error,()=>void load(current,slot,label,run,show));}
+  try{node=await show(await run());}
+  catch(error){
+   const known=errorCode(error);
+   // A gateway session covers one account, so another account needs its own code.
+   const pairable=known==='UNAUTHENTICATED'||(from==='activity'&&known==='SCOPE_DENIED');
+   node=deps.pair&&pairable?pairingForm(from,()=>void render(true)):errorPanel(error,()=>void load(current,slot,label,run,show,from));
+  }
   if(current!==token)return;
   slot.replaceChildren(node);slot.removeAttribute('aria-busy');
+ }
+
+ // The code is sent once and never stored; the session lives in an HttpOnly cookie this page cannot read.
+ const PAIRING:Record<PairTarget,{title:string;body:string;label:string;hint:string;invalid:string;refused:string}>={
+  owner:{title:'Owner session not paired',
+   body:'Pair this browser with the local owner service to read accounts and prepare owner actions. Pairing cannot sign: every change still needs your wallet.',
+   label:'Owner service code',hint:'64 hexadecimal characters, from the private pairing file the owner service was started with.',
+   invalid:'Enter all 64 hexadecimal characters of the owner service code.',
+   refused:'Code not accepted. The owner service pairs once per start. If this code was used before, restart the owner service, then enter it again.'},
+  activity:{title:'Activity not paired for this account',
+   body:'Pair this browser with the local gateway to read the payments of this account. Read only: it cannot sign, pay or change anything.',
+   label:'Gateway pairing code',hint:'12 characters printed by the gateway pair command for this account. Spaces and hyphens are ignored.',
+   invalid:'Enter the 12-character code exactly as printed.',
+   refused:'Code not accepted. Each code works once and expires after 10 minutes. Ask the operator for a new one.'},
+ };
+ function pairingForm(target:PairTarget,paired:()=>void):HTMLElement {
+  const text=PAIRING[target];
+  const field=input('wp-pair-code',text.label,text.hint,{maxlength:'96'});
+  const result=h('div',{id:'wp-pair-result'});
+  const submit=h('button',{type:'submit',id:'wp-pair-submit'},'Pair browser');
+  const form=h('form',{class:'owner-form',id:'wp-pair-form','data-target':target,novalidate:true},
+   notice('info',text.title,text.body),field.wrap,h('p',{class:'actions'},submit),result);
+  form.addEventListener('submit',async event=>{
+   event.preventDefault();
+   result.replaceChildren();
+   const code=normalizeCode(target,field.input.value);
+   if(!field.fail(code?null:text.invalid)){field.input.focus();return;}
+   submit.disabled=true;
+   try{await deps.pair!(target,code!);}
+   catch(error){
+    submit.disabled=false;
+    const known=errorCode(error);
+    if(known==='UNAUTHENTICATED'||known==='BUSY'){field.fail(known==='BUSY'?'Too many attempts. Wait a minute, then try again.':text.refused);field.input.focus();}
+    else{result.replaceChildren(errorPanel(error));submit.focus();}
+    return;
+   }
+   field.input.value='';announce('Browser paired');paired();
+  });
+  return form;
  }
 
  function homeView(current:number):HTMLElement[] {
@@ -269,10 +317,14 @@ export function mount(root:HTMLElement,deps:AppDeps):{navigate(path:string):void
  function accountRoute(route:Route&{id:string},current:number):HTMLElement[] {
   const slot=h('div');
   const heading=h('h1',{tabindex:'-1'},route.name==='account'?'Account':route.name==='policy'?'Spending policy':'Activity');
-  const nodes=[h('p',{class:'crumb'},h('a',{href:'/','data-link':true},'All accounts')),heading,h('p',{class:'account-id'},h('code',{class:'hash'},route.id)),tabs(route),slot];
+  const refresh=actionButton('wp-refresh','Refresh',true,()=>void render(false).then(()=>document.getElementById('wp-refresh')?.focus()));
+  const nodes=[h('p',{class:'crumb'},h('a',{href:'/','data-link':true},'All accounts')),heading,h('p',{class:'account-id'},h('code',{class:'hash'},route.id)),tabs(route),h('p',{class:'actions'},refresh),slot];
   const withActions=(view:HTMLElement,a:Account,which:'account'|'policy')=>{const f=document.createDocumentFragment();const p=pendingFor(route.id,a);if(p)f.append(p);f.append(view);if(which==='account')f.append(paymentPreview(a,deps.now));f.append(actionsSection(current,a,which));return f;};
-  if(route.name==='account')void load(current,slot,'Loading account...',()=>deps.owner.read(route.id),a=>withActions(accountView(a,deps.now(),deps.network),a,'account'));
-  if(route.name==='policy')void load(current,slot,'Loading policy...',()=>deps.owner.read(route.id),a=>withActions(policyView(a,deps.now()),a,'policy'));
+  const closing=submissions.find(x=>x.accountId===route.id&&x.kind==='Close');
+  const read=()=>deps.owner.read(route.id).catch((error:unknown):null=>{if(closing&&errorCode(error)==='NOT_FOUND')return null;throw error;});
+  const closed=()=>notice('info','No account output on chain','The chain has no current output for this account. That is what a confirmed Close looks like: check the payout to your owner address in this transaction.',h('p',{id:'wp-close-tx'},closing?.txId?code(closing.txId):'Transaction ID unknown'));
+  if(route.name==='account')void load(current,slot,'Loading account...',read,a=>a?withActions(accountView(a,deps.now(),deps.network),a,'account'):closed());
+  if(route.name==='policy')void load(current,slot,'Loading policy...',read,a=>a?withActions(policyView(a,deps.now()),a,'policy'):closed());
   if(route.name==='activity'){
    const receiptSlot=h('div');
    nodes.splice(nodes.length-1,0,receiptSlot);
@@ -294,7 +346,7 @@ export function mount(root:HTMLElement,deps:AppDeps):{navigate(path:string):void
    void load(current,slot,'Loading activity...',()=>page(null),()=>{
     if(!items.children.length)return notice('info','No activity yet','No payment has been requested from this account.');
     const f=document.createDocumentFragment();f.append(h('h2',null,'Operations'),items,more);return f;
-   });
+   },'activity');
   }
   return nodes;
  }
