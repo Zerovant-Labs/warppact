@@ -3421,6 +3421,57 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "G6-ACCEPTANCE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T16:54:53.664069+00:00",
+  "scope": "E05-T03 live SDK/MCP purchase on Preprod via the authorized direct ADA fallback (D13). Not x402: P0-07 x402 commerce remains INCOMPLETE. WP-13 and WP-16 keep their in-process and Yaci verification scope; this run is not a live rollback or concurrency test.",
+  "authorization": "AUTH-E05-T03-G6-LIVE-MCP-PURCHASE (technical lead's AUTH-G6-LIVE-MCP-PURCHASE)",
+  "runtime": {
+    "services": "signer and gateway from pinned repo-g5 1ea5aa620c4048169d9c6748f3ed72a4206b48a1, one signer restart (241 s quarantine), fresh gateway database g6.sqlite",
+    "runner": "verification/E05/E05-T03.test.mjs from develop 8091cb7682526a97571599eca4027f1c8f8941f5 (PR #76), run as the agent OS user under script(1) with the MCP stdio server and SDK",
+    "runnerSha256": "9bf0cc7827cc85491eeaef52797f3bb2bb18f952e6fcb79f4f58fa5629fa37aa"
+  },
+  "operation": {
+    "opId": "92ef7aed-43bd-4b09-b7ac-878e9d3aa86c",
+    "intentKey": "3876ec91-3e09-4109-a758-3ecc3d1b3a8b",
+    "principal": "e05-agent",
+    "mode": "direct",
+    "amount": "2000000",
+    "phases": "reconciliation_required -> pending -> confirmed, delivered; no resubmission",
+    "txId": "b7983b098be67eae61993e767c9738e424908013410251d48e5b09ed18731ec6"
+  },
+  "chain": {
+    "network": "preprod",
+    "verifiedBy": "Koios read-only, independent of the gateway",
+    "inputs": [
+      "fc7c75478d0d282c1c12bc3692a7d0c83e659bc39f3c901cd2085ea6fca27314#0",
+      "fc7c75478d0d282c1c12bc3692a7d0c83e659bc39f3c901cd2085ea6fca27314#2"
+    ],
+    "block": 5521200,
+    "depthAtCheck": 4,
+    "fee": "494061",
+    "merchant": "addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz",
+    "merchantPaid": "2000000",
+    "newState": "b7983b098be67eae61993e767c9738e424908013410251d48e5b09ed18731ec6#0",
+    "newStateLovelace": "22000000",
+    "datum": "seq 5, reserve 5000000, ceiling 10000000, spent 8000000 (was 6000000), cap 3000000, expiry 1797233055336",
+    "remainingAuthority": "2000000",
+    "collateral": "554d0e6e8473fa586290d0a7ba2d9aab891fbc3150fcca4bcfcafb8c3220ef5e#1 untouched",
+    "delegateTransactionsSinceG5": 1
+  },
+  "mcpProvenance": "Runner transcript: wallet_balance, wallet_permissions, wallet_preview over cap POLICY_DENIED, read-only principal wallet_preview and wallet_pay SCOPE_DENIED, wallet_sign rejected as unknown tool, wallet_preview, one wallet_pay, wallet_status polling across an MCP restart, repeated wallet_pay returning the same opId and txId, wallet_receipt with resource hash a6bd44ced34fc8a2731bb1b348da8288e9d0d5694a09356f251356bd9784d5f8 matching and SDK getReceipt equal. Runner result: 2 pass, 0 fail.",
+  "database": "g6.sqlite holds exactly 1 operation (e05-agent, direct, confirmed, delivered, 2000000, the txId above). g5.sqlite and all G5 evidence untouched.",
+  "driverNotes": "Three driver defects stopped runs before payment with nothing sent (unexported variable in the allocation check; preview env missing the expected state; then runner TAP format pinned). After payment the driver's final delegate-transaction comparison failed because its Koios helper dropped the txId argument; the lead agent repeated that check correctly (exactly one delegate transaction, this txId). Driver sha256 a50e25427d54d8822fe22f3c6fd1244b2621dab7dd2366f411c29aaeb36aa9d5.",
+  "evidence": "Host H1 ~/warppact-ops/g6/logs (not in Git): e05-t03.log 95c6b5b8a547458d285cefb3e6c0cff8309fa7345cb47bc2a5d862601b31723f, g6-driver.log be6fe2af6fd9f74f207bfd8a677eaf612bd285665c00c70553ba502056914b09, g6-koios.log efc3c7715d20e4d03010b9b166104d6d42aa589c30085ddf37e1ac4555575500, gateway.log 5657fc17b0d9585ea9b83a016dc3d8b36ef97ecd971ac934da6769bf21238ded, signer.log 826842bd108122aa3b84ecf76e18478d7520c6fc26ee1d1d355c0d3e4b9ed60b; secret scan clean.",
+  "canonicalStatus": "Direct ADA payment confirmed and resource delivered (authorized fallback; not x402). x402 commerce is incomplete (P0-07).",
+  "released": "G7 (E06-T03 read-only console) prerequisites: G6 met; PR #73 merged. Signer and gateway left running for the G7 window. No further payment is authorized."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.

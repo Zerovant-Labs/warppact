@@ -12,6 +12,10 @@ export const DELIVERY_LABEL:Record<Delivery,string>={
 };
 const PHASE_TONE:Partial<Record<Phase,string>>={confirmed:'ok',rejected:'error',failed:'error',reconciliation_required:'warn',pending:'warn',submitted:'warn',authorized:'warn'};
 
+// Lead canonical wording (PR #67): x402 is incomplete, so every purchase receipt comes from the
+// authorized direct ADA fallback. Never shown for a receipt that is not delivered.
+export const COMMERCE_STATUS='Direct ADA payment confirmed and resource delivered (authorized fallback; not x402). x402 commerce is incomplete (P0-07).';
+
 export function operationItem(op:Operation):HTMLLIElement {
  const receiptLink=op.txId===null?null:h('a',{href:href({name:'activity',id:op.accountId,op:op.opId}),'data-link':true},'View receipt');
  return h('li',{class:'card','data-op':op.opId},
@@ -38,6 +42,7 @@ export async function receiptView(input:Receipt):Promise<HTMLElement> {
  const receipt=await verifyReceipt(input);
  const section=h('section',{'aria-labelledby':'wp-receipt',class:'receipt'});
  section.append(h('h2',{id:'wp-receipt',tabindex:'-1'},'Receipt'));
+ if(receipt.delivery==='delivered'&&receipt.resourceId!==null)section.append(notice('info','Direct ADA payment confirmed and resource delivered',COMMERCE_STATUS));
  if(receipt.delivery==='disputed')section.append(notice('warn','Payment disputed','The payment was rolled back after the resource was delivered. Delivery history is kept while the operation is reconciled.'));
  section.append(list(
   field('Amount paid',amount(receipt.amount),'wp-receipt-amount'),
