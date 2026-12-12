@@ -18,12 +18,12 @@ test('the web server entry may import Node builtins',t=>{
  const r=check(t,{'index.ts':"import {createServer} from 'node:http';"});assert.equal(r.status,0,r.stderr);
 });
 test('browser sources still reject Node imports and builtin-module calls',t=>{
- for(const source of ["import {readFile} from 'node:fs/promises';","process.getBuiltinModule('node:fs');"]){
+ for(const source of ["import {readFile} from 'node:fs/promises';","process.getBuiltinModule('node:fs');","process['getBuiltinModule']('node:fs');"]){
   const r=check(t,{'main.ts':source});assert.notEqual(r.status,0);assert.match(r.stderr,/Node import in browser entry|Node builtin access in browser entry/);
  }
 });
 test('browser sources cannot import or re-export the web server entry',t=>{
- for(const source of ["import './index.js';","export * from './index.js';","import('./index.js');","import '@warppact/web';"]){
+ for(const source of ["import './index.js';","import '../dist/index.js';","export * from './index.js';","import('./index.js');","import '@warppact/web';"]){
   const r=check(t,{'index.ts':'export {};','main.ts':source});assert.notEqual(r.status,0);assert.match(r.stderr,/server entry/);
  }
 });

@@ -16,7 +16,7 @@ for(const [owner,prefix] of Object.entries(prefixes))for(const path of walk(`${p
   let target=null;
   if(specifier.startsWith('.')){
    const absolute=resolve(dirname(path),specifier);
-   if(owner==='web'&&!webServerEntry&&absolute.replace(/\.(?:js|ts)$/,'')===resolve(root,'off-chain/web/src/index'))violations.push(`${path}: web server entry imported by browser source`);
+   if(owner==='web'&&!webServerEntry&&['src/index','dist/index'].some(entry=>absolute.replace(/\.(?:js|ts)$/,'')===resolve(root,'off-chain/web',entry)))violations.push(`${path}: web server entry imported by browser source`);
    target=Object.keys(prefixes).find(x=>absolute.startsWith(resolve(root,prefixes[x])+'/'));
   }else if(specifier.startsWith('@warppact/'))target=specifier==='@warppact/v1'?'shared':specifier.split('/')[1];
   if(owner==='web'&&!webServerEntry&&specifier==='@warppact/web')violations.push(`${path}: web server entry imported by browser source`);
@@ -24,8 +24,12 @@ for(const [owner,prefix] of Object.entries(prefixes))for(const path of walk(`${p
   if(owner==='web'&&target==='engine'&&specifier!=='@warppact/engine/browser')violations.push(`${path}: engine browser entry required`);
  };
  function visit(node){
-  if(owner==='web'&&!webServerEntry&&ts.isCallExpression(node)&&ts.isPropertyAccessExpression(node.expression)&&
-    ts.isIdentifier(node.expression.expression)&&node.expression.expression.text==='process'&&node.expression.name.text==='getBuiltinModule')violations.push(`${path}: Node builtin access in browser entry`);
+  if(owner==='web'&&!webServerEntry&&ts.isCallExpression(node)){
+   const access=node.expression;
+   const name=ts.isPropertyAccessExpression(access)?access.name.text:
+    ts.isElementAccessExpression(access)&&ts.isStringLiteral(access.argumentExpression)?access.argumentExpression.text:null;
+   if(name==='getBuiltinModule'&&ts.isIdentifier(access.expression)&&access.expression.text==='process')violations.push(`${path}: Node builtin access in browser entry`);
+  }
   if((ts.isImportDeclaration(node)||ts.isExportDeclaration(node))&&node.moduleSpecifier&&ts.isStringLiteral(node.moduleSpecifier))check(node.moduleSpecifier.text);
   if(ts.isCallExpression(node)&&node.expression.kind===ts.SyntaxKind.ImportKeyword){if(node.arguments.length!==1||!ts.isStringLiteral(node.arguments[0]))violations.push(`${path}: nonliteral dynamic import`);else check(node.arguments[0].text);}
   if(owner!=='shared'&&(ts.isInterfaceDeclaration(node)||ts.isTypeAliasDeclaration(node))&&canonical.has(node.name.text))violations.push(`${path}: local canonical schema copy ${node.name.text}`);
