@@ -257,6 +257,7 @@ test('activity_receipt: payment and delivery are separate, paging and verified r
  assert.equal(await text(page,'#wp-receipt-delivery'),'Delivered');
  assert.match(await text(page,'pre.resource'),/Cardano parameters fixture V1/);
  assert.match(await page.innerText('main'),/SHA-256 matches the receipt/);
+ assert.match(await page.innerText('main'),/Direct ADA payment confirmed and resource delivered \(authorized fallback; not x402\)\. x402 commerce is incomplete \(P0-07\)\./);
  assert.equal((await active(page)).tag,'H1');
  await close();
 });
@@ -265,10 +266,12 @@ test('rollback_timeout: disputed delivery and pending receipt states',async()=>{
  const rollback=await open(`/accounts/${ENC}/activity?op=${OP}`,{fixture:'rollback'});
  await rollback.page.waitForSelector('.notice:has-text("Payment disputed")');
  assert.match(await rollback.page.locator('#wp-activity > li').first().innerText(),/Needs reconciliation[\s\S]*Delivered, payment disputed[\s\S]*RECONCILE_REQUIRED/);
+ assert.doesNotMatch(await rollback.page.innerText('main'),/resource delivered \(authorized fallback/);
  await rollback.close();
  const timeout=await open(`/accounts/${ENC}/activity?op=${OP}`,{fixture:'timeout'});
  await timeout.page.waitForSelector('.notice:has-text("Receipt pending")');
  assert.match(await timeout.page.locator('#wp-activity > li').first().innerText(),/Needs reconciliation[\s\S]*Waiting for delivery/);
+ assert.doesNotMatch(await timeout.page.innerText('main'),/resource delivered \(authorized fallback/);
  await timeout.close();
 });
 

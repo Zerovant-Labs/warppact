@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createHash, createPrivateKey, createPublicKey, randomBytes } from 'node:crypto';
 import {
   chmodSync,
@@ -1083,6 +1083,196 @@ export async function resolveDeploymentPreflight(options = {}) {
   };
 }
 
+const FIRST_ACCOUNT_DOMAIN = 'warppact:first-account:';
+const OWNER_CHILD_ENV_KEYS = Object.freeze([
+  'PATH',
+  'HOME',
+  'USERPROFILE',
+  'SystemRoot',
+  'COMSPEC',
+  'TMP',
+  'TEMP',
+  'TMPDIR',
+  'LANG',
+  'NODE_ENV',
+  'WP_NETWORK',
+  'WP_MANIFEST',
+  'WP_OWNER_DESCRIPTOR',
+  'WP_OWNER_KEY_HASH',
+  'WP_PAIRING_FILE',
+  'WP_PROVIDER_URL',
+  'INDEXER_URL',
+  'BLOCKFROST_PROJECT_ID',
+  'WP_OWNER_PORT',
+  'WP_PREPROD_GENESIS_HASH',
+  'WP_GENESIS_HASH',
+]);
+
+function resolveManifestAndGenesis(merged, repoRoot, network, fallbackDevnetGenesisHash = '') {
+  const manifestRel = (merged.WP_MANIFEST ?? '').trim();
+  if (manifestRel) {
+    const manifest = loadJsonFile(resolve(repoRoot, manifestRel), 'WP_MANIFEST');
+    if (
+      !manifest ||
+      typeof manifest.network !== 'string' ||
+      typeof manifest.genesisHash !== 'string' ||
+      !HEX_64_RE.test(manifest.genesisHash)
+    ) {
+      throw new ContractError('NETWORK_MISMATCH', 'WP_MANIFEST lacks valid network/genesisHash');
+    }
+    if (manifest.network !== network) {
+      throw new ContractError('NETWORK_MISMATCH', 'WP_MANIFEST network disagrees with WP_NETWORK');
+    }
+    return {
+      manifest: { network: manifest.network, genesisHash: manifest.genesisHash },
+      fromFile: true,
+    };
+  }
+  if (network === 'preprod') {
+    const genesisHash = resolvePinnedGenesisHash('preprod', merged.WP_PREPROD_GENESIS_HASH);
+    return { manifest: { network: 'preprod', genesisHash }, fromFile: false };
+  }
+  const devnetGenesis = (merged.WP_GENESIS_HASH ?? fallbackDevnetGenesisHash ?? '').trim();
+  if (!HEX_64_RE.test(devnetGenesis)) {
+    throw new ContractError(
+      'PROVIDER_UNAVAILABLE',
+      'WP_MANIFEST or valid WP_GENESIS_HASH is required on devnet',
+    );
+  }
+  return { manifest: { network: 'devnet', genesisHash: devnetGenesis }, fromFile: false };
+}
+
+function resolveOwnerDescriptorAndScope(merged, repoRoot, network) {
+  const descriptorRel = (merged.WP_OWNER_DESCRIPTOR ?? '').trim();
+  const descriptor = descriptorRel
+    ? loadJsonFile(resolve(repoRoot, descriptorRel), 'WP_OWNER_DESCRIPTOR')
+    : null;
+  const rawOwnerKeyHash = (merged.WP_OWNER_KEY_HASH ?? '').trim();
+  const ownerKeyHash = rawOwnerKeyHash ? assertHex(rawOwnerKeyHash, HEX_56_RE, 'WP_OWNER_KEY_HASH') : '';
+  if (descriptor) {
+    const descOwner = assertHex(descriptor.ownerKeyHash, HEX_56_RE, 'WP_OWNER_DESCRIPTOR ownerKeyHash');
+    if (ownerKeyHash && descOwner !== ownerKeyHash) {
+      throw new ContractError('SCOPE_DENIED', 'WP_OWNER_DESCRIPTOR ownerKeyHash disagrees with WP_OWNER_KEY_HASH');
+    }
+    if (typeof descriptor.accountId === 'string' && !descriptor.accountId.startsWith(`${network}:`)) {
+      throw new ContractError('NETWORK_MISMATCH', 'WP_OWNER_DESCRIPTOR network disagrees with WP_NETWORK');
+    }
+    return { descriptor, ownerKeyHash: descOwner };
+  }
+  return { descriptor: null, ownerKeyHash };
+}
+
+function resolveOwnerPairing(merged, repoRoot) {
+  const pairingRel = (merged.WP_PAIRING_FILE ?? '').trim();
+  if (!pairingRel) {
+    throw new ContractError('PROVIDER_UNAVAILABLE', 'Missing WP_PAIRING_FILE file');
+  }
+  const absPairing = resolve(repoRoot, pairingRel);
+  assertNoSymlinkPath(absPairing, 'WP_PAIRING_FILE');
+  assertRealPathOutsideRepo(absPairing, repoRoot, { allowDotEnv: false, label: 'WP_PAIRING_FILE' });
+  const pairing = loadJsonFile(absPairing, 'WP_PAIRING_FILE');
+  const operatorCode = assertHex(pairing?.operatorCode, HEX_64_RE, 'operatorCode');
+  return { pairingPath: absPairing, operatorCode };
+}
+
+export function buildOwnerChildEnv(merged) {
+  const childEnv = {};
+  for (const key of OWNER_CHILD_ENV_KEYS) {
+    if (typeof merged[key] === 'string' && merged[key].length > 0) {
+      childEnv[key] = merged[key];
+    }
+  }
+  return childEnv;
+}
+
+async function terminateChildProcess(child) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  await new Promise((resolveExit) => {
+    const timer = setTimeout(() => {
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        // Ignore already-exited child.
+      }
+      resolveExit();
+    }, 2000);
+    child.once('exit', () => {
+      clearTimeout(timer);
+      resolveExit();
+    });
+    try {
+      child.kill('SIGTERM');
+    } catch {
+      clearTimeout(timer);
+      resolveExit();
+    }
+  });
+}
+
+const OWNER_CHILD_ENV_CACHE = new WeakMap();
+
+async function launchIsolatedOwnerChild(config, merged, repoRoot, startupTimeoutMs = 15000) {
+  resolveOwnerPairing(merged, repoRoot);
+  ensurePinnedAiken();
+  const childEnv = buildOwnerChildEnv({
+    ...merged,
+    WP_NETWORK: config.network,
+    WP_PROVIDER_URL: config.providerUrl,
+    WP_OWNER_PORT: String(config.ports.ownerPort),
+    ...(merged.WP_MANIFEST?.trim() ? {} : config.network === 'devnet' ? { WP_GENESIS_HASH: config.manifest.genesisHash } : {}),
+  });
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), '--recover-owner'], {
+    cwd: repoRoot,
+    env: childEnv,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const logs = [];
+  const pushLog = (chunk) => {
+    const line = redactErrorMessage(chunk.toString('utf8'), merged).trim();
+    if (!line) return;
+    logs.push(line.slice(0, 300));
+    if (logs.length > 20) logs.shift();
+  };
+  child.stdout?.on('data', pushLog);
+  child.stderr?.on('data', pushLog);
+  const closed = new Promise((resolveClose) => {
+    child.once('close', () => resolveClose());
+  });
+
+  const healthUrl = `http://127.0.0.1:${config.ports.ownerPort}/health`;
+  const deadline = Date.now() + startupTimeoutMs;
+  try {
+    while (Date.now() < deadline) {
+      if (child.exitCode !== null || child.signalCode !== null) {
+        await Promise.race([closed, new Promise((r) => setTimeout(r, 500))]);
+        const detail = logs.at(-1) || `Owner service exited (${child.exitCode ?? child.signalCode})`;
+        const codeMatch = /^\[(INVALID_INPUT|NETWORK_MISMATCH|SCOPE_DENIED|PROVIDER_UNAVAILABLE)\]/.exec(detail);
+        throw new ContractError(codeMatch ? codeMatch[1] : 'PROVIDER_UNAVAILABLE', detail);
+      }
+      try {
+        const res = await fetch(healthUrl, { signal: AbortSignal.timeout(1500) });
+        if (res.ok) {
+          const payload = await res.json();
+          if (payload?.service === 'warppact-owner' && payload?.network === config.network) {
+            return {
+              close: () => terminateChildProcess(child),
+              pid: child.pid ?? null,
+            };
+          }
+          throw new ContractError('PROVIDER_UNAVAILABLE', `Unexpected service on owner port ${config.ports.ownerPort}`);
+        }
+      } catch (err) {
+        if (err instanceof ContractError) throw err;
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    throw new ContractError('PROVIDER_UNAVAILABLE', `Timed out waiting for warppact-owner on 127.0.0.1:${config.ports.ownerPort}`);
+  } catch (err) {
+    await terminateChildProcess(child);
+    throw err;
+  }
+}
+
 export function resolveFrontendConfig(env = process.env, repoRoot = process.cwd()) {
   const merged = { ...env };
   assertInsideExternalEnv(merged, repoRoot);
@@ -1095,29 +1285,16 @@ export function resolveFrontendConfig(env = process.env, repoRoot = process.cwd(
     );
   }
 
-  const manifestPath = (merged.WP_MANIFEST ?? '').trim();
-  const manifest = loadJsonFile(manifestPath ? resolve(repoRoot, manifestPath) : '', 'WP_MANIFEST');
-  if (
-    !manifest ||
-    typeof manifest.network !== 'string' ||
-    typeof manifest.genesisHash !== 'string' ||
-    !/^[0-9a-f]{64}$/.test(manifest.genesisHash)
-  ) {
-    throw new ContractError('NETWORK_MISMATCH', 'WP_MANIFEST lacks valid network/genesisHash');
-  }
-  if (manifest.network !== network) {
-    throw new ContractError('NETWORK_MISMATCH', 'WP_MANIFEST network disagrees with WP_NETWORK');
+  const { descriptor, ownerKeyHash } = resolveOwnerDescriptorAndScope(merged, repoRoot, network);
+  const explicitFundedInput = (merged.WP_FUNDED_INPUT ?? descriptor?.seedRef ?? '').trim();
+  if (!explicitFundedInput && !ownerKeyHash) {
+    throw new ContractError(
+      'PROVIDER_UNAVAILABLE',
+      'Missing WP_OWNER_DESCRIPTOR, WP_FUNDED_INPUT, or WP_OWNER_KEY_HASH',
+    );
   }
 
-  const descriptorPath = (merged.WP_OWNER_DESCRIPTOR ?? '').trim();
-  const descriptor = loadJsonFile(
-    descriptorPath ? resolve(repoRoot, descriptorPath) : '',
-    'WP_OWNER_DESCRIPTOR',
-  );
-  const fundedInput = (merged.WP_FUNDED_INPUT ?? descriptor?.seedRef ?? '').trim();
-  if (!fundedInput) {
-    throw new ContractError('PROVIDER_UNAVAILABLE', 'Missing funded input / descriptor seedRef');
-  }
+  const { manifest } = resolveManifestAndGenesis(merged, repoRoot, network, descriptor?.genesisHash);
   if (descriptor?.genesisHash && descriptor.genesisHash !== manifest.genesisHash) {
     throw new ContractError('NETWORK_MISMATCH', 'Descriptor genesisHash disagrees with manifest');
   }
@@ -1140,6 +1317,18 @@ export function resolveFrontendConfig(env = process.env, repoRoot = process.cwd(
     throw new ContractError('INVALID_INPUT', 'Frontend loopback ports must be distinct');
   }
 
+  const bootstrapMode = descriptor
+    ? 'existing-account'
+    : explicitFundedInput
+      ? 'funded-input'
+      : 'first-account';
+  const fundedInput = explicitFundedInput || null;
+  // Shared V1 requireLive() expects a <64-hex>#<index> seam field even before a CIP-30 owner has
+  // selected a seed UTxO for their first account; keep resolved fundedInput honestly null.
+  const compatFundedInput =
+    explicitFundedInput ||
+    `${createHash('sha256').update(`${FIRST_ACCOUNT_DOMAIN}${ownerKeyHash}`).digest('hex')}#0`;
+
   const provider = {
     network,
     genesisHash: manifest.genesisHash,
@@ -1152,28 +1341,36 @@ export function resolveFrontendConfig(env = process.env, repoRoot = process.cwd(
     network,
     manifest: { network: manifest.network, genesisHash: manifest.genesisHash },
     credentialsReady: true,
-    fundedInput,
+    fundedInput: compatFundedInput,
     provider,
   });
 
-  return {
+  const resolvedConfig = {
     network,
     manifest: { network: manifest.network, genesisHash: manifest.genesisHash },
     fundedInput,
+    compatFundedInput,
+    bootstrapMode,
+    ownerKeyHash: ownerKeyHash || null,
+    descriptorCount: descriptor ? 1 : 0,
     providerUrl,
     ports: { webPort, ownerPort, gatewayPort },
     provider,
     credentialsReady: true,
   };
+  OWNER_CHILD_ENV_CACHE.set(resolvedConfig, merged);
+  return resolvedConfig;
 }
 
 export async function startFrontend(options = {}) {
-  const config = resolveFrontendConfig(options.env, options.repoRoot);
+  const repoRoot = options.repoRoot ?? process.cwd();
+  const config = resolveFrontendConfig(options.env, repoRoot);
+  const merged = OWNER_CHILD_ENV_CACHE.get(config) ?? { ...(options.env ?? {}) };
   const liveConfig = {
     network: config.network,
     manifest: config.manifest,
     credentialsReady: config.credentialsReady,
-    fundedInput: config.fundedInput,
+    fundedInput: config.compatFundedInput,
     provider: config.provider,
   };
 
@@ -1183,18 +1380,46 @@ export async function startFrontend(options = {}) {
     import('@warppact/web'),
   ]);
 
-  if (typeof web.startFrontendStack === 'function') {
-    return web.startFrontendStack({
-      ...liveConfig,
-      providerUrl: config.providerUrl,
-      ports: config.ports,
-    });
+  let ownerProcess = null;
+  if (options.launchOwner) {
+    ownerProcess = await launchIsolatedOwnerChild(
+      config,
+      merged,
+      repoRoot,
+      options.ownerStartupTimeoutMs,
+    );
   }
 
-  await engine.startLive(liveConfig);
-  await gateway.startLive(liveConfig);
-  await web.startLive(liveConfig);
-  throw new ContractError('PROVIDER_UNAVAILABLE', 'Live frontend stack is not available');
+  try {
+    if (typeof web.startFrontendStack === 'function') {
+      const stack = await web.startFrontendStack({
+        ...liveConfig,
+        providerUrl: config.providerUrl,
+        ports: config.ports,
+      });
+      return {
+        ...stack,
+        bootstrapMode: config.bootstrapMode,
+        descriptorCount: config.descriptorCount,
+        ownerOrigin: ownerProcess ? `http://127.0.0.1:${config.ports.ownerPort}` : null,
+        async close() {
+          try {
+            await stack.close();
+          } finally {
+            if (ownerProcess) await ownerProcess.close();
+          }
+        },
+      };
+    }
+
+    await engine.startLive(liveConfig);
+    await gateway.startLive(liveConfig);
+    await web.startLive(liveConfig);
+    throw new ContractError('PROVIDER_UNAVAILABLE', 'Live frontend stack is not available');
+  } catch (err) {
+    if (ownerProcess) await ownerProcess.close().catch(() => {});
+    throw err;
+  }
 }
 
 function redactErrorMessage(err, env = process.env) {
@@ -2464,7 +2689,7 @@ async function runPreprodDeploymentCore(options, providerFetch) {
   };
 }
 
-/** Launch standalone loopback owner recovery using pinned Aiken v1.1.24 and an external provider. */
+/** Launch standalone loopback owner service (first-account Create or independent recovery) using pinned Aiken v1.1.24. */
 export async function startOwnerRecovery(options = {}) {
   const repoRoot = options.repoRoot ?? process.cwd();
   const env = { ...(options.env ?? {}) };
@@ -2475,25 +2700,34 @@ export async function startOwnerRecovery(options = {}) {
   if (!['preprod', 'devnet'].includes(network)) {
     throw new ContractError('PROVIDER_UNAVAILABLE', 'WP_NETWORK must be preprod or devnet for owner recovery');
   }
-  const manifestRel = (env.WP_MANIFEST ?? '').trim();
-  const manifest = loadJsonFile(manifestRel ? resolve(repoRoot, manifestRel) : '', 'WP_MANIFEST');
-  if (manifest.network !== network || !HEX_64_RE.test(manifest.genesisHash ?? '')) {
-    throw new ContractError('NETWORK_MISMATCH', 'WP_MANIFEST lacks valid network/genesisHash');
+
+  const { descriptor, ownerKeyHash } = resolveOwnerDescriptorAndScope(env, repoRoot, network);
+  if (!descriptor && !ownerKeyHash) {
+    throw new ContractError(
+      'PROVIDER_UNAVAILABLE',
+      'WP_OWNER_DESCRIPTOR or WP_OWNER_KEY_HASH is required for owner service startup',
+    );
   }
-  resolvePinnedGenesisHash(network, manifest.genesisHash, 'WP_MANIFEST genesisHash');
-  const descriptorRel = (env.WP_OWNER_DESCRIPTOR ?? '').trim();
-  const descriptor = loadJsonFile(
-    descriptorRel ? resolve(repoRoot, descriptorRel) : '',
-    'WP_OWNER_DESCRIPTOR',
-  );
-  const pairingPath = (env.WP_PAIRING_FILE ?? '').trim();
-  const pairing = loadJsonFile(pairingPath ? resolve(repoRoot, pairingPath) : '', 'WP_PAIRING_FILE');
-  const operatorCode = assertHex(pairing.operatorCode, HEX_64_RE, 'operatorCode');
-  const providerUrl = (env.WP_PROVIDER_URL ?? '').trim() || (network === 'preprod' ? PREPROD_DEFAULTS.providerUrl : '');
+  const { manifest } = resolveManifestAndGenesis(env, repoRoot, network, descriptor?.genesisHash);
+  if (network === 'preprod') {
+    resolvePinnedGenesisHash('preprod', manifest.genesisHash, 'WP_MANIFEST genesisHash');
+  }
+  if (descriptor && descriptor.genesisHash !== manifest.genesisHash) {
+    throw new ContractError('NETWORK_MISMATCH', 'WP_OWNER_DESCRIPTOR genesisHash disagrees with network manifest');
+  }
+
+  const { operatorCode } = resolveOwnerPairing(env, repoRoot);
+  const providerUrl =
+    (env.WP_PROVIDER_URL ?? (network === 'devnet' ? env.INDEXER_URL : '') ?? '').trim() ||
+    (network === 'preprod' ? PREPROD_DEFAULTS.providerUrl : '');
+  if (!providerUrl) {
+    throw new ContractError('PROVIDER_UNAVAILABLE', 'Missing WP_PROVIDER_URL or INDEXER_URL');
+  }
   const projectId = (env.BLOCKFROST_PROJECT_ID ?? '').trim();
   const bp = validateBlueprintArtifact({ repoRoot });
   const blueprintText = readFileSync(resolve(repoRoot, PREPROD_DEFAULTS.blueprintRelPath), 'utf8');
   const port = options.port !== undefined ? options.port : parsePort(env.WP_OWNER_PORT, 8572, 'WP_OWNER_PORT');
+  const descriptors = descriptor ? [descriptor] : [];
 
   const { profile } = await buildPreprodProfile({
     network,
@@ -2504,7 +2738,7 @@ export async function startOwnerRecovery(options = {}) {
     fetchImpl: options.fetchImpl,
   });
   const { engine } = await loadDeployModules();
-  return engine.startRecovery({
+  const service = await engine.startRecovery({
     provider: {
       ...profile,
       ...(projectId ? { projectId } : {}),
@@ -2512,13 +2746,20 @@ export async function startOwnerRecovery(options = {}) {
     },
     blueprint: blueprintText,
     blueprintHash: bp.blueprintSha256,
-    ownerKeyHash: descriptor.ownerKeyHash,
-    descriptors: [descriptor],
+    ownerKeyHash,
+    descriptors,
     operatorCode,
     port,
     ...(options.browserBundle !== undefined ? { browserBundle: options.browserBundle } : {}),
     ...(options.clock !== undefined ? { clock: options.clock } : {}),
   });
+  return {
+    ...service,
+    network,
+    ownerKeyHash,
+    descriptorsCount: descriptors.length,
+    bootstrapMode: descriptor ? 'recovery' : 'first-account',
+  };
 }
 
 /**
@@ -2969,11 +3210,22 @@ async function runDeployPreprodCli(argv = process.argv, rawEnv = process.env, re
   }
 }
 
+function attachGracefulClose(closeFn) {
+  for (const sig of ['SIGINT', 'SIGTERM']) {
+    process.once(sig, () => {
+      void Promise.resolve(closeFn()).then(
+        () => process.exit(0),
+        () => process.exit(1),
+      );
+    });
+  }
+}
+
 async function main() {
   if (process.argv.includes('--help')) {
     console.log(
-      'Usage: node release/frontend.mjs [--check | --deploy-preflight [--json] [--probe] | --deploy-preprod [--dry-run] [--confirm-submit] [--json] | --recover-owner]\n' +
-        'Requires WP_NETWORK, WP_MANIFEST, WP_OWNER_DESCRIPTOR, provider config, and loopback ports.',
+      'Usage: node release/frontend.mjs [--check] [--with-owner] | --recover-owner | --deploy-preflight [--json] [--probe] | --deploy-preprod [--dry-run] [--confirm-submit] [--json]\n' +
+        'Owner/console startup supports existing WP_OWNER_DESCRIPTOR or fresh WP_OWNER_KEY_HASH (first CIP-30 account); keep delegate signer/gateway separate.',
     );
     return;
   }
@@ -3011,7 +3263,10 @@ async function main() {
   if (process.argv.includes('--recover-owner')) {
     try {
       const service = await startOwnerRecovery({ env: process.env });
-      console.log(`Owner recovery listening at ${service.origin}`);
+      attachGracefulClose(() => service.close());
+      console.log(
+        `Owner recovery listening at ${service.origin} (${service.bootstrapMode}, ${service.descriptorsCount} descriptor(s))`,
+      );
     } catch (err) {
       const code = err instanceof ContractError ? err.code : 'PROVIDER_UNAVAILABLE';
       console.error(`[${code}] ${redactErrorMessage(err)}`);
@@ -3021,15 +3276,21 @@ async function main() {
   }
 
   const checkOnly = process.argv.includes('--check');
+  const withOwner = process.argv.includes('--with-owner');
   try {
-    const config = resolveFrontendConfig();
+    const config = resolveFrontendConfig(process.env);
     if (checkOnly) {
+      if (withOwner) {
+        ensurePinnedAiken();
+        resolveOwnerPairing(OWNER_CHILD_ENV_CACHE.get(config) ?? process.env, process.cwd());
+      }
       console.log(
-        `Frontend preflight configured for ${config.network} on 127.0.0.1:${config.ports.webPort} (owner:${config.ports.ownerPort}, gateway:${config.ports.gatewayPort})`,
+        `Frontend preflight configured for ${config.network} (${config.bootstrapMode}, ${config.descriptorCount} descriptor(s)) on 127.0.0.1:${config.ports.webPort} (owner:${config.ports.ownerPort}, gateway:${config.ports.gatewayPort})`,
       );
       return;
     }
-    await startFrontend();
+    const stack = await startFrontend({ env: process.env, launchOwner: withOwner });
+    attachGracefulClose(() => stack.close());
   } catch (err) {
     const code = err instanceof ContractError ? err.code : 'PROVIDER_UNAVAILABLE';
     console.error(`[${code}] ${redactErrorMessage(err)}`);
