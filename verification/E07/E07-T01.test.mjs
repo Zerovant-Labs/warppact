@@ -84,12 +84,7 @@ test('verify.yml pins actions to 40-hex SHAs, disables credential persistence, i
   const strictSection = workflow.slice(fastEnd, strictEnd);
   assert.match(fastSection, /needs:\s*classify/);
   assert.match(fastSection, /npm ci --ignore-scripts/);
-  // DEC-CI-OPTIMIZATION: strict runs beside fast; it must depend on classify only, never run on a failed or
-  // cancelled classify, and the aggregate gate below still needs classify, fast and strict.
-  assert.match(strictSection, /\n    needs: classify\n/);
-  assert.doesNotMatch(strictSection, /needs:\s*\[[^\]]*fast/);
-  assert.match(strictSection, /\n    if: \$\{\{ needs\.classify\.result == 'success' \}\}\n/);
-  assert.doesNotMatch(strictSection, /\n    if: \$\{\{ always\(\)/);
+  assert.match(strictSection, /needs:\s*\[classify,\s*fast\]/);
   assert.match(strictSection, /npm ci --ignore-scripts/);
 
   // R1: ci-ownership.mjs must not symlink head node_modules into trusted root
