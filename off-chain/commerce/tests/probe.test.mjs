@@ -388,3 +388,24 @@ test('direct delivery: an attempt that froze nothing needs the hash recorded fro
   await assert.rejects(c.deliverDirect(s.provider.observe,s.directory,{resource:report.resource,resourceHash:'00'.repeat(32)},paid.txId),{code:'INVALID_INPUT'});
   assert.equal((await c.deliverDirect(s.provider.observe,s.directory,report,paid.txId)).delivered,true);
 }));
+
+test('direct delivery: a recorded delivery for another transaction or resource is never overwritten or replayed',()=>run(async s=>{
+  const {paid,report}=await payDirect(s);
+  const output={index:'1',address:T.payTo,lovelace:T.amount,assets:{},datumHash:null};
+  const seen=async()=>({kind:'included',point:{slot:'1',blockHash:'77'.repeat(32)},depth:'5',success:true,outputs:[output]});
+  for(const other of [{txId:'ab'.repeat(32),resourceHash:report.resourceHash},{txId:paid.txId,resourceHash:'00'.repeat(32)}]){
+    const record=JSON.stringify(other);writeFileSync(file(s,'direct.delivery.json'),record,{mode:0o600});
+    await assert.rejects(c.deliverDirect(seen,s.directory,report,paid.txId),{code:'INVALID_INPUT'});
+    assert.equal(readFileSync(file(s,'direct.delivery.json'),'utf8'),record);
+  }
+}));
+
+test('fallback: a resource whose bytes do not match its hash stops before signing, marking or submitting',()=>run(async s=>{
+  const good=s.options.report();
+  for(const bad of [{...good,resourceHash:'00'.repeat(32)},{...good,resource:{...good.resource,bodyBase64:Buffer.from('{}').toString('base64')}}]){
+    await assert.rejects(s.fallback({report:()=>bad}),{code:'INVALID_INPUT'});
+    assert.equal(s.calls.sign,0);assert.equal(s.calls.submit,0);
+    assert.equal(existsSync(file(s,'direct.json')),false);assert.equal(existsSync(file(s,'direct.quote.json')),false);
+  }
+  assert.equal(s.chain.submitted.length,0);
+}));
