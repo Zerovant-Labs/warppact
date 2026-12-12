@@ -14,6 +14,7 @@
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {
-    "@warppact/v1": "1.0.0"
+    "@warppact/v1": "1.0.0",
+    "@warppact/engine": "0.1.0"
   }
 }

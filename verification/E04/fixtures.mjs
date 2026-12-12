@@ -92,7 +92,7 @@ const live=async()=>({v:await import('../../shared/v1/dist/index.js'),e:await im
   g:await import('../../off-chain/gateway/dist/index.js'),chainFixtures:await import('../E02/fixtures.mjs'),
   deserializeTx:(await import('@meshsdk/core-cst')).deserializeTx,blake2b:(await import('blakejs')).blake2b});
 
-function delegateKey(blake2b) {
+export function delegateKey(blake2b) {
   const pair=generateKeyPairSync('ed25519');
   const raw=name=>Buffer.from((name==='x'?pair.publicKey:pair.privateKey).export({format:'jwk'})[name],'base64url');
   return {keyHash:Buffer.from(blake2b(raw('x'),undefined,28)).toString('hex'),
