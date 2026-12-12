@@ -15,11 +15,13 @@ export type {ScriptInstance,ScriptSource} from './descriptor.js';
 export {buildUnsigned} from './mesh.js';
 export {createEngineRuntime} from './owner.js';
 export type {ConstructionProvider,ConstructionContext,RuntimeOptions} from './owner.js';
-export {createBlockfrostProvider} from './blockfrost.js';
-export type {BlockfrostConfig,BlockfrostProfile} from './blockfrost.js';
+export {createBlockfrostProvider,ProviderFailure,scrubReason} from './blockfrost.js';
+export type {BlockfrostConfig,BlockfrostProfile,ProviderDiagnostic,SubmitOutcome,SubmitResult,RetryConfig} from './blockfrost.js';
 export {listenOwner} from './owner-server.js';
 export {startRecovery} from './recovery.js';
 export type {RecoveryConfig} from './recovery.js';
+export {createDelegateSigner,serveSignerStatus,querySignerStatus} from './signer.js';
+export type {DelegateSignerConfig,DelegateSignerBackend,SignerAccount,SignerStatus,SignerStatusOptions} from './signer.js';
 export type {AccountProvider,AccountSnapshot,AccountOutput} from './provider.js';
 export function inject(wallet:WalletPort):WalletPort {return wallet;}
 export type DelegateSigner=Pick<WalletPort,'authorizePay'>;
