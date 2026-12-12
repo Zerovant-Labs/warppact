@@ -92,6 +92,7 @@ async function serve():Promise<void> {
     const service=await startGateway({store,pepper:loadSecret(env.WP_DB+'.key',{create:true}),provider,scripts,era:PREPROD.era,
       signer:{...createSignerClient({socketPath,secret}),status:()=>querySignerStatus({socketPath:statusSocket(socketPath),secret})},
       pool:{...config.pool,accountId:entry[0],delegateKeyHash:entry[1].delegateKeyHash},
+      onReadiness:reason=>console.log(`${new Date().toISOString()} ${reason?`Gateway not ready: ${reason}`:'Gateway ready'}`),
       directMerchant,port,consoleOrigin:`http://127.0.0.1:${webPort}`});
     onStop(async()=>{await service.close();store.close();});
     console.log(`Gateway on http://127.0.0.1:${service.port} for ${entry[0]}`);
