@@ -2731,6 +2731,23 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E02-P-A5",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T07:27:31Z",
+  "decision": "DEC-E02-P-A5",
+  "txId": "943cff447b01e318d1fcf3f489f2c3fcea36c1fc1df7b14e61f16fcd0a7a409c",
+  "inclusion": "block 5519665 f2ecf7ec918493935ca14adf8c41ca668a190126453f4ad306d490e350a88cdf, slot 141377146 (validity 141377090–141377210); tip 5519668 at verification (depth >= 2), public Koios.",
+  "onChain": "inputs 0020803…#0 (state) and #1 (owner fee) only, both now spent; collateral 41eaf9ff…#2 not consumed; no mint; fee 481066. Successor 943cff44…#0: 30000000 + one 34e38b24…cc3a.5750, datum = diagnose-set datum except expiry 1797233055336 (2026-12-14T07:24:15.336Z): seq 1, ceiling 10000000, spent 0, enabled 1, delegate 40bb7bf2…5d92, cap 3000000, merchant 5a6e2192…d050 enterprise. Owner change 943cff44…#1 9883723520; value conserved.",
+  "preserved": "delegate Pay UTxOs 554d0e6e…#0/#1, E07-D account cdc2593f…#0 and fee headroom cdc2593f…#1 unspent.",
+  "marker": "e02p-a5-attempt.json txId matches, submitOutcome ACKNOWLEDGED; log has no credential patterns.",
+  "next": "A6 launcher review; A6 and A7 not approved."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
