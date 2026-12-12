@@ -3339,6 +3339,56 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "G5-ACCEPTANCE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T16:13:09.897904+00:00",
+  "gate": "G5 (E04-T03) PASSED for the DIRECT-ADA FALLBACK ONLY (D13). P0-07 x402 remains INCOMPLETE; no x402 compliance or settlement is claimed.",
+  "authorizations": "AUTH-G5-LIVE-PURCHASE (05793b5), -R1 (10d1d6d), -R2 (2135047). Exactly one payment was made, under R2 (8c).",
+  "pin": "1ea5aa620c4048169d9c6748f3ed72a4206b48a1 (tree 59770b2a01d80aa43301e97a10ae90ebf8889912), unchanged; repo-g5 root-owned copy; g5-buy.mjs d4dfb40d0ffc3b9a9ca11c7cfc73f99756de7596139f5c7aa01a42a9d2fa4888; tools/node 913b144fdb40638b1acef7974ab3c33fbd527cc0974cb5da467ab1e6ac51b4d4; aiken 49ecb9d12452d97a4ae8a25e66f930cd26f486e708b6296eb1f42a919c1bb717.",
+  "payment": "8c via g5-driver.sh pay (sha256 5040145f8e7c2fe117489aa44efcbe3996a0f8dc78d68a41f7a6e5af70cb3279): step-8R-ok 16:08:13Z; opId 8e520d44-ac5d-4394-8eb6-6a1d166bfd5e, intentKey f2bcee50-f395-4ecc-aa22-4adf3da60e64, txId fc7c75478d0d282c1c12bc3692a7d0c83e659bc39f3c901cd2085ea6fca27314. Phases: reconciliation_required (submit outcome unknown, 16:09:28Z) -> pending -> reconciliation_required -> confirmed (16:11:09Z) -> confirmed/delivered (16:11:19Z); the gateway resolved the ambiguous submit without resubmitting (one delegate transaction on chain). Receipt outputIndex 1; check resourceHashMatches true, x402 false.",
+  "idempotency": "Gateway 10626 stopped (SIGINT) and restarted in a new process (Blockfrost key typed by the operator); health 3/3 ready (1.8–2.0 s). 9R replay with the saved g5.key: 'Saved key found', same opId and txId, confirmed/delivered, resourceHashMatches true; gateway database holds exactly one operation (8e520d44…, confirmed, delivered, amount 2000000).",
+  "chain": "Independent Koios (lead agent and driver): fc7c75478d0d282c1c12bc3692a7d0c83e659bc39f3c901cd2085ea6fca27314 at block 5521080, depth 7 at review; fee 494061; outputs: merchant addr_test1vpdxugvj…n47xz 2000000 (no tokens), delegate change 3517407 (= 4011468 - 494061), account state fc7c75478d0d282c1c12bc3692a7d0c83e659bc39f3c901cd2085ea6fca27314#0 24000000 at the script address with marker, unspent, datum spent 6000000 of ceiling 10000000 (remaining 4000000), cap 3000000, expiry 1797233055336. Inputs fab23242…#0 and #2 spent; collateral 554d0e6e…#1 unspent (not consumed). Delegate address: exactly one transaction after fab23242.",
+  "accounting": "P0-10 reconciled_receipt: settled purchase 2000000, fee 494061 from the delegate fee input (outside purchase authority), spent 4000000 -> 6000000, principal 21000000 -> 19000000 (lovelace 26000000 -> 24000000, reserve 5000000).",
+  "history": "Attempt 1 (8, 15:25:03Z) refused by the 5 s gateway health deadline before any request; attempt 2 (8b, 15:45:09Z) stalled at the prompt (sudo use_pty in a pipe) and was stopped with no g5.key, 0 operations and unchanged chain (R2-reconcile.log). Neither sent anything.",
+  "evidence": {
+    "location": "H1 ~/warppact-ops/g5/logs (operator-local, sanitized: secret scan clean)",
+    "logSha256": {
+      "1-pinned-code.log": "02939362986eff344ba1583c5243a1d054c8be287ad88c4bb47dce0370dff395",
+      "11-hashes.log": "1035b0016db937859530aaf109b3a830c00eae8de0989c27b632a4d4361e41fc",
+      "11-koios.log": "0f844bafe9a71db9df8a146fff1c46627f534d4d75113fb3825edc9122ea9e6a",
+      "2-rotation.log": "70f2c023ceb26b2d1fecffff00fdb62285941b456a7e44c74ba495d7e0a5a792",
+      "3-database.log": "55044a6caa29357747c634f318a40fd5045326935b1b4c574b6b856da126de40",
+      "4-signer.log": "05248b9977b49054c981e86dd440cfb84a0e5ff184b92f3e4bf773ac09e6333a",
+      "5-gateway.log": "94010a532b25ce2fcc57675227b15ba9238fdbe74b860e0de5b6c8dddf0f4323",
+      "5b-health.log": "23bb0357ffdb7e978a07fb5009b4205db1b5f9ed168cd859286e1b739de31565",
+      "6-agent.log": "c120db71b0a03bd5b4376a0815149ee568a65228877f62cc6d7bafdda81c363e",
+      "7-preview.log": "8f892968539c7ccdee91f143ac72153f68c8ed93bfb15453c79460177c2249d4",
+      "8-buy-2.log": "21886d8a9c8868ee9f94fcfa6f88946f9c50ac9a7042b208dd491e848890c85e",
+      "8-buy-3.log": "fc263c491d6aa22ec7ff01481176db3a17f2f122f0cc804f449da718cae0b4b9",
+      "8-buy.log": "217ea270a220053518ecc1ed20a12e9a21fc766ce1ebb81f3fd7ebe5ca05fd52",
+      "8-diagnostics.log": "dec95163638a38b43a4584793445c2811c744524cd1c43854f5c3420741eea79",
+      "8R-precheck.log": "f0a580214a948637d58ab381e4742b9bccc0a669f9249c3183520112151c66ed",
+      "8c-driver.log": "134422c6985697f007db379c35be2fd06238775114aeae0f4e6cb53038782fad",
+      "9-gateway.log": "befbe2384b640384c837284b27ebc17563ac1398f444453dfa21cd34e4009555",
+      "9-repeat.log": "b4b0e41d51f446ffe94adc0aac48c0535df65fd55eea00f901b763e24dbb0356",
+      "P-preflight.log": "160135ce9ad2728b8d68e37cfd81a5e8d554d71462153f34e60d7173d2a95825",
+      "R2-reconcile.log": "7be72abad6da7859fe4d824b9fbb5f146573392b6be244d77edbe14fbada7c2f"
+    },
+    "operatorFiles": {
+      "G5-OPERATOR-COMMANDS.md": "d6b7a8c64f619cf9dd8bab942bc87fc95c31cf0d18d4ad78995fe45c4e95a197",
+      "g5-koios-check.mjs": "d36838981012c6b2393e7121d320d75e6629d82b1589d2e7c21b74f126ac204b"
+    }
+  },
+  "services": "Gateway and signer stopped by the driver at 16:12:19Z. The delegate fee input is now fc7c75478d0d282c1c12bc3692a7d0c83e659bc39f3c901cd2085ea6fca27314#2 (3517407); any further Pay (E05-T03, E06-T03 or demo) needs a new pool rotation, signer restart and a separate TL authorization.",
+  "limits": "No live Preprod rollback (WP-16 rollback_receipt) and no 8-way Preprod concurrency race (WP-13); those rest on E04-T03 (in-process) and E04-T02 (Yaci). Follow-up FU-E04-PROVIDER-HEALTH-TIMEOUT stays open.",
+  "released": "E05-T03 and E06-T03 START (G5) satisfied and released by the lead at this record. Live runs that pay still need a TL payment authorization and a rotation. E07 notified for G6/G7/G8 evidence."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
