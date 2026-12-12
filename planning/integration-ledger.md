@@ -3064,6 +3064,21 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "PR-64-REVIEW-1",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "WAITING",
+  "recordedAtUTC": "2026-12-12T08:31:21Z",
+  "head": "d8ba78cf5fe8e642b5a224980b53683268a26e13",
+  "ci": "run 48951887683 green",
+  "leadRun": "Cold r60: build OK; node --test verification/E02/*.test.mjs 101 tests, 100 pass, 1 skipped (devnet case, BLOCKED without Yaci); blockfrost.ts sha256 392bd208…adaf; no AI trailers.",
+  "finding": "Compiling guard-removal mutations in blockfrost.ts: 1/5 caught (withoutDatumJson). Missed: unconditional epoch default, mint-count default, valid_contract-from-invalid adaptation, previousBlocks height walk on Preprod. The Preprod identical-trace test only covers well-formed responses.",
+  "action": "Changes requested: one Preprod-mode negative test per guard, each failing under its mutation; one push. G2 not recorded; live operations stay on installed pinned code."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
