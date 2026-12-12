@@ -4,11 +4,8 @@ import {spawnSync} from 'node:child_process';
 import {readFileSync,existsSync} from 'node:fs';
 // Compile V1 and rebuild the engine (tsc + esbuild platform=browser bundle) before any import,
 // so every run, filtered or not, exercises the current bundle.
-for (const args of [['node_modules/typescript/bin/tsc','-p','shared/v1'],['node_modules/typescript/bin/tsc','-p','off-chain/engine'],
-  ['node_modules/esbuild/bin/esbuild','off-chain/engine/src/browser.ts','--bundle','--platform=browser','--format=esm','--outfile=off-chain/engine/dist/browser.bundle.js','--log-level=warning']]) {
-  const result=spawnSync(process.execPath,args,{encoding:'utf8'});
-  assert.equal(result.status,0,result.stdout+result.stderr);
-}
+import {buildOnce} from './fixtures.mjs';
+await buildOnce();
 const v=await import('../../shared/v1/dist/index.js');
 const f=await import('../../shared/v1/dist/testing.js');
 const e=await import('../../off-chain/engine/dist/owner-server.js');
@@ -41,7 +38,7 @@ test('standalone owner listener serves bounded same-origin requests without a ga
 const BUNDLE='off-chain/engine/dist/browser.bundle.js';
 async function ownerCase(input) {
   const engine=await import('../../off-chain/engine/dist/index.js'),fixtures=await import('./fixtures.mjs');
-  const m=await import('@meshsdk/core'),c=await import('@meshsdk/core-cst');
+  const m=await fixtures.fixtureMesh(),c=await import('@meshsdk/core-cst');
   const key=await fixtures.fixtureOwnerKey(),base=await fixtures.fixtureBuildInputs(engine,v,f,key.keyHash);
   const action=typeof input==='function'?input(key.keyHash):input;
   const built=await engine.buildUnsigned({...base,action,...(action.kind==='Create'?{account:null,state:null}:{})});
