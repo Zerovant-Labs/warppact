@@ -272,18 +272,20 @@ test('E02-T03 on a local Yaci devnet',{timeout:900000,skip:process.env.WP_E02_DE
 
 const PREPROD_BASE='https://cardano-preprod.blockfrost.io/api/v0';
 
-// The Preprod provider request by request over an in-process chain: nothing leaves the process.
-async function preprodTrace(createBlockfrostProvider) {
+// A Preprod-profile provider over an in-process chain with one account: nothing leaves the process. `reshape` rewrites
+// a successful chain answer and `respond` replaces one, so a test can present what Preprod must refuse.
+async function preprodRig(createBlockfrostProvider,{reshape,respond}={}) {
   const chain=fixtures.fakeChain();await fixtures.fixtureChainParams(chain);
   const trace=[];
   const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'content-type':'application/json'}});
-  let failing=null;
   const fetch=async(url,init={})=>{
     const method=init.method??'GET',path=String(url).slice(PREPROD_BASE.length);
     trace.push(method+' '+path);
-    if(failing&&path.startsWith(failing))return json({},500);
+    const replaced=respond?.(path);
+    if(replaced)return json(...replaced);
     if(path==='/genesis')return json({network_magic:1,system_start:1654041600,epoch_length:432000,slot_length:1});
-    return chain.fetch(chain.profile.baseUrl+path,init);
+    const response=await chain.fetch(chain.profile.baseUrl+path,init);
+    return reshape&&response.ok?json(reshape(path.split('?')[0],await response.json()),response.status):response;
   };
   const provider=createBlockfrostProvider({...chain.profile,network:'preprod',baseUrl:PREPROD_BASE,projectId:'preprodSyntheticOnly',fetch,
     genesis:{networkMagic:1,systemStartMs:'1654041600000',epochLength:432000,slotLengthMs:'1000'},
@@ -301,6 +303,14 @@ async function preprodTrace(createBlockfrostProvider) {
     amount:[{unit:'lovelace',quantity:'30000000'},{unit:marker,quantity:'1'}]}]});
   chain.block(30);chain.block(40);chain.block(50);
   const descriptor={accountId:'preprod:'+scriptHash+'.5750',scriptHash,seedRef:seed+'#0',ownerKeyHash:owner,blueprintHash:fixtures.G1.sha256,creationTxId:creation,genesisHash:chain.profile.genesisHash};
+  return {provider,descriptor,seed,creation,trace};
+}
+
+// The Preprod provider request by request.
+async function preprodTrace(createBlockfrostProvider) {
+  let failing=null;
+  const {provider,descriptor,seed,creation,trace}=await preprodRig(createBlockfrostProvider,
+    {respond:path=>failing&&path.startsWith(failing)?[{},500]:null});
   const step=async(name,run)=>{
     trace.push('--- '+name);
     try {trace.push('=> '+JSON.stringify(await run(),(key,x)=>key==='evaluator'?undefined:typeof x==='bigint'?x.toString():x));}
@@ -326,4 +336,40 @@ test('Preprod request trace, results and diagnostics are unchanged by the devnet
   const trace=await preprodTrace(e.createBlockfrostProvider);
   assert.equal(trace.filter(line=>line==='POST /tx/submit').length,2,'one POST per submit call, including the failing one');
   assert.equal(createHash('sha256').update(trace.join('\n')+'\n').digest('hex'),'425625d758a1e34f48f55708772d6764f8611fadecb4b5a8450b4a2ab14f3dfb',trace.join('\n'));
+});
+
+// One refusal per devnet guard: each answer below is what Yaci Store sends, and Preprod must not adapt it.
+const drop=(object,key)=>{const {[key]:_,...rest}=object;return rest;};
+const rig=reshape=>preprodRig(e.createBlockfrostProvider,{reshape});
+
+test('Preprod refuses protocol parameters without an epoch',async()=>{
+  const {provider}=await rig((path,body)=>path==='/epochs/latest/parameters'?drop(body,'epoch'):body);
+  await assert.rejects(provider.context(),{code:'PROVIDER_UNAVAILABLE'});
+});
+test('Preprod does not default a missing mint count',async()=>{
+  const plain=await rig();
+  assert.equal(await plain.provider.verifyCreation(plain.descriptor),true,'the untouched account verifies');
+  const {provider,descriptor}=await rig((path,body)=>/^\/txs\/[0-9a-f]{64}$/.test(path)?drop(body,'asset_mint_or_burn_count'):body);
+  assert.equal(await provider.verifyCreation(descriptor),false);
+});
+test('Preprod does not derive valid_contract from an invalid flag',async()=>{
+  const {provider,descriptor,seed,creation}=await rig((path,body)=>/^\/txs\/[0-9a-f]{64}$/.test(path)?{...drop(body,'valid_contract'),invalid:false}:body);
+  await assert.rejects(provider.verifyCreation(descriptor),{code:'PROVIDER_UNAVAILABLE'});
+  await assert.rejects(provider.observe(creation,seed+'#0',null),{code:'PROVIDER_UNAVAILABLE'});
+});
+test('Preprod does not match a seed input that lacks the collateral flag',async()=>{
+  const {provider,descriptor}=await rig((path,body)=>path.endsWith('/utxos')&&body.inputs?{...body,inputs:body.inputs.map(row=>drop(row,'collateral'))}:body);
+  assert.equal(await provider.verifyCreation(descriptor),false);
+});
+test('Preprod does not select outputs that lack the collateral flag',async()=>{
+  const {provider,seed,creation}=await rig((path,body)=>path.endsWith('/utxos')&&body.outputs?{...body,outputs:body.outputs.map(row=>drop(row,'collateral'))}:body);
+  const seen=await provider.observe(creation,seed+'#0',null);
+  assert.deepEqual([seen.kind,seen.outputs],['included',[]]);
+});
+test('Preprod never walks block heights when the previous-blocks listing is missing',async()=>{
+  const {provider,creation,trace}=await preprodRig(e.createBlockfrostProvider,{respond:path=>path.includes('/previous')?[{},404]:null});
+  await assert.rejects(provider.observe('cc'.repeat(32),creation+'#0','25'),{code:'PROVIDER_UNAVAILABLE'});
+  const listing=trace.findIndex(line=>line.includes('/previous'));
+  assert.ok(listing>=0);
+  assert.deepEqual(trace.slice(listing).filter(line=>!line.includes('/previous')),[],'no /blocks/{height} request follows');
 });
