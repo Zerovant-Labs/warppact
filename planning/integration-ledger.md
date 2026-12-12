@@ -2984,6 +2984,20 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "DEC-E03-P-DIRECT-FALLBACK",
+  "revision": "WP-PLAN-R2 (D13)",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T08:15:41Z",
+  "approvedBy": "technical lead",
+  "scope": "One fresh 2000000-lovelace direct payment to addr_test1vpdxugvj…n47xz through runDirectFallback (repo-e03 at 2f4b0e1, e03p-probe.mjs 4321d2db…9bea, WP_PROBE_MODE=direct).",
+  "conditions": "Verified retirement of probe c45adba3…; fresh confirmed state eabfae17…#0 with fee eabfae17…#2; signer READY; durable direct marker before a single engine submit; canonical confirmation.",
+  "notApproved": "Any retry, x402 settlement or replacement transaction."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
