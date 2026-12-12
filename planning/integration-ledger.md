@@ -3123,6 +3123,22 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "PR-65-MERGED",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T09:09:11Z",
+  "task": "E03-T03 (code increment)",
+  "head": "a61eaa4b2020930c94433b98b6bf32ae6c337af5",
+  "mergedSha": "c1300db117b6bf932a990359cb58c47b78d937e1",
+  "ci": "run 48954734332: strict attempt 1 failed on the scaffold Yaci faucet 'Topup failed' flake (GiftCard integration test, same as PR #60); one rerun of failed jobs passed; ci-required green; develop tree == reviewed tree be348998…",
+  "leadRun": "Cold r60 at a61eaa4: commerce + verification/E03 138 pass / 0 fail / 1 todo. Compiling mutations caught: depth, exact single output, ADA-only, frozen resourceHash, txId, replay guard (2), direct pre-submit checkResource (2). Not caught (pre-existing, no-go x402 path): probe pre-submit checkResource at probe.ts:178. Correction: the round-1 'pre-submit freeze missed' result mutated line 178, not the direct path.",
+  "g4": "G4 NOT passed: no merchant delivery evidence yet. Delivery authorization ~/warppact-ops/e03-t03-delivery-authorization.md (sha dd4f6d29…, pinned a61eaa4) awaits the archived snapshot path and hash from the TL."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
