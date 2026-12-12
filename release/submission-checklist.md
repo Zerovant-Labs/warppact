@@ -1,6 +1,6 @@
 # WarpPact V0.1 Submission and Release Checklist (E07-R Draft)
 
-Release verification and submission guide for `Zerovant-Labs/warppact` synced to `origin/develop` `b597044` (`12 December 2026`). Final submission SHA and `E07-T03` / `G8` / `G9` checks remain gated on `G5`, `G6`, and `G7`.
+Release verification and submission guide for `Zerovant-Labs/warppact` synced to `origin/develop` `20bb5d8` (`12 December 2026`). `G5` passed (direct ADA fallback only). Final submission SHA and `E07-T03` / `G8` / `G9` checks remain gated on `G6` and `G7`.
 
 ## 1. Environment Setup and Reproducible Build
 
@@ -38,11 +38,12 @@ Key runtime variables (see `.env.example` for full list):
 
 1. **`P0-07` / `G4` x402 Protocol Commerce is `INCOMPLETE`:**
    - Hosted facilitator `https://x402.preprod.cardanofoundation.org/verify` rejected our script-backed Preprod payment payload with `invalid_exact_cardano_payload_phase1_invalid` on tx `c45adba3e965ae5e4db6923118744d175b6d770c41b9e99efdd00c8c8998c747`.
-   - Direct ADA payment confirmed and resource delivered (authorized fallback; not x402). x402 commerce is incomplete (`P0-07`). Transaction: `fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739` (`2000000` lovelace ADA-only to `addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz`; authorized operator-run `deliverDirect` at `a61eaa4` verified `delivered=true`, `depth=173`, `resourceHash=b23db44991c8e29a4972bb5fa2565de57ac144df4d8334e08a5ed783bdab6c59`). Gateway commerce integration (`G5` / `E04-T02`, `E04-T03`) remains separate and incomplete.
+   - Direct ADA payment confirmed and resource delivered (authorized fallback; not x402). x402 commerce is incomplete (`P0-07`). Transaction: `fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739` (`2000000` lovelace ADA-only to `addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz`; authorized operator-run `deliverDirect` at `a61eaa4` verified `delivered=true`, `depth=173`, `resourceHash=b23db44991c8e29a4972bb5fa2565de57ac144df4d8334e08a5ed783bdab6c59`).
+   - `G5` (`E04-T03`) `PASSED` for the direct ADA fallback only (ledger `G5-ACCEPTANCE`, `D13`): one gateway-routed delegate payment of `2000000` lovelace, tx `fc7c75478d0d282c1c12bc3692a7d0c83e659bc39f3c901cd2085ea6fca27314` (block `5521080`, Koios depth `7` at review, fee `494061` from the delegate fee input outside purchase authority), `confirmed`/`delivered` with `resourceHashMatches=true`, and an idempotent replay after a gateway restart returned the same opId and txId with no second transaction. x402 commerce is incomplete (`P0-07`); no x402 compliance or settlement is claimed. `WP-13` and `WP-16` keep in-process (`E04-T03`) and Yaci (`E04-T02`) scope only: no live Preprod rollback or concurrency race was run.
 2. **Preprod Infrastructure Window (`DEC-PROVIDER-FINAL`):**
    - `release/frontend.mjs` targets `https://cardano-preprod.blockfrost.io/api/v0` exclusively. Blockfrost announced Preprod API shutdown on `30 December 2026`; live Preprod verification and judging demos must run before that shutdown.
 3. **Downstream Live Integration Pending (`E07-T03`):**
-   - Gateway live integration (`G5`), live Preprod MCP (`G6`), and live browser CIP-30 wallet integration (`G7`) remain `NOT_RUN` until their upstream PRs merge and `E07-T03` completes.
+   - Live Preprod MCP (`G6` / `E05-T03`) and read-only live console (`G7` / `E06-T03`) remain `NOT_RUN`; `E07-T03` has not started.
 4. **POSIX Exclusive Store & Agent Token Permissions:**
    - `openStore` and the stdio MCP token reader enforce POSIX file ownership (`process.getuid()`) and `0600`/`0700` permissions; live operator deployments target Linux / macOS.
 5. **NPM Advisory Disposition:**
@@ -66,7 +67,7 @@ Key runtime variables (see `.env.example` for full list):
 
 - Hosted x402 `/verify` FAIL candidate txId (not submitted): `c45adba3e965ae5e4db6923118744d175b6d770c41b9e99efdd00c8c8998c747` (`invalid_exact_cardano_payload_phase1_invalid`).
 - Authorized direct ADA fallback confirmed txId: `fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739` (`slot 141380298`, `2000000` lovelace -> `addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz`, `seq 3`, `spent 4000000/10000000`).
-- Authorized operator-run `deliverDirect` delivery check at `a61eaa4` (`PR #67` `G4`): `kind=included`, `depth=173`, `delivered=true`, `x402=false`, `exit=0`; `cardano-parameters-v1` (Preprod `slot 141380193`) `resourceHash` `b23db44991c8e29a4972bb5fa2565de57ac144df4d8334e08a5ed783bdab6c59` (archived snapshot SHA-256 `c47d2b1ec5c32da908ea7b9385be7e225e2736a3ff9f29b097fb691515039cdb`). Separate live gateway integration (`G5` / `E04-T02`, `E04-T03`) remains incomplete.
+- Authorized operator-run `deliverDirect` delivery check at `a61eaa4` (`PR #67` `G4`): `kind=included`, `depth=173`, `delivered=true`, `x402=false`, `exit=0`; `cardano-parameters-v1` (Preprod `slot 141380193`) `resourceHash` `b23db44991c8e29a4972bb5fa2565de57ac144df4d8334e08a5ed783bdab6c59` (archived snapshot SHA-256 `c47d2b1ec5c32da908ea7b9385be7e225e2736a3ff9f29b097fb691515039cdb`). Live gateway-routed Pay (`G5`) is recorded separately in ledger `G5-ACCEPTANCE` (tx `fc7c75478d0d282c1c12bc3692a7d0c83e659bc39f3c901cd2085ea6fca27314`, direct ADA fallback only).
 
 ### Verification Suites
 
@@ -94,9 +95,9 @@ Key runtime variables (see `.env.example` for full list):
 
 ## 5. Final Submission Gates (Before G9)
 
-- [ ] `G5` (`E04-T02`, `E04-T03`) merged on `develop`
-- [ ] `G6` (`E05-T03`) merged on `develop`
-- [ ] `G7` (`E06-T03`) merged on `develop`
+- [x] `G5` (`E04-T02`, `E04-T03`) `PASSED` (direct ADA fallback only; ledger `G5-ACCEPTANCE`)
+- [ ] `G6` (`E05-T03`) accepted in the ledger (`NOT_RUN`)
+- [ ] `G7` (`E06-T03`) accepted in the ledger (`NOT_RUN`)
 - [ ] `E07-T03` live verification suite executed and passed (`verification/E07/E07-T03.test.mjs`)
 - [ ] `G8` fresh-clone replay (`npm ci --ignore-scripts`, `just build`, `CARDANO_INIT_REQUIRE_DEVNET=1 just test`, `gitleaks`) passed on exact release commit
 - [ ] Exact final release SHA recorded on `main` / hackathon submission before `13 Dec 2026 18:00 UTC`
