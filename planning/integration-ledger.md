@@ -2311,6 +2311,19 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "DEC-COMMIT-ATTRIBUTION",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T01:10:41Z",
+  "approvedBy": "technical lead",
+  "decision": "All commits by every session use the host git config with no Claude attribution: no Co-Authored-By Claude trailer and no 'Generated with Claude Code' PR line. History is kept as is: the trailers already on c2f3130 (develop), 9c2d110, addb49c, 9211523 and 1546770 (PR #52) are not rewritten and nothing is force-pushed.",
+  "enforcement": "E02 and E07 sessions instructed; the lead checks commit messages for trailers at each PR review."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
