@@ -2748,6 +2748,22 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E02-P-A6-LAUNCHER-PR63",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "PASSED",
+  "recordedAtUTC": "2026-12-12T07:36:39Z",
+  "decision": "DEC-A6-SIGNER-LAUNCHER",
+  "merge": "PR #63 head ba8eecb (tree e60e3a7c) merged to develop 92c94948, tree equal; CI run 48947189194 all green attempt 1.",
+  "review": "Lead cold E02 90/90. Launcher reuses engine createDelegateSigner and E04 worker/preflight; status served by the same process on signer-status.sock (HMAC both ways, server and client nonces, READY or BUSY+quarantineEndsAtMs only); delegate key buffer zeroed after load; start runs under env -i with no provider or allocation; config writes public values only; Pay verifyPay checks inputs, collateral, delegate-only signer, successor datum, merchant exactly 2000000, delegate change, fee/collateral bounds, validity <= 121 slots, redeemer bytes; marker before one submit; confirm at depth >= 2. Mutations caught: quarantine 241000->240000 (2 failures), status request HMAC skipped (1).",
+  "pins": "signer-launch.mjs 3be55eb3…8a71, signer.ts 81c691a9…56b1, owner-keyfile.mjs f646e4da…50dc, blockfrost.ts 6347f37a…6ce5.",
+  "hostCheck": "A1 layout present on H1 (names and modes only): users warppactsigner/gateway/agent, group warppactipc 705 (member warppactgateway), /opt/warppact-e02p/{signer,key} restricted to warppactsigner, tools/node. /opt/warppact-e02p/repo absent.",
+  "notApproved": "A6 signer start, A7 Pay, x402 probe, live settlement."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
