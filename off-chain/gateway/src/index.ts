@@ -6,7 +6,7 @@ import type {ConstructionProvider,EraProfile,ScriptSource,SignerStatus} from '@w
 import {createAuth} from './auth.js';
 import {createGateway} from './operations.js';
 import {createOwnerActivity} from './owner-activity.js';
-import {refuse,type DirectMerchant} from './reconcile.js';
+import {refuse,timed,type DirectMerchant} from './reconcile.js';
 import {createGatewayServer} from './server.js';
 import type {Store} from './store.js';
 export type {WalletPort,CommercePort,GatewayPort} from '@warppact/v1';
@@ -164,6 +164,49 @@ export async function createDirectMerchant(options:DirectMerchantOptions):Promis
   };
 }
 
+/** Why `/health` says `ready:false`. The V1 answer has no field for it, so it goes to the operator only. */
+export type NotReady='provider_timeout'|'provider_unavailable'|'network_mismatch'|'signer_busy'|'signer_unavailable';
+export type ReadinessOptions={
+  probe:()=>Promise<{ready:boolean}>;
+  /** Null when nothing is signed here. */
+  signerStatus:(()=>Promise<{state:string}>)|null;
+  /** Called when the answer changes; null means ready. */
+  onChange?:(reason:NotReady|null)=>void;
+  deadlineMs?:number;freshMs?:number;now?:()=>number;
+};
+
+/**
+ * The provider check is several reads in a row, each with retries, so one slow answer is no evidence of an
+ * outage. The deadline leaves room for retries and stays below the console's 15 s. A read that is later
+ * still counts for the next caller, and meanwhile a good answer of the last minute stands. A refusal
+ * clears that answer. The signer is asked every time. Payments do not rely on any of this.
+ */
+export function createReadiness(options:ReadinessOptions):()=>Promise<boolean> {
+  const {deadlineMs=12000,freshMs=60000,now=()=>performance.now()}=options;
+  let reading:Promise<NotReady|null>|null=null,goodAt:number|null=null,last:NotReady|null|undefined;
+  const read=()=>reading??=(async():Promise<NotReady|null>=>{
+    try{
+      if((await options.probe()).ready!==true)throw refuse('PROVIDER_UNAVAILABLE');
+      goodAt=now();
+      return null;
+    }catch(error){
+      goodAt=null;
+      return error instanceof ContractError&&error.code==='NETWORK_MISMATCH'?'network_mismatch':'provider_unavailable';
+    }
+  })().finally(()=>{reading=null;});
+  const provider=()=>timed(read(),deadlineMs).catch(():NotReady|null=>goodAt!==null&&now()-goodAt<=freshMs?null:'provider_timeout');
+  const signer=async():Promise<NotReady|null>=>{
+    if(!options.signerStatus)return null;
+    try{return (await timed(options.signerStatus(),Math.min(deadlineMs,5000))).state==='READY'?null:'signer_busy';}
+    catch{return 'signer_unavailable';}
+  };
+  return async()=>{
+    const [chain,signing]=await Promise.all([provider(),signer()]),reason=chain??signing;
+    if(reason!==last)options.onChange?.(last=reason);
+    return reason===null;
+  };
+}
+
 export type GatewayServiceOptions=Omit<LiveWalletOptions,'signer'|'descriptors'|'clock'>&{
   clock?:()=>bigint;
   pepper:Buffer;era:Pick<EraProfile,'zeroTimeMs'|'zeroSlot'|'slotLengthMs'>;
@@ -175,6 +218,7 @@ export type GatewayServiceOptions=Omit<LiveWalletOptions,'signer'|'descriptors'|
   /** Exact origin of the owner console. Without it there are no owner routes. */
   consoleOrigin?:string;
   intervalMs?:number;settledIntervalMs?:number;
+  onReadiness?:ReadinessOptions['onChange'];
 };
 
 /** Runs the gateway over the real wallet for every account registered in its database. */
@@ -190,7 +234,8 @@ export async function startGateway(options:GatewayServiceOptions) {
   const gateway=createGateway({store,wallet,commerce:options.commerce??null,directMerchant:options.directMerchant??null,network,clock,
     settledIntervalMs:options.settledIntervalMs??600000,
     slotTimeMs:slot=>BigInt(era.zeroTimeMs)+(slot-BigInt(era.zeroSlot))*BigInt(era.slotLengthMs),
-    health:async()=>(await provider.health()).ready===true&&(!pool||signer!==null&&(await signer.status()).state==='READY')});
+    health:createReadiness({probe:()=>provider.health(),onChange:options.onReadiness,
+      signerStatus:pool?async()=>{if(!signer)throw refuse('PROVIDER_UNAVAILABLE');return signer.status();}:null})});
   const activity=createOwnerActivity({store,pepper,network,clock,activity:gateway.activity});
   const server=createGatewayServer({gateway,auth:createAuth(store,pepper,clock),
     ...(options.consoleOrigin?{owner:{activity,origin:options.consoleOrigin}}:{})});

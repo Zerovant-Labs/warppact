@@ -2,7 +2,7 @@
 
 Owner E04, WP-PLAN-R2. Local, single-instance agent gateway: scoped authentication, durable operations in SQLite, an isolated signer socket and chain reconciliation. The ledger remains the authority; the gateway only narrows what an agent may ask for.
 
-**Status: E04-T03 code, real wallet, direct ADA merchant.** `serve` runs the gateway over E02's wallet engine and Blockfrost provider, and `signer` runs E02's delegate signer. Only direct payments work. x402 is incomplete (P0-07): x402 requests get `COMMERCE_UNAVAILABLE`. Tested on a local Blockfrost-shaped chain with the published validator. Not yet run against Preprod.
+**Status: E04-T03 code, real wallet, direct ADA merchant.** `serve` runs the gateway over E02's wallet engine and Blockfrost provider, and `signer` runs E02's delegate signer. Only direct payments work. x402 is incomplete (P0-07): x402 requests get `COMMERCE_UNAVAILABLE`. Tested on a local Blockfrost-shaped chain with the published validator, and with one live direct purchase on Preprod at `1ea5aa6` (`fc7c75478d0d282c1c12bc3692a7d0c83e659bc39f3c901cd2085ea6fca27314`).
 
 ## Agent API
 
@@ -53,7 +53,7 @@ Before the first start: the account has a confirmed `Set`, `signer-launch.mjs co
 2. As the signer user, under `env -i`: `node --disable-sigusr1 off-chain/gateway/dist/main.js signer`. It prints when its 241 s quarantine starts and ends. Use this or E02's `signer-launch.mjs start`, never both.
 3. As the gateway user, under `env -i`: `node off-chain/gateway/dist/main.js serve`.
 
-`GET /health` is `ready: true` only when the provider answers for the right network and the signer is out of quarantine. `serve` needs exactly one account in `signer-config.json`; a missing setting stops it by name.
+`GET /health` is `ready: true` only when the provider answers for the right network and the signer is out of quarantine. It waits up to 12 s, because the provider check is several reads with retries. If that is not enough, a good provider answer from the last minute stands; the signer is always asked. `serve` prints why it is not ready: `provider_timeout`, `provider_unavailable`, `network_mismatch`, `signer_busy` or `signer_unavailable`. A client should allow 15 s. `serve` needs exactly one account in `signer-config.json`; a missing setting stops it by name.
 
 ### Delegate operating inputs
 

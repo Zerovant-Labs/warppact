@@ -223,7 +223,7 @@ export function createGateway(options:GatewayOptions) {
     },
     async health(){
       let ready=true;
-      if(options.health){try{ready=await timed(options.health(),5000)===true;}catch{ready=false;}}
+      if(options.health){try{ready=await options.health()===true;}catch{ready=false;}}
       return schemas.health.parse({service:'warppact-gateway',network,ready,schemaVersion:SCHEMA_VERSION});
     },
     /** Reconciles now and then on an interval; the returned function stops and drains. */
