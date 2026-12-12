@@ -307,8 +307,11 @@ jobs:
 
   strict:
     name: strict
-    needs: [classify, fast]
-    if: ${{ always() && needs.classify.result == 'success' && needs.fast.result == 'success' }}
+    # DEC-CI-OPTIMIZATION: strict consumes no fast output or artifact (own checkout, toolchain, npm ci),
+    # so it runs beside fast after classify. ci-required still requires classify, fast and strict to
+    # each conclude success, plus the D11 strict_status, so a fast failure still fails the gate.
+    needs: classify
+    if: ${{ needs.classify.result == 'success' }}
     runs-on: ubuntu-latest
     outputs:
       strict_status: ${{ steps.strict_eval.outputs.strict_status }}
