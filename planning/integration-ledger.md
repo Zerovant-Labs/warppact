@@ -2598,6 +2598,19 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E04-ENGINE-COMPAT-REVIEW-76e5ab4",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "RECORDED",
+  "recordedAtUTC": "2026-12-12T03:00:56Z",
+  "e04Review": "Gateway at 8ac8e97 needs no change for engine 76e5ab4: WalletPort.submitDirect returns a TxId or throws; reconcile.ts send() maps any throw, wrong txId or timeout to reconciliation_required (fail closed, no new payment). The only re-send (reconcile.ts:211-216) rebroadcasts the identical stored signed bytes while observe() is unseen and slot <= valid_to_slot; the lead accepts this as idempotent (one txId can be included at most once; WP-12).",
+  "gaps": "Outcome category not on WalletPort V1 (no V1 change; treat all failures as ambiguous); 429 on submit is classed REJECTED by the engine and must not be read as 'not sent' by the gateway (it is not); authorizePay/submitDirect/observe are still unavailable until E02-T03 (the G2 wait).",
+  "held": "E04-T02 fixture/runbook prep held by E04 under its user's standing instruction not to start T02 before G2; needs the TL's direct go-ahead in the E04 session."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
