@@ -512,6 +512,129 @@ A4 targets an independently instantiated E02 smart account. The allocated seed i
 
 This follows the approved independent H1 E02-P allocation. It uses the existing validator blueprint, owner identity, delegate identity and merchant identity. The Create preview will allocate 25,000,000 lovelace principal plus 5,000,000 reserve, with costs paid externally and owner change returned separately. E02 builders use inline applied scripts under the approved D1 decision. A4 needs DR-2 identity derivation, a fresh unsigned Create preview, explicit transaction-specific authorization, canonical confirmation and a saved descriptor. Those steps remain pending. Reusing the E07-D account would require an explicit lead revision of the account target, descriptor, allocation and applicable checkpoints. That revision has not been authorized.
 
+### A4 unsigned Create preview (DR-4P) and offline verification (DR-4V)
+
+Prepared 2026-12-12 for the lead's A4 request. These blocks only build and inspect an unsigned Create for the independent account (seed `554d0e6e…#2`). Nothing is signed or sent, and the delegate and owner keys are never read. Only Block 1 uses the network (Blockfrost reads). Run both from the E02 worktree root after the A3 build commands (`npm ci`, `tsc -p shared/v1`, `npm run build -w @warppact/engine`), with Node 22.22.0. The Create seed `#2` is the only fee input offered to the builder, so the owner's preserved collateral `41eaf9ff…#2` and fee-headroom `cdc2593f…#1` UTxOs cannot be spent. `41eaf9ff…#2` shares a transaction hash with E07-D's creation transaction, but it is a plain owner ADA output and not E07-D's account output (`41eaf9ff…#0`).
+
+**Important limits.** (1) The preview carries a short validity window (about 30 slots), so it expires within about a minute. It is for review of structure, value and datum. It is not the transaction the owner will sign. The DR-4 page rebuilds a fresh Create for the CIP-30 wallet, which re-verifies the draft in the page, so the txId will differ. After A4 approval the lead should compare the page's Create summary (seed, script address, 30 tADA, marker, fee, collateral) with this review, or rerun Blocks 1–2 immediately before signing. (2) Block 1 was syntax-checked only. It has not run against Preprod because that needs the operator's credential. Block 2's verifier was exercised offline against a synthetic Create built by the engine, and refused all five tampered cases tried (wrong principal, spent preserved UTxO, E07-D script reference, wrong signer, altered fee).
+
+```sh
+# Block 1 (needs the operator's Blockfrost key in this shell; read-only; prints no credential). Builds the UNSIGNED Create. Nothing is signed or sent.
+export A4_OUT="$HOME/warppact-ops/a4-preview.$(date -u +%Y%m%dT%H%M%SZ)"; mkdir -p "$A4_OUT"
+export WP_E02P_ALLOCATION="$HOME/warppact-ops/e02p-allocation.json"
+[ -n "$BLOCKFROST_PROJECT_ID" ] || { printf 'Blockfrost key: '; read -rs BLOCKFROST_PROJECT_ID; echo; export BLOCKFROST_PROJECT_ID; }
+node --input-type=module - <<'JS'
+import {readFileSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {Cbor,CborArray,CborBytes,CborUInt} from '@harmoniclabs/cbor';
+import {addressBytes,enterpriseAddress} from '@warppact/v1';
+import {createBlockfrostProvider,createScriptSource,createEngineRuntime} from '@warppact/engine';
+const a=JSON.parse(readFileSync(process.env.WP_E02P_ALLOCATION,'utf8')),projectId=process.env.BLOCKFROST_PROJECT_ID;
+if(!projectId)throw new Error('refused: BLOCKFROST_PROJECT_ID is not set in this shell');
+if(!/^[0-9a-f]{64}$/.test(a.genesisHash??'')||!/^[0-9]+$/.test(a.checkpoint?.height??'')||!/^[0-9a-f]{64}$/.test(a.checkpoint?.hash??''))throw new Error('refused: genesisHash and checkpoint come from the accepted E07-D manifest');
+if(a.principal!=='25000000'||a.reserve!=='5000000')throw new Error('refused: A4 is 25 tADA principal plus 5 tADA reserve');
+const profile={network:'preprod',baseUrl:'https://cardano-preprod.blockfrost.io/api/v0',genesisHash:a.genesisHash,checkpoint:a.checkpoint,projectId,
+  genesis:{networkMagic:1,systemStartMs:'1654041600000',epochLength:432000,slotLengthMs:'1000'},era:{zeroTimeMs:'1655769600000',zeroSlot:'86400',slotLengthMs:'1000',ttlSlots:'30'}};
+const blueprint=readFileSync('blueprint/warppact-v1.json','utf8'),blueprintHash=createHash('sha256').update(blueprint).digest('hex');
+if(blueprintHash!=='ed71b822a6778832aaa1dbe95a6d38e5b43389b22aa72ad796065201b199baae')throw new Error('refused: blueprint is not the G1 publication');
+const ownerKeyHash=Buffer.from(addressBytes(a.ownerAddress).slice(1,29)).toString('hex'),ownerAddress=enterpriseAddress(ownerKeyHash);
+const provider=createBlockfrostProvider(profile);
+const scripts=await createScriptSource({blueprint,blueprintHash,network:'preprod',genesisHash:provider.genesisHash});
+const runtime=createEngineRuntime({ownerKeyHash,provider,scripts,descriptors:[],clock:()=>BigInt(Date.now()),signer:null,delegateFunds:null});
+const [seed,collateral]=await provider.resolve([a.seedRef,a.ownerCollateralRef]);
+const cbor=u=>{if(u.datum||u.script||Object.keys(u.value).length!==1||u.address!==ownerAddress)throw new Error('refused: owner input must be plain ADA at the owner address');
+  return Buffer.from(Cbor.encode(new CborArray([new CborArray([new CborBytes(Buffer.from(u.txHash,'hex')),new CborUInt(u.outputIndex)]),
+    new CborArray([new CborBytes(Buffer.from(addressBytes(u.address))),new CborUInt(u.value.lovelace)])])).toBuffer()).toString('hex');};
+// Only the Create seed is offered as a fee input, so the preserved collateral and fee-headroom UTxOs cannot be spent.
+const built=await runtime.owner.build({descriptor:null,ownerAction:{kind:'Create',ownerKeyHash,seedRef:a.seedRef,principal:a.principal,reserve:a.reserve},
+  walletUtxos:[cbor(seed)],changeAddress:ownerAddress,collateralUtxos:[cbor(collateral)]});
+const out={builtAtUtc:new Date().toISOString(),draft:built.draft,summary:built.summary,inputCbor:[cbor(seed)],collateralCbor:[cbor(collateral)]};
+writeFileSync(process.env.A4_OUT+'/a4-create-preview.json',JSON.stringify(out,null,1));
+console.log(JSON.stringify({file:process.env.A4_OUT+'/a4-create-preview.json',txId:built.summary.txId??null,fee:built.draft.fee,collateralAtRisk:built.draft.collateralAtRisk,validToSlot:built.draft.validToSlot,
+  sha256:createHash('sha256').update(JSON.stringify(out,null,1)).digest('hex')},null,1));
+JS
+unset BLOCKFROST_PROJECT_ID
+```
+
+```sh
+# Block 2 (offline: no key, no network). Anyone can rerun it on the saved preview, including the lead. Refuses on the first failed check.
+node --input-type=module - "$A4_OUT/a4-create-preview.json" <<'JS'
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import blake from 'blakejs';
+import {deserializeTx,readTransactionItems} from '@meshsdk/core-cst';
+import {toUtxo} from '@meshsdk/transaction';
+import * as v from '@warppact/v1';
+import {initialDatum} from '@warppact/v1/testing';
+import {createScriptSource} from '@warppact/engine';
+const a=JSON.parse(readFileSync(process.env.WP_E02P_ALLOCATION,'utf8')),preview=JSON.parse(readFileSync(process.argv[2],'utf8'));
+const manifest=JSON.parse(readFileSync('release/preprod/manifest-v1.json','utf8'));
+const blueprint=readFileSync('blueprint/warppact-v1.json','utf8'),blueprintHash=createHash('sha256').update(blueprint).digest('hex');
+if(blueprintHash!=='ed71b822a6778832aaa1dbe95a6d38e5b43389b22aa72ad796065201b199baae')throw new Error('refused: blueprint is not the G1 publication');
+const ownerKeyHash=Buffer.from(v.addressBytes(a.ownerAddress).slice(1,29)).toString('hex');
+const instance=await (await createScriptSource({blueprint,blueprintHash,network:'preprod',genesisHash:a.genesisHash})).derive(ownerKeyHash,a.seedRef);
+function verifyCreate({draft,inputCbor,collateralCbor,expect}) {
+  const bad=m=>{throw new Error('A4 VERIFY FAILED: '+m);},report={},ok=(k,x)=>{report[k]=x;};
+  const hex=Buffer.from;const tx=deserializeTx(draft.unsignedTxCborHex),body=tx.body();
+  const bodyHex=hex(readTransactionItems(draft.unsignedTxCborHex).top.items[0]).toString('hex');
+  const digest=hex(blake.blake2b(hex(bodyHex,'hex'),undefined,32)).toString('hex');
+  if(bodyHex!==draft.bodyCborHex||digest!==String(tx.getId()))bad('body hash does not equal the transaction id');
+  if(tx.isValid()!==true||(tx.witnessSet().vkeys()?.size()??0)!==0||(tx.witnessSet().bootstraps()?.size()??0)!==0)bad('transaction is signed or marked invalid');
+  ok('txId',digest);
+  if(body.networkId()!==undefined&&body.networkId()!==0)bad('network id is not testnet');
+  const ref=i=>i.transactionId()+'#'+Number(i.index());
+  const inputs=body.inputs().values().map(ref),collateral=body.collateral()?.values().map(ref)??[];
+  const known=new Map([...inputCbor,...collateralCbor].map(h=>{const u=toUtxo(h);return [u.txHash+'#'+u.outputIndex,u];}));
+  const plainOwner=u=>u&&!u.datum&&!u.script&&Object.keys(u.value).length===1&&u.address===expect.ownerAddress;
+  if(!inputs.includes(expect.seedRef))bad('seed is not spent');
+  if(inputs.some(r=>!plainOwner(known.get(r))))bad('an input is not a plain ADA output at the owner address');
+  if(inputs.includes(expect.ownerCollateralRef)||inputs.includes(expect.ownerFeeHeadroomRef))bad('preserved collateral or fee-headroom UTxO is spent');
+  if(inputs.includes(expect.e07dSeedRef))bad('E07-D seed is spent');
+  if(collateral.length!==1||collateral[0]!==expect.ownerCollateralRef||!plainOwner(known.get(collateral[0])))bad('collateral is not exactly the owner-only preserved UTxO');
+  ok('inputs',inputs);ok('collateral',collateral);
+  const signers=body.requiredSigners()?.values().map(s=>s.value().toString())??[];
+  if(signers.length!==1||signers[0]!==expect.ownerKeyHash)bad('required signer is not exactly the owner');
+  const outs=body.outputs();
+  if(outs.length<1||outs.length>2)bad('unexpected output count');
+  const [state,change]=outs;
+  const marker=expect.scriptHash+'5750',assets=state.amount().multiasset();
+  if(state.address().toBech32()!==expect.scriptAddress||state.amount().coin()!==BigInt(expect.principal)+BigInt(expect.reserve)||
+    !assets||assets.size!==1||assets.get(marker)!==1n||state.scriptRef())bad('state output address/value/marker mismatch');
+  const datum=state.datum()?.asInlineData()?.toCbor();
+  const want={...initialDatum,reserve:expect.reserve};
+  if(datum!==v.dataToCbor(v.datumData(want)))bad('inline datum is not version 1, seq 0, reserve, empty mandate');
+  if(want.version!=='1'||want.seq!=='0'||want.enabled!==false||want.delegate!==null||want.merchant!==null||want.cap!=='0'||want.spent!=='0'||want.ceiling!==null||want.expiryMs!=='0')bad('expected datum fixture is not the empty mandate');
+  if(change){const a=change.amount().multiasset();if(change.address().toBech32()!==expect.ownerAddress||(a?.size??0)!==0||change.datum()||change.scriptRef())bad('change is not a plain ADA output to the owner');}
+  const mints=[...(body.mint()?.entries?.()??[])];
+  if(mints.length!==1||String(mints[0][0])!==marker||mints[0][1]!==1n)bad('mint is not exactly one marker under the account script');
+  const fee=body.fee(),inSum=inputs.reduce((s,r)=>s+known.get(r).value.lovelace,0n),outSum=outs.reduce((s,o)=>s+o.amount().coin(),0n);
+  if(body.withdrawals()?.size?.()||body.certs?.()?.length||body.donation?.())bad('withdrawal, certificate or donation present');
+  if(inSum!==outSum+fee)bad('value is not conserved: inputs '+inSum+' outputs '+outSum+' fee '+fee);
+  if(fee<=0n||fee>2000000n||fee.toString()!==draft.fee)bad('fee out of bound');
+  const risk=body.totalCollateral();if(risk===undefined||risk>5000000n||risk.toString()!==draft.collateralAtRisk)bad('collateral at risk out of bound');
+  const ret=body.collateralReturn();if(ret&&(ret.address().toBech32()!==expect.ownerAddress||(ret.amount().multiasset()?.size??0)!==0))bad('collateral return is not an owner ADA output');
+  const from=body.validityStartInterval(),ttl=body.ttl();
+  if(ttl===undefined||from===undefined||String(ttl)!==draft.validToSlot||ttl<=from)bad('validity interval missing or inconsistent');
+  const scripts=tx.witnessSet().plutusV3Scripts()?.values()??[];
+  if(scripts.length!==1||String(scripts[0].hash())!==expect.scriptHash)bad('script witness is not the account script');
+  const redeemers=tx.witnessSet().redeemers()?.values()??[];
+  if(redeemers.length!==1||Number(redeemers[0].tag())!==1)bad('expected exactly one Mint redeemer');
+  if(draft.unsignedTxCborHex.includes(expect.e07dScriptHash))bad('transaction references the E07-D account script');
+  ok('stateOutput',{address:expect.scriptAddress,lovelace:state.amount().coin().toString(),marker});
+  ok('fee',fee.toString());ok('collateralAtRisk',risk.toString());ok('validity',{from:String(from),ttl:String(ttl)});
+  ok('valueConserved',inSum+' = '+outSum+' + '+fee);ok('checks','all passed');
+  return report;
+}
+
+const report=verifyCreate({draft:preview.draft,inputCbor:preview.inputCbor,collateralCbor:preview.collateralCbor,expect:{ownerAddress:v.enterpriseAddress(ownerKeyHash),ownerKeyHash,
+  seedRef:a.seedRef,ownerCollateralRef:a.ownerCollateralRef,ownerFeeHeadroomRef:a.ownerFeeHeadroomRef,e07dSeedRef:manifest.parameters.seedRef,e07dScriptHash:manifest.appliedScriptHash,
+  scriptHash:instance.scriptHash,scriptAddress:instance.address,principal:a.principal,reserve:a.reserve}});
+console.log(JSON.stringify({accountId:'preprod:'+instance.scriptHash+'.5750',...report},null,1));
+JS
+```
+
+**Checks Block 2 enforces (in order).** The body hash recomputes to the transaction id and to the draft's `bodyCborHex`; the transaction has no signatures and is valid; network id absent or testnet; the seed is spent; every input and the collateral are plain ADA at the owner address, and the collateral is exactly the preserved `41eaf9ff…#2`; the preserved fee-headroom UTxO, the E07-D seed and `41eaf9ff…#0` are not spent; exactly one required signer, the owner key hash; output 0 pays the DR-2 script address (`addr_test1wq6w8zey5z08ve293kymx3hckegy7gsc5zkk76t50xtvcws0pudnu`) exactly 30,000,000 lovelace plus exactly one marker `34e38b24…5750`, with no reference script; its inline datum equals the canonical initial datum (version 1, seq 0, reserve 5,000,000, no ceiling, spent 0, disabled, no delegate or merchant, cap 0, expiry 0); optional output 1 is plain ADA to the owner; the mint is exactly one `5750` marker under the account script; no withdrawals, certificates or donation; inputs equal outputs plus fee; fee at most 2 tADA and equal to the draft; collateral at risk at most 5 tADA and equal to the draft; collateral return plain ADA to the owner; ttl present and equal to `validToSlot`; the script witness is the account script and there is exactly one Mint redeemer; the E07-D script hash does not appear in the transaction.
+
 ## E02-P Preprod account provisioning on H1: operator runbook
 
 For the human operator. Prepared before E07-D; **nothing here has run against Preprod**. E02 does not create, read or export the operator's keys, does not submit transactions and starts no real E02-P integration until the lead formally accepts E07-D. Each checkpoint below names who approves it. A step is not done until its approval is recorded on PR #21 or in the ledger.
