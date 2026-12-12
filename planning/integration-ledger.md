@@ -3139,6 +3139,19 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "DEC-E03-T03-DELIVERY-REQUEST",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "WAITING",
+  "recordedAtUTC": "2026-12-12T09:09:30Z",
+  "request": "One read-only merchant delivery check for direct payment fab23242…86739 via deliverDirect (no signing, no submit, no signer, no facilitator; read-only Blockfrost; writes direct.delivery.json). Commands: ~/warppact-ops/e03-t03-delivery-authorization.md sha dd4f6d29…, relayed with the clone source changed to GitHub; pins at a61eaa4 verified by lead (probe.ts 622100df…, delivery.ts ba7bddba…, blockfrost.ts 392bd208…, lockfile f12aa20f…, e03-deliver.mjs cccb5d7b…, read in full).",
+  "note": "Uses the reviewed devnet-gated blockfrost.ts 392bd208… read-only in a separate repo-e03-t03 copy; the installed signing path stays unchanged.",
+  "needs": "TL snapshot archive hashes (snapshot step ~08:18Z) and TL authorization."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
