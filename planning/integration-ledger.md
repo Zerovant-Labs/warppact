@@ -2642,6 +2642,29 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E02-P-A5-MERCHANT-CONFIRMED",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "RECORDED",
+  "recordedAtUTC": "2026-12-12T07:07:40Z",
+  "evidence": "E03 offline confirmation: addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz is a testnet enterprise key address, key hash 5a6e21922088a7efe8a2f28c32bd4cabebae99813b9bf1dbacd3d050, distinct from owner and delegate; matches e02p-allocation.json, E02 DR-1 and the A5 draft grant. Lead independently matched ~/warppact-ops/merchant.addr and merchant.keyhash. Not A5 approval and not proof of key custody."
+}
+```
+
+```json
+{
+  "id": "DEC-B03-SELFHOST-REMOVED",
+  "revision": "WP-PLAN-R2 (amendment D13)",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T07:07:40Z",
+  "approvedBy": "technical lead",
+  "decision": "Self-hosted facilitator step removed from B03; hosted no-go activates direct ADA fallback immediately. Probe wiring requirements: single broadcaster per attempt, at-most-once marker, pre-signature term checks, fresh successor state, quote only after signer READY (241 s quarantine untouched). Probe price 2000000 lovelace. Live x402 settlement, A5, A6, A7 not approved."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
