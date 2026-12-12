@@ -74,8 +74,9 @@ export function revokeForm(account:Account):OwnerForm {
  return {node,read(){return {kind:'Revoke'};}};
 }
 
-// Read-only check of what the delegate could pay now. Sends nothing; the ledger enforces the same limits.
-export function paymentPreview(account:Account,nowMs:bigint):HTMLElement {
+// Read-only check of a payment against the last confirmed mandate. Sends nothing; the ledger enforces the same limits.
+// The clock is read when the form is submitted, so a page left open past expiry stops answering "Permitted".
+export function paymentPreview(account:Account,now:()=>bigint):HTMLElement {
  const amountInput=input('wp-preview-amount','Payment amount (ADA)','Checked against the last confirmed mandate. Nothing is signed or sent.',{inputmode:'decimal'});
  const result=h('div',{id:'wp-preview-result','aria-live':'polite'});
  const form=h('form',{novalidate:true,class:'owner-form'},amountInput.wrap,h('p',{class:'actions'},h('button',{type:'submit',class:'secondary'},'Check payment')));
@@ -83,11 +84,11 @@ export function paymentPreview(account:Account,nowMs:bigint):HTMLElement {
   event.preventDefault();
   const value=adaValue(amountInput,()=>null);
   if(value===null){result.replaceChildren();amountInput.input.focus();return;}
-  const check=checkPayment(account,nowMs,BigInt(value));
+  const check=checkPayment(account,now(),BigInt(value));
   result.replaceChildren(check.ok
-   ?notice('ok','Permitted',`The delegate could pay ${formatAda(value)} to the approved merchant now.`,
+   ?notice('ok','Permitted',`A payment of ${formatAda(value)} to the approved merchant fits the last confirmed mandate.`,
      list(field('Payee',code(account.policy.payTo!)),field('Budget remaining after',amount(check.remainingAfter)),field('Principal after',amount(check.principalAfter))),
-     h('p',{class:'muted'},'Network fees come from the operating wallet, not from the budget. Minimum output is checked when the agent requests the payment.'))
+     h('p',{class:'muted'},'Network fees come from the operating wallet, not from the budget. Minimum output is checked when the agent requests the payment. The ledger decides at the time of the payment: close to expiry it can still refuse.'))
    :notice('warn','Not permitted',check.reason));
  });
  return h('section',{'aria-labelledby':'wp-preview'},h('h2',{id:'wp-preview'},'Permitted payment preview'),

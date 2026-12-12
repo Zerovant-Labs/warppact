@@ -11,6 +11,8 @@ test('path partition prioritizes nested dependencies, progress and unassigned pa
  assert.equal(ownerFor('off-chain/commerce/package.json',{}),'lead');
  assert.equal(ownerFor('verification/E03/package.json',{}),'lead');
  assert.equal(ownerFor('planning/progress/E04.md',{}),'E04');
+ assert.equal(ownerFor('.gitleaksignore',{}),'lead');
+ assert.equal(ownerFor('verification/E01/.gitleaksignore',{}),'E01');
  assert.equal(ownerFor('unknown.txt',{}),null);
  assert.throws(()=>ownerFor('../off-chain/commerce/private.ts',{}));
 });

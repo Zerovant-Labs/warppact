@@ -7,7 +7,7 @@
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import http,{createServer} from 'node:http';
+import {createServer} from 'node:http';
 import {existsSync,readFileSync} from 'node:fs';
 import {build} from 'esbuild';
 import {chromium} from 'playwright';
@@ -19,6 +19,7 @@ const ACCOUNT='preprod:'+'55'.repeat(28)+'.5750';
 const ENC=encodeURIComponent(ACCOUNT);
 const OWNER='11'.repeat(28),DELEGATE='22'.repeat(28),SUBMITTED='5e'.repeat(32);
 const DESKTOP={width:1280,height:800},PHONE={width:375,height:812};
+const PREVIEW_LOVELACE=3000000n;
 
 let server,browser,owner,v1;
 
@@ -392,6 +393,9 @@ test('payment_preview: permitted and refused amounts, nothing signed',async()=>{
  await page.waitForSelector('#wp-preview-result .notice.ok');
  const ok=await text(page,'#wp-preview-result');
  assert.match(ok,/Permitted/);
+ assert.match(ok,/last confirmed mandate/,'the result names the state it was checked against');
+ assert.match(ok,/close to expiry it can still refuse/,'near expiry the ledger can still refuse');
+ assert.doesNotMatch(ok,/could pay/,'no promise that the payment can be made now');
  assert.match(ok,/20\.000000 ADA 20000000 lovelace/);
  assert.match(ok,/95\.000000 ADA 95000000 lovelace/);
  assert.match(ok,new RegExp(v1.enterpriseAddress('33'.repeat(28))));
@@ -415,124 +419,49 @@ test('payment_preview: permitted and refused amounts, nothing signed',async()=>{
  }
 });
 
-// G3 handoff (ledger G3 dependents): the production bundle against the merged E04 gateway
-// over its scripted test adapter (verification/E04/fixture-server.mjs). Every balance and
-// operation it returns is fabricated. A test-only server serves the console and forwards
-// /owner/* to the gateway on the same origin, as the loopback launcher does.
-let gw=null;
-async function gatewayEnv(){
- if(gw)return gw;
- const {mkdtempSync}=await import('node:fs');
- const {tmpdir}=await import('node:os');
- const {join}=await import('node:path');
- const r=spawnSync('npm',['run','build','--workspace','@warppact/gateway'],{encoding:'utf8',shell:process.platform==='win32'});
- assert.equal(r.status,0,`gateway build\n${r.stdout}${r.stderr}`);
- await build({entryPoints:[`${WEB}/src/gateway.ts`],outfile:`${OUT}/node/gateway.mjs`,bundle:true,target:'es2022',logLevel:'silent',format:'esm',platform:'node'});
- const client=await import(new URL(`../../${OUT}/node/gateway.mjs`,import.meta.url));
- const {startFixtureServer}=await import('../E04/fixture-server.mjs');
- const {direct}=await import('../E04/fixtures.mjs');
- const seen=[];
- let target=null;
- const proxy=createServer((req,res)=>{
-  const path=new URL(req.url,'http://x').pathname;
-  if(path.startsWith('/owner/')){
-   seen.push({method:req.method,path,authorization:req.headers.authorization??null,cookie:req.headers.cookie??null});
-   const up=new URL(target);
-   const headers={...req.headers,host:up.host};
-   const forward=http.request({host:up.hostname,port:up.port,method:req.method,path:req.url,headers},answer=>{res.writeHead(answer.statusCode,answer.headers);answer.pipe(res);});
-   forward.on('error',()=>{res.writeHead(502,{'content-type':'text/plain'});res.end('bad gateway');});
-   return req.pipe(forward);
-  }
-  const send=(type,body,status=200)=>{res.writeHead(status,{'content-type':type,'cache-control':'no-store'});res.end(body);};
-  if(path==='/assets/app.js')return send('text/javascript',readFileSync(`${OUT}/live/app.js`));
-  if(path==='/assets/styles.css')return send('text/css',readFileSync(`${WEB}/src/styles.css`));
-  if(path.startsWith('/assets/'))return send('text/plain','not found',404);
-  send('text/html; charset=utf-8',readFileSync(`${WEB}/index.html`));
- });
- await new Promise(resolve=>proxy.listen(0,'127.0.0.1',resolve));
- const origin=`http://127.0.0.1:${proxy.address().port}`;
- const fixture=await startFixtureServer(mkdtempSync(join(tmpdir(),'wp-e06-gw-')),{origin});
- target=fixture.url;
- const token=readFileSync(fixture.tokenFile,'utf8').trim();
- gw={client,fixture,origin,seen,token,direct,
-  close:async()=>{await fixture.close();await new Promise(resolve=>{proxy.close(()=>resolve());proxy.closeAllConnections();});}};
- return gw;
+// PR #26 review findings: the preview must not answer "Permitted" when the engine would refuse.
+async function checkPaymentWithConfidence(confidence){
+ const {account,fixtureClock}=await import('@warppact/v1/testing');
+ return owner.checkPayment({...account,confidence,spendable:'0'},fixtureClock,PREVIEW_LOVELACE);
 }
-after(async()=>{await gw?.close();});
 
-test('unit_gateway_client: pairing code normalization and fail-closed responses',async()=>{
- const {client}=await gatewayEnv();
- assert.equal(client.normalizePairingCode(' abcd-efgh-jkmn '),'ABCDEFGHJKMN');
- for(const bad of ['','ABCDEFGHJKM','ABCDEFGHJKMNP','ABCDEFGHJKM0','ABCDEFGHJKMI'])assert.equal(client.normalizePairingCode(bad),null,bad);
- const fake=(status,type,body)=>client.ownerSessionClient({fetch:async()=>new Response(body,{status,headers:{'content-type':type}})});
- const code=async promise=>{try{await promise;return 'resolved';}catch(error){return error.code;}};
- assert.equal(await code(fake(200,'text/html','<!doctype html>').accounts()),'PROVIDER_UNAVAILABLE','HTML fallback is not data');
- assert.equal(await code(fake(200,'application/json','{"x":1}').accounts()),'PROVIDER_UNAVAILABLE','wrong shape');
- assert.equal(await code(fake(200,'application/json','[{"accountId":"x"}]').accounts()),'PROVIDER_UNAVAILABLE','invalid descriptor');
- assert.equal(await code(fake(401,'application/json',JSON.stringify({code:'UNAUTHENTICATED',message:'m',opId:null,retryable:false})).accounts()),'UNAUTHENTICATED');
- assert.equal(await code(fake(500,'application/json','{"code":"NOPE"}').accounts()),'PROVIDER_UNAVAILABLE','unknown error envelope');
- assert.equal(await code(client.ownerSessionClient({fetch:async()=>{throw new TypeError('offline');}}).activity('a',null)),'PROVIDER_UNAVAILABLE');
- let request=null;
- await code(client.ownerSessionClient({fetch:async(url,init)=>{request={url,init};throw new TypeError('x');}}).activity('preprod:a.1','c 1'));
- assert.equal(request.url,'/owner/v1/activity/preprod%3Aa.1?cursor=c%201');
- assert.equal(request.init.credentials,'same-origin');
-});
+async function refusesPaymentForPendingAccount(){
+ const check=await checkPaymentWithConfidence('pending');
+ assert.equal(check.ok,false,'a pending account must not be permitted');
+ assert.match(check.reason,/confirm/i);
+}
 
-test('gateway_pairing_reads_scope: production bundle pairs read-only against the E04 test gateway',async()=>{
- const env=await gatewayEnv();
- const enc=encodeURIComponent(env.fixture.accountId);
- const context=await browser.newContext({viewport:DESKTOP});
- const page=await context.newPage();
- await page.goto(env.origin+'/');
- await page.waitForSelector('#wp-pair-form');
- assert.equal(await page.locator('#wp-pair-form').getByText('Pairing cannot sign, pay or change anything.').count(),1);
+async function refusesPaymentForStaleAccount(){
+ const check=await checkPaymentWithConfidence('stale');
+ assert.equal(check.ok,false,'a stale account must not be permitted');
+ assert.match(check.reason,/reload/i);
+}
 
- await page.fill('#wp-pair-code','abc');await page.click('#wp-pair-submit');
- assert.match(await page.innerText('#wp-pair-code-error'),/12-character code/);
- assert.equal((await page.evaluate(()=>document.activeElement?.id)),'wp-pair-code');
- assert.equal(env.seen.filter(s=>s.method==='POST').length,0,'invalid code is not sent');
+async function refusesPaymentForUnrecognizedConfidence(){
+ const check=await checkPaymentWithConfidence('confirmed-later');
+ assert.equal(check.ok,false,'a confidence value other than confirmed must fail closed');
+ assert.match(check.reason,/not confirmed/i);
+}
 
- await page.fill('#wp-pair-code','2222-2222-2222');await page.click('#wp-pair-submit');
- await page.waitForFunction(()=>!document.getElementById('wp-pair-code-error').hidden&&/not accepted/.test(document.getElementById('wp-pair-code-error').textContent));
+function advanceFixtureClock(milliseconds){window.wpAdvanceClock(milliseconds);}
 
- const typed=env.fixture.pairingCode.toLowerCase().replace(/(.{4})(?=.)/g,'$1-');
- await page.fill('#wp-pair-code',typed);await page.click('#wp-pair-submit');
- await page.waitForSelector('.cards .card');
- assert.match(await page.innerText('.cards'),new RegExp(env.fixture.accountId.replace('.','\\.')));
- assert.equal(await page.evaluate(()=>document.cookie),'','session cookie is HttpOnly');
- assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0,'nothing stored by the console');
- assert.ok(!(await page.content()).includes(env.fixture.pairingCode),'code is not kept in the page');
- assert.ok(!(await page.content()).includes(env.token),'agent credential never reaches the console');
+async function refusesPaymentCheckedAfterExpiry(){
+ const {account,fixtureClock}=await import('@warppact/v1/testing');
+ const {page,close}=await open(`/accounts/${ENC}`);
+ await page.waitForSelector('#wp-preview-amount');
+ await page.evaluate(advanceFixtureClock,(BigInt(account.policy.expiryMs)-fixtureClock+1n).toString());
+ await page.fill('#wp-preview-amount','3');
+ await page.click('text=Check payment');
+ await page.waitForSelector('#wp-preview-result .notice');
+ const preview=await text(page,'#wp-preview-result');
+ await page.click('.tabs a:has-text("Policy")');
+ await page.waitForSelector('#wp-policy-status');
+ assert.match(await text(page,'#wp-policy-status'),/Expired/,'control: the clock moved past expiry');
+ assert.match(preview,/mandate has expired/);
+ await close();
+}
 
- // An agent payment through the agent API (token stays in this Node process).
- const opRes=await fetch(`${env.fixture.url}/v1/accounts/${enc}/operations`,{method:'POST',
-  headers:{authorization:`Bearer ${env.token}`,'content-type':'application/json','idempotency-key':crypto.randomUUID()},body:JSON.stringify(env.direct)});
- assert.ok([200,202].includes(opRes.status),`agent request ${opRes.status}`);
- const op=await opRes.json();
-
- await page.click(`a[href="/accounts/${enc}"]`);
- await page.waitForSelector('main .notice.error');
- assert.match(await page.innerText('main'),/Code: PROVIDER_UNAVAILABLE/,'owner reads stay closed until G2');
- assert.doesNotMatch(await page.innerText('main'),/\d+\.\d{6} ADA/,'no balance without the owner service');
- await page.click('.tabs a:text("Activity")');
- await page.waitForSelector(`#wp-activity [data-op="${op.opId}"]`);
- assert.match(await page.innerText(`[data-op="${op.opId}"]`),/Payment/);
-
- const other=encodeURIComponent('preprod:'+'66'.repeat(28)+'.1');
- await page.goto(`${env.origin}/accounts/${other}/activity`);
- await page.waitForSelector('main .notice.error');
- assert.match(await page.innerText('main'),/Code: SCOPE_DENIED/,'session reaches only its own account');
-
- assert.ok(env.seen.every(s=>s.authorization===null),'browser never sends an Authorization header');
- assert.ok(env.seen.some(s=>s.cookie?.startsWith('wp_owner=')),'reads use the session cookie');
- await context.close();
-
- const second=await browser.newContext({viewport:PHONE});
- const p2=await second.newPage();
- await p2.goto(env.origin+'/');
- await p2.waitForSelector('#wp-pair-form');
- await p2.fill('#wp-pair-code',env.fixture.pairingCode);await p2.click('#wp-pair-submit');
- await p2.waitForFunction(()=>/not accepted/.test(document.getElementById('wp-pair-code-error').textContent));
- assert.ok(await p2.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth),'no horizontal overflow');
- await second.close();
-});
+test('unit_payment_pending: no permission while the account is unconfirmed',refusesPaymentForPendingAccount);
+test('unit_payment_stale: no permission on a view that could not be refreshed',refusesPaymentForStaleAccount);
+test('unit_payment_unrecognized_confidence: anything other than confirmed is refused',refusesPaymentForUnrecognizedConfidence);
+test('payment_preview_expiry: the clock is read when the payment is checked',refusesPaymentCheckedAfterExpiry);

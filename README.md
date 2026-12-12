@@ -78,3 +78,19 @@ The active network is controlled by a single variable — `CARDANO_NETWORK` in [
 CARDANO_NETWORK=preview
 ```
 To target a different network, edit that one line to `preview`, `preprod`, or `mainnet` and re-run your component's `just` task. Public networks also require a [Demeter](https://demeter.run) API key for that network (`DEMETER_API_KEY`) — set it alongside `CARDANO_NETWORK` in `.env`.
+
+## Verification and CI0
+
+CI runs via `.github/workflows/verify.yml` under the D11 tiered verification policy in `planning/10-TEST-AND-ACCEPTANCE.md`:
+
+```bash
+just verify-fast                          # Build, Aiken checks, V1 conformance, ownership, imports, artifacts, unit and task tests
+just verify-strict                        # Consecutive just build and CARDANO_INIT_REQUIRE_DEVNET=1 just test (requires Linux x64 or macOS arm64 for Yaci DevKit)
+just frontend                             # Fail-closed single-command operator stack launcher (requires live prereqs and downstream live packages)
+node release/frontend.mjs --deploy-preflight # Verify E07-D Preprod readiness, G1 blueprint digest, isolated accounts, and active blockers
+node --test verification/E07/E07-T02.test.mjs # Run E07-T02 independent system harness, deterministic rollback fixture, and preflight checks
+```
+
+After syncing `origin/develop` when `package-lock.json` or `package.json` changes, run `npm ci` at the repository root before running component recipes (`off-chain/Justfile` also refreshes stale root installs via `npm ci` against `../package-lock.json`). GitHub branch protection on `develop` and `main` must require the single aggregate CI check `ci-required`.
+
+Other operator recipes (`just recover-owner`, `just deploy-preprod`) remain fail-closed until their downstream deliverables merge. For strict local devnet runs, ensure ports `8080` and `10000` are free and avoid running two Yaci DevKit instances on one host.

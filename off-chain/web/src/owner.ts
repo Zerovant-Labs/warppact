@@ -102,8 +102,13 @@ export function authority(account:Account,nowMs:bigint):Authority {
 
 // Pay rule from 04 against the last confirmed state: 0 < a <= cap, spent + a <= ceiling, a <= principal,
 // enabled and before expiry. Min-output and fees are checked by the wallet engine at request time.
+// Like the engine, it answers only for a confirmed account: anything else fails closed, so a confidence value
+// added later is refused until this check is taught about it.
 export type PaymentCheck={ok:true;remainingAfter:string;principalAfter:string}|{ok:false;reason:string};
 export function checkPayment(account:Account,nowMs:bigint,amount:bigint):PaymentCheck {
+ if(account.confidence!=='confirmed')return {ok:false,reason:account.confidence==='stale'
+  ?'This view could not be refreshed. Reload the account before checking a payment.'
+  :'A change to this account is not confirmed yet. Wait for it to confirm on chain before checking a payment.'};
  const p=account.policy;
  if(!p.enabled||p.ceiling===null||!p.payTo)return {ok:false,reason:'No active mandate. Grant one on the policy page first.'};
  if(nowMs>=parseQuantity(p.expiryMs))return {ok:false,reason:'The mandate has expired.'};
