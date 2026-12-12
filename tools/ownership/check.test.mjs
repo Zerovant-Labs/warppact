@@ -1,3 +1,4 @@
+import './imports.test.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,writeFileSync,rmSync,cpSync} from 'node:fs';
