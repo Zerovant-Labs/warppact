@@ -5,11 +5,15 @@ import {ContractError,SCHEMA_VERSION,intentDigest,schemas,verifyReceipt} from '@
 import type {ActivityPage,CommercePort,ErrorCode,GatewayPort,Intent,Network,Permissions,Preview,Quote,WalletPort} from '@warppact/v1';
 import {authorize,type Principal} from './auth.js';
 import {createLocks,createReconciler,operationView,refuse,timed} from './reconcile.js';
-import type {Store} from './store.js';
+import type {Row,Store} from './store.js';
 
 export type GatewayOptions={
   store:Store;wallet:WalletPort;commerce:CommercePort|null;network:Network;
   clock?:()=>bigint;health?:()=>Promise<boolean>;finalityDepth?:bigint;portTimeoutMs?:number;
+  /** Chain time of a slot. When set, nothing is signed unless this host's clock agrees with the tip. */
+  slotTimeMs?:(slot:bigint)=>bigint;
+  /** How often an already confirmed or failed attempt is read again until finality. 0 reads it every pass. */
+  settledIntervalMs?:number;
 };
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const ACCOUNT=/^(preprod|devnet):[0-9a-f]{56}\.5750$/;
@@ -42,6 +46,13 @@ export function createGateway(options:GatewayOptions) {
     try{value=await timed(work(),portTimeoutMs);}
     catch(error){const code=error instanceof ContractError?error.code:fallback;throw refuse(code,null,RETRYABLE.includes(code));}
     try{return schema.parse(value);}catch{throw refuse(fallback,null,RETRYABLE.includes(fallback));}
+  }
+
+  // The signer's equivocation guard assumes local time tracks chain time (DEC-E02-SIGNER).
+  function clockAgrees(slot:string):boolean {
+    if(!options.slotTimeMs)return true;
+    const ahead=clock()-options.slotTimeMs(BigInt(slot));
+    return ahead>=-2000n&&ahead<=120000n;
   }
 
   function onNetwork(accountId:string):void {
@@ -82,6 +93,7 @@ export function createGateway(options:GatewayOptions) {
       }
       const draft=await port('PROVIDER_UNAVAILABLE',()=>wallet.buildPay(preview,preview.stateRef),schemas.draft);
       if(draft.inputRef!==preview.stateRef)throw refuse('STALE_STATE');
+      if(!clockAgrees(preview.point.slot))throw refuse('PROVIDER_UNAVAILABLE');
       const attempt=await port('PROVIDER_UNAVAILABLE',()=>wallet.authorizePay(draft,preview),schemas.signedAttempt);
       if(attempt.inputRef!==draft.inputRef||attempt.validToSlot!==draft.validToSlot)throw refuse('SIGN_DENIED');
       // The signed attempt is durable before any broadcaster or merchant can receive it.
@@ -170,14 +182,19 @@ export function createGateway(options:GatewayOptions) {
     },
   });
 
+  const readAt=new Map<string,bigint>();
+  /** A decided attempt only needs watching for a rollback, so it does not cost a provider read every pass. */
+  const due=(row:Row)=>!(['confirmed','failed'].includes(row.phase)&&row.delivery!=='waiting')||
+    clock()-(readAt.get(row.op_id)??0n)>=BigInt(options.settledIntervalMs??0);
+
   let running:Promise<void>|null=null;
   /** One reconciliation pass; concurrent callers share it. */
   function reconcile():Promise<void> {
     return running??=(async()=>{
-      const rows=store.all('SELECT op_id,account_id FROM operations WHERE tx_id IS NOT NULL AND settled=0 ORDER BY serial');
+      const rows=store.all('SELECT op_id,account_id,phase,delivery FROM operations WHERE tx_id IS NOT NULL AND settled=0 ORDER BY serial').filter(due);
       const dark=new Set<string>();
       await Promise.all(rows.map(row=>locked(row.account_id,async()=>{
-        try{if(!await reconciler.reconcile(row.op_id))dark.add(row.account_id);}
+        try{if(await reconciler.reconcile(row.op_id))readAt.set(row.op_id,clock());else dark.add(row.account_id);}
         catch{dark.add(row.account_id);}
       })));
       for(const accountId of unverified)if(!dark.has(accountId))unverified.delete(accountId);
