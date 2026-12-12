@@ -3037,6 +3037,33 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "E03-P-EVIDENCE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "RECORDED",
+  "recordedAtUTC": "2026-12-12T08:20:16Z",
+  "probe": {
+    "txId": "c45adba3e965ae5e4db6923118744d175b6d770c41b9e99efdd00c8c8998c747",
+    "purchaseId": "58a9583c-ebe7-42c4-b5c3-d0f17cae3751",
+    "inputRef": "eabfae17…#0",
+    "validToSlot": "141380006",
+    "atMs": "1797063153315",
+    "completedAtMs": "1797063154553",
+    "requestSha256": "7cac80d8b8f6bed94a8f343e8af40c66b5bce3725b8db9515cab4b973306990e",
+    "responseSha256": "38026cf65e3675ce9c3d0c3270cf28f794e0a26bf3ed3f9b0724c61cc812260c",
+    "resourceHash": "aaf14f35a482f9d70f1db588a3a34cdd87ef9d58c706f32da014950b38b2ea3b",
+    "httpStatus": 200,
+    "verifyVerdict": "FAIL",
+    "invalidReason": "invalid_exact_cardano_payload_phase1_invalid",
+    "settleResult": "NOT_INVOKED",
+    "disposition": "retired"
+  },
+  "source": "TL-posted probe output lines; retirement independently confirmed by lead (tx absent, tip slot 141380017 > validToSlot 141380006, input unspent until consumed by the authorized direct fallback fab23242…)."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
