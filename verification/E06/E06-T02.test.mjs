@@ -62,6 +62,21 @@ function walletScript(variant){
  window.wpCalls=[];let reads=0;
  const utxo='82825820'+'44'.repeat(32)+'00'+'82581d60'+'11'.repeat(28)+'1a05f5e100';
  const collateral='82825820'+'aa'.repeat(32)+'00'+'82581d60'+'11'.repeat(28)+'1a3b9aca00';
+ if(v==='multi'){
+  const makeApi=(name,keyHash)=>({
+   name,apiVersion:'0.1.0',icon:'',isEnabled:async()=>false,
+   enable:async()=>({
+    getNetworkId:async()=>0,
+    getChangeAddress:async()=>'60'+keyHash,
+    getUtxos:async()=>[collateral,utxo],
+    getCollateral:async()=>[collateral],
+    signTx:async(tx,partial)=>{window.wpCalls.push([name,'signTx',tx,partial]);return '80';},
+    submitTx:async tx=>{window.wpCalls.push([name,'submitTx',tx]);return '${SUBMITTED}';},
+   }),
+  });
+  window.cardano={alpha:makeApi('Alpha Vault','11'.repeat(28)),beta:makeApi('Beta Treasury','88'.repeat(28))};
+  return;
+ }
  window.cardano={testwallet:{name:'Test Wallet',apiVersion:'0.1.0',icon:'',isEnabled:async()=>false,
   enable:async()=>({
    getNetworkId:async()=>0,
@@ -487,3 +502,51 @@ test('unit_payment_pending: no permission while the account is unconfirmed',refu
 test('unit_payment_stale: no permission on a view that could not be refreshed',refusesPaymentForStaleAccount);
 test('unit_payment_unrecognized_confidence: anything other than confirmed is refused',refusesPaymentForUnrecognizedConfidence);
 test('payment_preview_expiry: the clock is read when the payment is checked',refusesPaymentCheckedAfterExpiry);
+
+test('multiwallet_switcher: connect multiple CIP-30 wallets, switch active owner wallet, and enforce mobile layout',async()=>{
+ const {page,close}=await open('/',{wallet:'multi',viewport:PHONE});
+ await page.click('#wp-connect');
+ await page.click('[data-wallet="alpha"]');
+ await page.waitForSelector('#wp-wallet-state.ok');
+ assert.equal(await text(page,'#wp-wallet-state'),'Alpha Vault connected');
+ assert.equal(await text(page,'#wp-owner-key'),'11'.repeat(28));
+ assert.match(await text(page,'#wp-vault-summary'),/Registered vaults: 1[\s\S]*Connected wallets: 1[\s\S]*Owned by active wallet: 1/);
+ await page.click('#wp-wallets-manage');
+ await page.waitForSelector('#wp-wallet-dialog[open]');
+ await page.click('[data-wallet="beta"]');
+ await page.waitForFunction(()=>document.getElementById('wp-wallet-state')?.textContent==='Beta Treasury connected');
+ assert.equal(await text(page,'#wp-wallets-manage'),'Wallets (2)');
+ assert.equal(await text(page,'#wp-owner-key'),'88'.repeat(28));
+ assert.equal(await page.locator('#wp-wallet-roster li').count(),2);
+ assert.match(await text(page,'#wp-vault-summary'),/Connected wallets: 2[\s\S]*Owned by active wallet: 0/);
+ assert.match(await text(page,'[data-account-card]'),/Owned by Alpha Vault/);
+ await noOverflow(page);
+ await page.click('[data-switch-owner="alpha"]');
+ await page.waitForFunction(()=>document.getElementById('wp-wallet-state')?.textContent==='Alpha Vault connected');
+ assert.match(await text(page,'#wp-vault-summary'),/Owned by active wallet: 1/);
+ await page.click('#wp-wallets-manage');
+ await page.click('[data-switch-wallet="beta"]');
+ await page.waitForFunction(()=>document.getElementById('wp-wallet-state')?.textContent==='Beta Treasury connected');
+ await page.click('#wp-wallets-manage');
+ await page.click('[data-remove-wallet="alpha"]');
+ await page.waitForFunction(()=>document.getElementById('wp-wallets-manage')?.textContent==='Add wallet');
+ await page.getByRole('button',{name:'Disconnect'}).click();
+ await page.waitForSelector('#wp-connect');
+ await close();
+});
+
+test('ui_meters_and_agent_snippets: exact meters and developer stdio command without secrets',async()=>{
+ const ov=await open(`/accounts/${ENC}`);
+ await ov.page.waitForSelector('#wp-principal-meter');
+ assert.equal(await ov.page.getAttribute('#wp-principal-meter','aria-label'),'Principal vs total locked ADA: 100.000000 ADA principal / 105.000000 ADA total');
+ await ov.close();
+ const pol=await open(`/accounts/${ENC}/policy`,{fixture:'afterpay'});
+ await pol.page.waitForSelector('#wp-budget-meter');
+ assert.equal(await pol.page.getAttribute('#wp-budget-meter','aria-label'),'Budget utilization: 3.000000 ADA of 25.000000 ADA spent');
+ await pol.close();
+ const ag=await open('/connect-agent');
+ await ag.page.waitForSelector('#wp-agent-accounts pre.resource');
+ assert.match(await text(ag.page,'#wp-agent-accounts pre.resource'),new RegExp(`stdio-server\\.js --account ${ACCOUNT.replace('.','\\.')}`));
+ assert.equal(await ag.page.locator('input').count(),0);
+ await ag.close();
+});

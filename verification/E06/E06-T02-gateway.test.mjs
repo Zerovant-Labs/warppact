@@ -15,9 +15,11 @@ import {chromium} from 'playwright';
 import * as fixtures from '../E02/fixtures.mjs';
 
 await fixtures.buildOnce();
-const r=spawnSync(process.execPath,['node_modules/typescript/bin/tsc','-p','off-chain/web'],{encoding:'utf8'});
-assert.equal(r.status,0,`web build\n${r.stdout}${r.stderr}`);
-const v=await import('@warppact/v1'),f=await import('@warppact/v1/testing'),e=await import('@warppact/engine'),g=await import('@warppact/gateway');
+for(const pkg of ['off-chain/sdk','off-chain/web']){
+ const built=spawnSync(process.execPath,['node_modules/typescript/bin/tsc','-p',pkg],{encoding:'utf8'});
+ assert.equal(built.status,0,`${pkg} build\n${built.stdout}${built.stderr}`);
+}
+const v=await import('@warppact/v1'),f=await import('@warppact/v1/testing'),e=await import('@warppact/engine'),g=await import('@warppact/gateway'),sdk=await import('@warppact/sdk');
 const {startFrontendStack}=await import('@warppact/web');
 const {startFixtureServer}=await import('../E04/fixture-server.mjs');
 const {direct}=await import('../E04/fixtures.mjs');
@@ -326,5 +328,211 @@ test('owner_journey: create, grant, agent payment in activity, revoke and recove
  assert.equal(await text('#wp-close-tx'),closeTx);
  assert.doesNotMatch(await page.innerText('main'),/\d+\.\d{6} ADA/);
  assert.deepEqual(calls,['sign','submit','sign','submit','sign','submit','sign','submit']);
+ assert.deepEqual(errors,[]);
+});
+
+test('multi_vault_demo_agents_e2e: multiwallet owner, two vaults and two demo SDK agents with independent gateway recovery',{timeout:300000},async t=>{
+ const backend=await chainBackend(),{clock,settle}=backend;
+ const ownerKey=await fixtures.fixtureOwnerKey(),otherWalletKey=await fixtures.fixtureOwnerKey();
+ const merchant1=v.enterpriseAddress((await fixtures.fixtureOwnerKey()).keyHash);
+ const merchant2=v.enterpriseAddress((await fixtures.fixtureOwnerKey()).keyHash);
+ const ownerAddress=v.enterpriseAddress(ownerKey.keyHash);
+ const mkDelegate=()=>{
+  const {privateKey,publicKey}=generateKeyPairSync('ed25519');
+  return {
+   hash:Buffer.from(blake2b(publicKey.export({format:'der',type:'spki'}).subarray(-32),undefined,28)).toString('hex'),
+   keyJson:JSON.stringify({type:'PaymentSigningKeyShelley_ed25519',description:'test only',cborHex:'5820'+privateKey.export({format:'der',type:'pkcs8'}).subarray(-32).toString('hex')}),
+  };
+ };
+ const d1=mkDelegate(),d2=mkDelegate();
+ backend.fund(ownerAddress,120n*ADA);
+ backend.fund(ownerAddress,150n*ADA);
+ const collateralRef=backend.fund(ownerAddress,5n*ADA);
+ const pool1={feeRefs:[backend.fund(v.enterpriseAddress(d1.hash),5n*ADA)],collateralRef:backend.fund(v.enterpriseAddress(d1.hash),5n*ADA)};
+ const pool2={feeRefs:[backend.fund(v.enterpriseAddress(d2.hash),5n*ADA)],collateralRef:backend.fund(v.enterpriseAddress(d2.hash),5n*ADA)};
+ const blueprint=fixtures.fixtureBlueprint(),[webPort,gwPort1,gwPort2]=[await freePort(),await freePort(),await freePort()],origin=`http://127.0.0.1:${webPort}`;
+ const ownerSvc=await e.startRecovery({provider:backend.profile,blueprint,blueprintHash:fixtures.G1.sha256,ownerKeyHash:ownerKey.keyHash,descriptors:[],operatorCode:OPERATOR,port:0,clock});
+ const ownerPort=Number(new URL(ownerSvc.origin).port);
+ const stack=await startFrontendStack(config('devnet',{webPort,ownerPort,gatewayPort:gwPort1}));
+ const context=await browser.newContext({viewport:{width:1280,height:900},acceptDownloads:true});
+ const closers=[()=>context.close(),()=>stack.close(),()=>ownerSvc.close().catch(()=>{})];
+ t.after(async()=>{for(const close of closers)await close();});
+ const ref=u=>u.txHash+'#'+u.outputIndex,cbor=u=>utxoCbor(u,ownerAddress);
+ await context.exposeFunction('wpMultiWallet',async(walletName,method,arg)=>{
+  if(walletName==='beta'){
+   if(method==='utxos'||method==='collateral')return [];
+   throw {code:2,info:'wrong owner'};
+  }
+  const mine=backend.unspent(ownerAddress);
+  if(method==='utxos')return mine.map(cbor);
+  if(method==='collateral')return mine.filter(u=>ref(u)===collateralRef).map(cbor);
+  if(method==='sign')return ownerKey.witnessSet(Buffer.from(deserializeTx(arg).body().toCbor(),'hex').toString('hex'));
+  return backend.submit(arg);
+ });
+ await context.addInitScript({content:`window.cardano={
+  alpha:{name:'Owner Alpha',apiVersion:'1',enable:async()=>({getNetworkId:async()=>0,getChangeAddress:async()=>'60${ownerKey.keyHash}',
+   getUtxos:()=>wpMultiWallet('alpha','utxos'),getCollateral:()=>wpMultiWallet('alpha','collateral'),
+   signTx:tx=>wpMultiWallet('alpha','sign',tx),submitTx:tx=>wpMultiWallet('alpha','submit',tx)})},
+  beta:{name:'Vault Auditor',apiVersion:'1',enable:async()=>({getNetworkId:async()=>0,getChangeAddress:async()=>'60${otherWalletKey.keyHash}',
+   getUtxos:()=>wpMultiWallet('beta','utxos'),getCollateral:()=>wpMultiWallet('beta','collateral'),
+   signTx:tx=>wpMultiWallet('beta','sign',tx),submitTx:tx=>wpMultiWallet('beta','submit',tx)})}
+ };`});
+ context.setDefaultTimeout(15000);
+ const page=await context.newPage(),errors=[];
+ page.on('pageerror',err=>errors.push(err.message));
+ await page.clock.setFixedTime(Number(clock()));
+ const text=selector=>page.locator(selector).first().innerText();
+ const signed=async()=>{await page.click('#wp-sign');await page.waitForSelector('#wp-done');const id=await text('#wp-submitted-tx');await page.click('#wp-done');return id;};
+ const refresh=async()=>{settle();await page.clock.setFixedTime(Number(clock()));await page.click('#wp-refresh');await page.waitForFunction(()=>!document.querySelector('main [aria-busy="true"]'));};
+
+ await page.goto(origin+'/');
+ await page.waitForSelector('#wp-pair-form[data-target="owner"]');
+ await page.fill('#wp-pair-code',OPERATOR);await page.keyboard.press('Enter');
+ await page.waitForSelector('.notice:has-text("No accounts yet")');
+
+ // Connect both CIP-30 wallets (Owner Alpha active + Vault Auditor standby).
+ await page.click('#wp-connect');await page.click('[data-wallet="alpha"]');await page.waitForSelector('#wp-wallet-state.ok');
+ await page.click('#wp-wallets-manage');await page.click('[data-wallet="beta"]');
+ await page.waitForFunction(()=>document.getElementById('wp-wallet-state')?.textContent==='Vault Auditor connected');
+ await page.click('#wp-wallets-manage');await page.click('[data-switch-wallet="alpha"]');
+ await page.waitForFunction(()=>document.getElementById('wp-wallet-state')?.textContent==='Owner Alpha connected');
+
+ // Create Vault 1 (25 ADA principal) and Vault 2 (20 ADA principal) via UI.
+ const createVault=async principal=>{
+  await page.click('#wp-nav a[href="/accounts/new"]');
+  await page.fill('#wp-principal-input',principal);
+  await page.click('button:text("Review transaction")');
+  await page.waitForSelector('#wp-review-title');
+  const id=await text('#wp-review-account');
+  await signed();
+  settle();
+  return id;
+ };
+ const vault1=await createVault('25');
+ const vault2=await createVault('20');
+ assert.notEqual(vault1,vault2,'independent vaults must get distinct script identities (WP-09)');
+
+ await page.click('#wp-nav a[href="/"]');
+ await page.waitForSelector('#wp-vault-summary');
+ assert.match(await text('#wp-vault-summary'),/Registered vaults: 2[\s\S]*Connected wallets: 2[\s\S]*Owned by active wallet: 2/);
+
+ // Switch to Vault Auditor -> UI flags Owner Alpha ownership and refuses signing; switch back in 1 click.
+ await page.click('[data-roster-switch="beta"]');
+ await page.waitForFunction(()=>document.getElementById('wp-wallet-state')?.textContent==='Vault Auditor connected');
+ assert.match(await text('#wp-vault-summary'),/Owned by active wallet: 0/);
+ await page.click(`[data-account-card="${vault1}"] a`);
+ await page.waitForSelector('#wp-action-withdraw');
+ await page.click('#wp-action-withdraw');await page.fill('#wp-withdraw-amount','1');await page.click('#wp-action-dialog button[type="submit"]');
+ await page.waitForSelector('.notice:has-text("Not the owner wallet")');
+ await page.keyboard.press('Escape');
+ await page.click('#wp-wallets-manage');await page.click('[data-switch-wallet="alpha"]');
+ await page.waitForFunction(()=>document.getElementById('wp-wallet-state')?.textContent==='Owner Alpha connected');
+
+ const openVault=async(vaultId,tab='Overview')=>{
+  await page.click('#wp-nav a[href="/"]');
+  await page.waitForSelector(`[data-account-card="${vaultId}"] a`);
+  await page.click(`[data-account-card="${vaultId}"] a`);
+  await page.waitForSelector('#wp-principal');
+  if(tab!=='Overview')await page.click(`.tabs a:text("${tab}")`);
+ };
+ // Grant distinct mandates on Vault 1 (10 ADA budget, 3 ADA cap) and Vault 2 (8 ADA budget, 4 ADA cap).
+ const expiry=new Date(Number(clock())+86400000).toISOString().slice(0,16);
+ const grantVault=async(vaultId,limit,cap,delegateHash,merchant)=>{
+  await openVault(vaultId,'Policy');
+  await page.waitForSelector('#wp-action-set');
+  await page.click('#wp-action-set');
+  for(const [k,val] of [['limit',limit],['cap',cap],['delegate',delegateHash],['merchant',merchant],['expiry',expiry]])await page.fill(`#wp-set-${k}`,val);
+  await page.click('#wp-action-dialog button[type="submit"]');await page.waitForSelector('#wp-review-title');
+  await signed();
+  await refresh();
+  assert.equal(await text('#wp-policy-status'),'Active');
+ };
+ await grantVault(vault1,'10','3',d1.hash,merchant1);
+ await grantVault(vault2,'8','4',d2.hash,merchant2);
+
+ // Start isolated gateways/engines for Demo Agent 1 (Vault 1) and Demo Agent 2 (Vault 2) using @warppact/sdk.
+ const provider=e.createBlockfrostProvider(backend.profile);
+ const scripts=await e.createScriptSource({blueprint,blueprintHash:fixtures.G1.sha256,network:'devnet',genesisHash:provider.genesisHash});
+ const startAgentStack=async(label,vaultId,delegate,pool,merchant,port)=>{
+  const acc=await ownerSvc.owner.read(vaultId);
+  const dRaw=await page.evaluate(async()=>{const r=await fetch('/owner/v1/accounts');return r.json();});
+  const descriptor=dRaw.find(x=>x.accountId===vaultId);
+  const inst=await scripts.verify(descriptor);
+  let mono=0n;
+  const signer=e.createDelegateSigner({delegateKey:Buffer.from(delegate.keyJson),pool,era:backend.profile.era,clock,monotonicClock:()=>mono,
+   accounts:{[vaultId]:{scriptHash:inst.scriptHash,scriptAddress:inst.address,delegateKeyHash:delegate.hash,payTo:merchant,expiryMs:acc.policy.expiryMs}}});
+  mono=241000n;
+  const runtime=e.createEngineRuntime({ownerKeyHash:ownerKey.keyHash,provider,scripts,descriptors:[descriptor],clock,signer,delegateFunds:pool});
+  const dir=temp(label),store=g.openStore(join(dir,'gateway.sqlite'),{exclusive:true}),pepper=g.loadSecret(join(dir,'auth.key'),{create:true});
+  const none=async()=>{throw new v.ContractError('COMMERCE_UNAVAILABLE','No merchant in this test');};
+  const gateway=g.createGateway({store,wallet:runtime.wallet,commerce:{quote:none,verify:none,settle:none,deliver:none},network:'devnet',clock});
+  const auth=g.createAuth(store,pepper,clock);auth.registerPrincipal(label,vaultId,['read','preview','pay']);
+  const bearer=auth.issueToken(label).token;
+  const activity=g.createOwnerActivity({store,pepper,network:'devnet',clock,activity:gateway.activity});activity.registerAccount(descriptor);
+  const server=g.createGatewayServer({gateway,auth,owner:{activity,origin}});await server.listen(port);
+  const stop=gateway.start(100);
+  closers.unshift(async()=>{await stop();await server.close();store.close();});
+  return {client:sdk.createClient({baseUrl:`http://127.0.0.1:${port}`,token:bearer}),activity};
+ };
+ const s1=await startAgentStack('demo-agent-1',vault1,d1,pool1,merchant1,gwPort1);
+ const s2=await startAgentStack('demo-agent-2',vault2,d2,pool2,merchant2,gwPort2);
+
+ // Cross-vault scoping check: Agent 1 cannot spend from Vault 2.
+ await assert.rejects(
+  s1.client.requestPayment(vault2,{kind:'direct',amount:String(2n*ADA),payTo:merchant2,asset:'lovelace'},randomUUID()),
+  err=>err instanceof sdk.WarpPactError&&err.code==='SCOPE_DENIED');
+
+ // Both demo agents execute permitted payments on their respective vaults.
+ const op1=await s1.client.requestPayment(vault1,{kind:'direct',amount:String(2n*ADA),payTo:merchant1,asset:'lovelace'},randomUUID());
+ const op2=await s2.client.requestPayment(vault2,{kind:'direct',amount:String(3n*ADA),payTo:merchant2,asset:'lovelace'},randomUUID());
+ const poll=async(client,vaultId,opId)=>{
+  for(let i=0;i<60;i++){
+   settle();
+   const cur=await client.getOperation(vaultId,opId);
+   if(cur.phase==='confirmed')return cur;
+   await new Promise(r=>setTimeout(r,80));
+  }
+  throw new Error('operation did not confirm');
+ };
+ const res1=await poll(s1.client,vault1,op1.opId);
+ const res2=await poll(s2.client,vault2,op2.opId);
+ assert.equal(res1.phase,'confirmed');
+ assert.equal(res2.phase,'confirmed');
+ const rec1=await s1.client.getReceipt(vault1,op1.opId);
+ const rec2=await s2.client.getReceipt(vault2,op2.opId);
+ assert.equal(rec1.amount,String(2n*ADA));
+ assert.equal(rec2.amount,String(3n*ADA));
+
+ // Web UI shows Vault 1 activity via paired session + exact updated spend meters for BOTH vaults.
+ await openVault(vault1,'Activity');
+ await page.waitForSelector('#wp-pair-form[data-target="activity"]');
+ await page.fill('#wp-pair-code',s1.activity.createPairingCode(vault1));await page.keyboard.press('Enter');
+ await page.waitForSelector(`#wp-activity [data-op="${op1.opId}"]`);
+ assert.match(await text(`[data-op="${op1.opId}"]`),/Confirmed/);
+ await page.click('.tabs a:text("Policy")');await page.waitForSelector('#wp-spent');
+ assert.match(await text('#wp-spent'),/2\.000000 ADA/);
+ assert.equal(await page.getAttribute('#wp-budget-meter','aria-label'),'Budget utilization: 2.000000 ADA of 10.000000 ADA spent');
+
+ await openVault(vault2,'Policy');
+ await page.waitForSelector('#wp-spent');
+ assert.match(await text('#wp-spent'),/3\.000000 ADA/);
+ assert.equal(await page.getAttribute('#wp-budget-meter','aria-label'),'Budget utilization: 3.000000 ADA of 8.000000 ADA spent');
+
+ // Stop gateways cleanly, then independently close Vault 1 (28 ADA payout) while Vault 2 remains unaffected.
+ await closers.shift()();
+ await closers.shift()();
+ await openVault(vault1,'Overview');
+ await page.waitForSelector('#wp-action-close');
+ await page.click('#wp-action-close');
+ assert.match(await text('#wp-close-payout'),/28\.000000 ADA/);
+ await page.check('#wp-close-confirm');await page.click('#wp-action-dialog button[type="submit"]');await page.waitForSelector('#wp-review-title');
+ const closeTx=await signed();
+ settle();
+ const payout=backend.chain.txs.get(closeTx).outputs.filter(o=>o.address===ownerAddress).reduce((sum,o)=>sum+BigInt(o.amount[0].quantity),0n);
+ assert.ok(payout>=28n*ADA);
+ await page.click('#wp-refresh');await page.waitForSelector('.notice:has-text("No account output on chain")');
+ await openVault(vault2,'Overview');
+ await page.waitForSelector('#wp-principal');
+ assert.match(await text('#wp-principal'),/17\.000000 ADA/,'Vault 2 principal stays 17 ADA untouched by Vault 1 close');
  assert.deepEqual(errors,[]);
 });

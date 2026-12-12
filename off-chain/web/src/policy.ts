@@ -1,5 +1,5 @@
 import {addressKeyHash,parseQuantity,type Account} from '@warppact/v1';
-import {h,amount,code,field,list,stats,notice,formatUtc,formatAda,input,adaValue} from './ui.js';
+import {h,amount,code,field,list,stats,notice,progressMeter,formatUtc,formatAda,input,adaValue} from './ui.js';
 import {authority,checkPayment,confidenceNotice,type OwnerForm} from './owner.js';
 
 export function policyView(account:Account,nowMs:bigint):HTMLElement {
@@ -19,6 +19,7 @@ export function policyView(account:Account,nowMs:bigint):HTMLElement {
    field('Budget remaining',amount(remaining)),
    field('Available now',amount(auth.available)),
   ),
+  policy.ceiling!==null?progressMeter('Budget utilization',`${formatAda(policy.spent)} of ${formatAda(policy.ceiling)} spent`,policy.spent,policy.ceiling,'wp-budget-meter'):'',
   list(
    field('Per-payment cap',policy.enabled?amount(policy.cap):'None'),
    field('Delegate key hash',policy.delegateKeyHash?code(policy.delegateKeyHash):'None'),

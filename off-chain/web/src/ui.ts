@@ -141,3 +141,14 @@ export function announce(text:string):void {
  region.textContent='';
  setTimeout(()=>{region.textContent=text;},30);
 }
+
+const METER_SCALE=10000n;
+/** Accessible proportion meter using BigInt-scaled integer values (CSP style-src 'self' safe). */
+export function progressMeter(label:string,summary:string,numerator:Quantity,denominator:Quantity,id?:string):HTMLDivElement {
+ const num=parseQuantity(numerator),den=parseQuantity(denominator);
+ const scaled=den>0n?Number(((num>den?den:num)*METER_SCALE)/den):0;
+ const bar=h('progress',{class:'budget-meter',id,max:String(Number(METER_SCALE)),value:String(scaled),'aria-label':`${label}: ${summary}`});
+ return h('div',{class:'meter-block'},
+  h('div',{class:'meter-head'},h('span',{class:'meter-title'},label),h('span',{class:'meter-value'},summary)),
+  bar);
+}
