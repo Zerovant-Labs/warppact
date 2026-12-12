@@ -3260,6 +3260,20 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "DEC-E06-OWNER-AND-T03-PATH",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "APPROVED",
+  "recordedAtUTC": "2026-12-12T14:59:15.547600+00:00",
+  "approvedBy": "Technical lead (verbatim, to the E06 session): Resume exclusive E06 ownership. Sync with latest develop, recover merged PR #70 and review E06-T03/G7 acceptance requirements. Prepare all independent implementation, tests and operator instructions while G5 is pending. Do not execute gated live operations.",
+  "ownership": "Single E06 writer is the E06 session on H1 (worktree wt/E06). The earlier E06 writer on the other host is stopped by the human lead. Handover verified: origin/feat/e06-web-wallet was 50ea822 before the new writer's first push (68bbd81, after sync merge cddc412 of develop ccede48).",
+  "registry": "tools/ownership/registry.json reserves verification/E06/E06-T03.test.mjs to E06 (exact path, no glob). Inventory 263 paths, one owner each; artifacts manifest unchanged.",
+  "gates": "E06-T03 START still needs G5 (AUTH-G5-LIVE-PURCHASE recorded, not executed) and the PR #73 first-account launcher on develop. No live T03 or G7 run before an explicit lead release after G5-ACCEPTANCE."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
