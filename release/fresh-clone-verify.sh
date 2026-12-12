@@ -28,7 +28,6 @@ git merge-base --is-ancestor 17559462a85b7fcbdba5f9c8489b6e06626edd64 HEAD
 git merge-base --is-ancestor 7ede4872c89e1e12b5603587e29e62d782718950 HEAD
 
 node tools/ownership/check.mjs --inventory
-node tools/ownership/imports.mjs
 node tools/ownership/artifacts.mjs --check
 
 if command -v gitleaks >/dev/null 2>&1; then
@@ -39,6 +38,7 @@ else
 fi
 
 npm ci --ignore-scripts
+node tools/ownership/imports.mjs
 just build
 just test-on-chain
 just test-foundation
