@@ -42,6 +42,9 @@ after(async()=>{await browser?.close();});
 
 test('server_static: loopback console, headers, no secret or Node code in the bundle',async()=>{
  const [webPort,ownerPort,gatewayPort]=[await freePort(),await freePort(),await freePort()];
+ await assert.rejects(startFrontendStack(config('preprod',{webPort,ownerPort,gatewayPort})),{code:'PROVIDER_UNAVAILABLE'},'no service is running');
+ await assert.rejects(fetch(`http://127.0.0.1:${webPort}`),'a refused start leaves no listener');
+ const owner=await listenOwner(ownerPort,'preprod');
  const stack=await startFrontendStack(config('preprod',{webPort,ownerPort,gatewayPort}));
  try{
   assert.equal(stack.origin,`http://127.0.0.1:${webPort}`);
@@ -55,13 +58,14 @@ test('server_static: loopback console, headers, no secret or Node code in the bu
   for(const marker of [/getBuiltinModule/,/node:/,/@meshsdk/,/createOwnerFixture/,/createGatewayFixture/,/BLOCKFROST/,/Bearer /])assert.doesNotMatch(bundle,marker);
   assert.equal((await fetch(stack.origin+'/assets/../package.json')).headers.get('content-type'),'text/html; charset=utf-8','unknown paths are the console page, never a file');
   assert.equal((await fetch(stack.origin+'/assets/none.js')).status,404);
-  // Neither service runs: health is not ready and every owner route fails closed.
+  await assert.rejects(startFrontendStack(config('preprod',{webPort,ownerPort,gatewayPort})),{code:'PROVIDER_UNAVAILABLE',message:/port \d+ is not available/},'a taken port is an error');
+  // Both services are gone: health is not ready and every owner route fails closed.
+  await owner.close();
   assert.deepEqual(await (await fetch(stack.origin+'/health')).json(),{service:'warppact-web',network:'preprod',ready:false,schemaVersion:'1.0.0'});
   for(const path of ['/owner/v1/accounts',`/gateway/owner/v1/activity/${enc(f.accountId)}`]){
    const answer=await fetch(stack.origin+path);assert.equal(answer.status,503);assert.equal(await codeOf(answer),'PROVIDER_UNAVAILABLE');
   }
-  await assert.rejects(startFrontendStack(config('preprod',{webPort,ownerPort,gatewayPort})),{code:'PROVIDER_UNAVAILABLE'},'a taken port is an error');
- }finally{await stack.close();}
+ }finally{await stack.close();await owner.close().catch(()=>{});}
  await assert.rejects(fetch(stack.origin),'port released');
  await assert.rejects(startFrontendStack({network:'preprod',ports:{webPort:0,ownerPort,gatewayPort}}),{code:'PROVIDER_UNAVAILABLE'},'incomplete live config');
  await assert.rejects(startFrontendStack(config('mainnet',{webPort:0,ownerPort,gatewayPort})),{code:'PROVIDER_UNAVAILABLE'});
@@ -101,10 +105,13 @@ test('server_boundary: origin, host, allowlist, identity and session isolation o
  }finally{await stack.close();await owner.close();await gateway.close();}
 
  // A service on another network, or something else on the port, never receives a code.
- const wrong=await listenOwner(ownerPort,'devnet');
+ const right=await listenOwner(ownerPort,'preprod');
  const seen=[];const stranger=createServer((req,res)=>{seen.push(req.url);res.writeHead(200,{'content-type':'application/json'});res.end('{"ok":true}');});
  await new Promise(resolve=>stranger.listen(0,'127.0.0.1',resolve));
  const second=await startFrontendStack(config('preprod',{webPort,ownerPort,gatewayPort:stranger.address().port}));
+ await right.close();
+ assert.equal((await fetch(origin+'/owner/v1/accounts')).status,503);
+ const wrong=await listenOwner(ownerPort,'devnet');
  try{
   assert.equal(await codeOf(await post(origin,'/owner/v1/session',{code:OPERATOR})),'NETWORK_MISMATCH');
   assert.equal(await codeOf(await post(origin,'/gateway/owner/v1/session',{code:'ABCDEFGHJKMN'})),'PROVIDER_UNAVAILABLE');

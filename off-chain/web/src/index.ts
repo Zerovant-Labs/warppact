@@ -146,16 +146,19 @@ export async function startFrontendStack(config:FrontendConfig):Promise<Frontend
    outgoing.writeHead(response.status,headers);outgoing.end(new Uint8Array(await response.arrayBuffer()));
   })().catch(()=>outgoing.destroy());
  });
+ // With nothing behind it the console could only show errors, so it does not start at all.
+ const states:string[]=[];
+ for(const upstream of upstreams){
+  const state=await health(upstream).then(ready=>ready?'ready':'running, but its chain provider is not ready',error=>(error as Error).message);
+  states.push(`  ${upstream.service} on 127.0.0.1:${upstream.port}: ${state}`);
+ }
+ if(!upstreams.some(u=>u.verified))throw refuse('PROVIDER_UNAVAILABLE',['Start the owner service or the gateway first',...states].join('\n'));
  await new Promise<void>((resolve,reject)=>{
   server.once('error',()=>reject(refuse('PROVIDER_UNAVAILABLE',`Console port ${webPort} is not available on 127.0.0.1`)));
   server.listen(webPort,'127.0.0.1',resolve);
  });
  origin='http://127.0.0.1:'+(server.address() as {port:number}).port;
 
- console.log(`WarpPact console: ${origin} (${network})`);
- for(const upstream of upstreams){
-  const state=await health(upstream).then(ready=>ready?'ready':'running, but its chain provider is not ready',error=>(error as Error).message);
-  console.log(`  ${upstream.service} on 127.0.0.1:${upstream.port}: ${state}`);
- }
+ console.log([`WarpPact console: ${origin} (${network})`,...states].join('\n'));
  return {origin,close:()=>new Promise(resolve=>{server.close(()=>resolve());server.closeAllConnections();})};
 }

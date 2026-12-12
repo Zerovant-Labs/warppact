@@ -14,7 +14,7 @@ Owner console for WarpPact accounts. Owner E06, WP-PLAN-R2. Native semantic HTML
 
 ## Console server
 
-`startFrontendStack` bundles `src/main.ts` in memory and serves the console on `127.0.0.1:$WP_WEB_PORT` only. The owner service (`just recover-owner`) and the gateway are separate processes; the console works with either one missing.
+`startFrontendStack` bundles `src/main.ts` in memory and serves the console on `127.0.0.1:$WP_WEB_PORT` only. The owner service (`just recover-owner`) and the gateway are separate processes. Start at least one of them first: with neither answering, the console refuses to start (`PROVIDER_UNAVAILABLE`). It works with either one missing.
 
 |Browser path|Goes to|
 |---|---|
