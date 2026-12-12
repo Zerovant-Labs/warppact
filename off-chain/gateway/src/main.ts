@@ -6,7 +6,7 @@ import {ContractError,parseJson} from '@warppact/v1';
 import type {Network} from '@warppact/v1';
 import {createAuth,loadSecret} from './auth.js';
 import {createOwnerActivity} from './owner-activity.js';
-import {startGateway} from './index.js';
+import {createDirectMerchant,startGateway} from './index.js';
 import {createIpcSecret,createSignerClient,prepareSignerEnvironment,type SignerLayout} from './signer-ipc.js';
 import {startSignerWorker} from './signer-worker.js';
 import {openStore} from './store.js';
@@ -84,6 +84,7 @@ async function serve():Promise<void> {
   if(!entry||others.length)throw new Error('The delegate pool serves exactly one account');
   const {createBlockfrostProvider,createScriptSource,querySignerStatus}=await import('@warppact/engine');
   const provider=createBlockfrostProvider({...PREPROD,projectId:env.BLOCKFROST_PROJECT_ID});
+  const directMerchant=await createDirectMerchant({directory:join(dirname(env.WP_DB),'merchant'),provider});
   const scripts=await createScriptSource({blueprint:readFileSync(BLUEPRINT,'utf8'),blueprintHash:BLUEPRINT_HASH,network:'preprod',genesisHash:PREPROD.genesisHash});
   process.umask(0o077);
   const store=openStore(env.WP_DB,{exclusive:true});
@@ -91,7 +92,7 @@ async function serve():Promise<void> {
     const service=await startGateway({store,pepper:loadSecret(env.WP_DB+'.key',{create:true}),provider,scripts,era:PREPROD.era,
       signer:{...createSignerClient({socketPath,secret}),status:()=>querySignerStatus({socketPath:statusSocket(socketPath),secret})},
       pool:{...config.pool,accountId:entry[0],delegateKeyHash:entry[1].delegateKeyHash},
-      port,consoleOrigin:`http://127.0.0.1:${webPort}`});
+      directMerchant,port,consoleOrigin:`http://127.0.0.1:${webPort}`});
     onStop(async()=>{await service.close();store.close();});
     console.log(`Gateway on http://127.0.0.1:${service.port} for ${entry[0]}`);
   }catch(error){store.close();throw error;}
