@@ -2910,6 +2910,17 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "DEVNET-WINDOW-E02-T03-1",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "IN_PROGRESS",
+  "recordedAtUTC": "2026-12-12T08:04:35Z",
+  "grant": "E02 exclusive H1 devnet window 2026-12-12 08:05–09:05 UTC, ports 8080/10000/1337 (verified free at grant). Ephemeral Yaci only; no access to /opt/warppact-e02p, the Preprod signer, ~/warppact-ops or Preprod providers; teardown reported by 09:05."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
