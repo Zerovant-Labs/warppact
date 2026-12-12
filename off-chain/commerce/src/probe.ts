@@ -4,14 +4,16 @@
 import {createHash} from 'node:crypto';
 import {closeSync,existsSync,fsyncSync,openSync,readFileSync,statSync,writeSync} from 'node:fs';
 import {dirname,join} from 'node:path';
-import {addressKeyHash,ContractError,parseJson,schemas,type Account,type Observation,type Quote,type SignedAttempt,type WalletPort} from '@warppact/v1';
+import {addressKeyHash,ContractError,parseJson,schemas,type Account,type Observation,type Quote,type Resource,type SignedAttempt,type WalletPort} from '@warppact/v1';
 import {preparePurchase,systemClock,type Clock} from './client.js';
 import {inspectProof,type PaymentProof} from './facilitator.js';
-import {requestBounded} from './http.js';
+import {jsonBytes,readSettlement,requestBounded} from './http.js';
+import {checkResource,confirmedPayment} from './delivery.js';
 import {validateRequirements} from './profile.js';
 import {validateQuote} from './quote.js';
 
 export const HOSTED_VERIFY_URL='https://x402.preprod.cardanofoundation.org/verify';
+export const HOSTED_SETTLE_URL='https://x402.preprod.cardanofoundation.org/settle';
 export const PROBE_TERMS=Object.freeze({payTo:'addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz',
   merchantHash:'5a6e21922088a7efe8a2f28c32bd4cabebae99813b9bf1dbacd3d050',amount:'2000000',asset:'lovelace' as const,network:'preprod' as const});
 /** Quote lifetime that must remain before a signature is requested, and again before the send. */
@@ -27,13 +29,22 @@ export type AttemptOptions={wallet:WalletPort;directory:string;accountId:string;
   spentInputs:string[];
   /** True only once the signer's start quarantine has ended. No quote is requested before that. */
   signerReady:()=>Promise<boolean>;requestQuote:()=>Promise<unknown>;clock?:Clock};
-export type ProbeOptions=AttemptOptions&{verify:ProbeVerifier;facilitatorProfile:string};
+export type ProbeOptions=AttemptOptions&{verify:ProbeVerifier;facilitatorProfile:string;
+  /** The frozen resource and its hash, read after the quote. Nothing is released until the payment is confirmed. */
+  report:()=>{resource:Resource;resourceHash:string};
+  /** Absent means verify only. Settling is a payment and needs its own authorization. */
+  settle?:{send:ProbeVerifier;authorization:string}};
+export type SettleResult={state:'success'|'pending'|'rejected'|'unknown';httpStatus:number|null;transaction:string|null;errorReason:string|null;responseSha256:string|null};
 export type FallbackOptions=AttemptOptions&{observe:ProbeObserver;authorization:string};
 type Marker={path:'facilitator'|'direct';accountId:string;purchaseId:string;payTo:string;amount:string;txId:string;
   inputRef:string;validToSlot:string;atMs:string;[key:string]:string};
 
 export const hostedVerifier:ProbeVerifier=body=>requestBounded(HOSTED_VERIFY_URL,
   {method:'POST',headers:{'Content-Type':'application/json'},body},65536,20000);
+
+/** One send; the facilitator may hold the request while it waits for confirmation. */
+export const hostedSettler:ProbeVerifier=body=>requestBounded(HOSTED_SETTLE_URL,
+  {method:'POST',headers:{'Content-Type':'application/json'},body},65536,90000);
 
 const sha256=(value:string|Uint8Array)=>createHash('sha256').update(value).digest('hex');
 const markerFile=(directory:string,path:Marker['path'])=>join(directory,path+'.json');
@@ -116,11 +127,40 @@ export function classifyVerification(status:number,bytes:Uint8Array):{verdict:Pr
   return {verdict:definitive?'FAIL':'UNKNOWN',invalidReason:reason};
 }
 
+/** Success only for this transaction on Preprod. A settle claim alone never releases the resource. */
+export function classifySettlement(status:number,bytes:Uint8Array,txId:string):Omit<SettleResult,'httpStatus'|'responseSha256'> {
+  const unknown={state:'unknown' as const,transaction:null,errorReason:null};
+  if(status!==200||bytes.length>65536)return unknown;
+  try {
+    const value=readSettlement(jsonBytes(bytes)),reason=value.errorReason??null,transaction=value.transaction||null;
+    const state=value.success?(transaction===txId?'success' as const:'unknown' as const):
+      reason==='settlement_pending'?'pending' as const:
+      reason==='exact_cardano_settlement_definitively_rejected'?'rejected' as const:'unknown' as const;
+    return {state,transaction,errorReason:reason};
+  } catch {return unknown;}
+}
+
+/** Read-only and repeatable: the merchant's own check of the chain and of the frozen resource bytes. */
+export async function checkDelivery(observe:ProbeObserver,directory:string) {
+  const marker=readMarker(directory,'facilitator');
+  const frozen=parseJson(readFileSync(join(directory,'facilitator.quote.json'),'utf8')) as {quote:Quote;resource:Resource;resourceHash:string};
+  const quote=schemas.quote.parse(frozen.quote);
+  if(quote.purchaseId!==marker.purchaseId||quote.payTo!==marker.payTo||quote.amount!==marker.amount)refuse('INVALID_INPUT','Frozen quote differs from the marker');
+  const resource=checkResource(frozen.resource,frozen.resourceHash);
+  const observation=schemas.observation.parse(await observe(marker.txId,marker.inputRef,marker.validToSlot));
+  const delivered=confirmedPayment(quote,observation);
+  return {txId:marker.txId,kind:observation.kind,depth:observation.depth,delivered,resourceHash:frozen.resourceHash,
+    resource:delivered?resource:null};
+}
+
 export async function runProbe(options:ProbeOptions) {
   const clock=options.clock??systemClock,{wallet,directory}=options;
   if(existsSync(markerFile(directory,'facilitator'))||existsSync(markerFile(directory,'direct')))
     refuse('RECONCILE_REQUIRED','An attempt exists; reconcile it first');
+  if(options.settle&&!/^[\x20-\x7e]{1,200}$/.test(options.settle.authorization))refuse('INVALID_INPUT','Settlement authorization reference is required');
   const {account,quote}=await begin(options,clock);
+  const report=options.report();
+  checkResource(report.resource,report.resourceHash);
   const fresh:WalletPort={read:id=>wallet.read(id),preview:(id,intent,terms)=>wallet.preview(id,intent,terms),
     buildPay:(preview,ref)=>preview.stateRef===account.stateRef?wallet.buildPay(preview,ref):refuse('STALE_STATE','Preview is not on the current state'),
     authorizePay:(draft,preview)=>wallet.authorizePay(draft,preview),
@@ -132,7 +172,8 @@ export async function runProbe(options:ProbeOptions) {
   const inspected=await inspectProof(payload as PaymentProof);
   if(inspected.txId!==attempt.txId||inspected.validToSlot!==attempt.validToSlot)refuse('SIGN_DENIED','Signed attempt identity differs');
   const body=JSON.stringify({x402Version:2,paymentPayload:payload,paymentRequirements:quote.requirements});
-  const marker=await commit(options,clock,'facilitator',quote,attempt,{requestSha256:sha256(body),facilitatorProfile:options.facilitatorProfile});
+  const marker=await commit(options,clock,'facilitator',quote,attempt,{requestSha256:sha256(body),facilitatorProfile:options.facilitatorProfile,resourceHash:report.resourceHash});
+  writeNew(join(directory,'facilitator.quote.json'),{quote,resource:report.resource,resourceHash:report.resourceHash});
   let httpStatus:number|null=null,responseSha256:string|null=null;
   let outcome:ReturnType<typeof classifyVerification>={verdict:'UNKNOWN',invalidReason:null};
   try {
@@ -140,9 +181,20 @@ export async function runProbe(options:ProbeOptions) {
     httpStatus=response.status;responseSha256=sha256(response.body);
     outcome=classifyVerification(response.status,response.body);
   } catch { /* Sent or not is unknown. The marker stays and nothing is resent. */ }
-  const evidence={...marker,httpStatus,responseSha256,verifyVerdict:outcome.verdict,invalidReason:outcome.invalidReason,
-    settleResult:'NOT_INVOKED' as const,delivered:false,completedAtMs:clock().toString()};
-  writeNew(markerFile(directory,'facilitator')+'.result',evidence);
+  const verified={...marker,httpStatus,responseSha256,verifyVerdict:outcome.verdict,invalidReason:outcome.invalidReason,
+    delivered:false,completedAtMs:clock().toString()};
+  writeNew(markerFile(directory,'facilitator')+'.result',{...verified,settleResult:'NOT_INVOKED'});
+  if(!options.settle||outcome.verdict!=='PASS')return {...verified,settleResult:'NOT_INVOKED' as const};
+  // Same bytes, same broadcaster: recorded before the only settle call, which is never repeated.
+  writeNew(join(directory,'facilitator.settle.json'),{txId:marker.txId,requestSha256:marker.requestSha256,
+    authorization:options.settle.authorization,atMs:clock().toString()});
+  let settleResult:SettleResult={state:'unknown',httpStatus:null,transaction:null,errorReason:null,responseSha256:null};
+  try {
+    const response=await options.settle.send(body);
+    settleResult={...classifySettlement(response.status,response.body,marker.txId),httpStatus:response.status,responseSha256:sha256(response.body)};
+  } catch { /* The facilitator may have broadcast. Reconcile the original txId. */ }
+  const evidence={...verified,settleResult,completedAtMs:clock().toString()};
+  writeNew(join(directory,'facilitator.settle.json.result'),evidence);
   return evidence;
 }
 

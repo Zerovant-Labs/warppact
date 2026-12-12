@@ -71,7 +71,9 @@ async function stack() {
     submitDirect:a=>{calls.submit++;return runtime.wallet.submitDirect(a);}};
   const directory=mkdtempSync(join(tmpdir(),'e03p-state-'));
   const requestQuote=async()=>{calls.quote++;return c.createQuote(crypto.randomUUID(),{payTo:T.payTo,amount:T.amount},clock());};
-  const options={wallet,directory,accountId,spentInputs:['66'.repeat(32)+'#0'],signerReady:async()=>true,requestQuote,clock,
+  const report=c.createParameterReport({network:'preprod',point:{slot:String(tip),blockHash:'77'.repeat(32)},
+    parameters:{maxTxSize:'16384',minFeeCoefficient:'44',minFeeConstant:'155381',coinsPerUtxoByte:'4310'}});
+  const options={wallet,directory,accountId,spentInputs:['66'.repeat(32)+'#0'],signerReady:async()=>true,requestQuote,clock,report:()=>report,
     facilitatorProfile:'synthetic',verify:async()=>{calls.send++;return {status:200,body:enc({isValid:true})};}};
   const passSlots=count=>{const from=chain.tip().slot;chain.block(from+count);chain.block(from+count+1);chain.block(from+count+2);};
   return {chain,provider,clock,wallet,runtime,options,calls,directory,worker,accountId,passSlots,
@@ -187,4 +189,64 @@ test('verify classification follows the runbook verdict table',()=>{
   assert.equal(verdict(200,{isValid:false,invalidReason:'invalid_exact_cardano_payload_script'}),'FAIL');
   for(const [status,value] of [[500,{isValid:true}],[200,{isValid:'true'}],[200,{isValid:true,invalidReason:'x'}],[200,[]],
     [200,{isValid:false,invalidReason:'invalid_exact_cardano_payload_lookup_failed'}],[200,{isValid:false}]])assert.equal(verdict(status,value),'UNKNOWN');
+});
+
+const settlement=(value)=>async()=>({status:200,body:enc({network:'cardano:preprod',...value})});
+const include=(s,evidence,amount=T.amount)=>{s.chain.addTx({hash:evidence.txId,inputs:[{ref:evidence.inputRef}],
+  outputs:[{address:T.payTo,amount:[{unit:'lovelace',quantity:amount}]}]});s.passSlots(5);};
+
+test('settle: only after PASS, one call on the same bytes, recorded first; delivery waits for the chain',()=>run(async s=>{
+  let verified,settled=0,atSend;
+  const evidence=await c.runProbe({...s.options,
+    verify:async body=>{verified=body;return {status:200,body:enc({isValid:true})};},
+    settle:{authorization:'synthetic lead reference',send:async body=>{settled++;assert.equal(body,verified);
+      atSend=JSON.parse(readFileSync(file(s,'facilitator.settle.json'),'utf8'));
+      return settlement({success:true,transaction:atSend.txId})();}}});
+  assert.equal(settled,1);assert.equal(atSend.txId,evidence.txId);
+  assert.equal(evidence.settleResult.state,'success');assert.equal(evidence.settleResult.transaction,evidence.txId);
+  assert.equal(evidence.delivered,false);assert.equal(s.calls.submit,0);
+  const early=await c.checkDelivery(s.provider.observe,s.directory);
+  assert.equal(early.delivered,false);assert.equal(early.resource,null);
+  include(s,evidence);
+  const late=await c.checkDelivery(s.provider.observe,s.directory);
+  assert.equal(late.delivered,true);assert.equal(late.resourceHash,evidence.resourceHash);assert.ok(late.resource.bodyBase64);
+  await assert.rejects(c.runProbe(s.options),{code:'RECONCILE_REQUIRED'});
+  await assert.rejects(s.fallback(),{code:'RECONCILE_REQUIRED'});assert.equal(s.calls.submit,0);
+}));
+
+test('settle: a wrong output amount or altered resource bytes release nothing',()=>run(async s=>{
+  const evidence=await c.runProbe(s.options);
+  include(s,evidence,'1500000');
+  assert.equal((await c.checkDelivery(s.provider.observe,s.directory)).delivered,false);
+  const path=file(s,'facilitator.quote.json'),frozen=JSON.parse(readFileSync(path,'utf8'));
+  writeFileSync(path,JSON.stringify({...frozen,resource:{...frozen.resource,bodyBase64:Buffer.from('{}').toString('base64')}}));
+  await assert.rejects(c.checkDelivery(s.provider.observe,s.directory),{code:'INVALID_INPUT'});
+}));
+
+test('settle: verify FAIL or UNKNOWN never settles; no authorization is refused before signing',()=>run(async s=>{
+  let settled=0;const send=async()=>{settled++;throw new Error('unused');};
+  await assert.rejects(c.runProbe({...s.options,settle:{authorization:'',send}}),{code:'INVALID_INPUT'});
+  assert.equal(s.calls.sign,0);
+  const evidence=await c.runProbe({...s.options,settle:{authorization:'synthetic',send},
+    verify:async()=>({status:200,body:enc({isValid:false,invalidReason:'invalid_exact_cardano_payload_script'})})});
+  assert.equal(evidence.settleResult,'NOT_INVOKED');assert.equal(settled,0);
+  assert.equal(existsSync(file(s,'facilitator.settle.json')),false);
+}));
+
+test('settle: a lost or odd answer is unknown, never repeated, and still blocks a second payment',()=>run(async s=>{
+  let settled=0;
+  const evidence=await c.runProbe({...s.options,settle:{authorization:'synthetic',send:async()=>{settled++;throw new Error('lost');}}});
+  assert.equal(evidence.settleResult.state,'unknown');assert.equal(settled,1);assert.ok(existsSync(file(s,'facilitator.settle.json')));
+  await assert.rejects(s.fallback(),{code:'RECONCILE_REQUIRED'});assert.equal(s.calls.submit,0);
+}));
+
+test('settlement classification is bounded and tied to the signed transaction',()=>{
+  const tx='ab'.repeat(32),base={network:'cardano:preprod',transaction:tx};
+  const state=(status,value)=>c.classifySettlement(status,enc(value),tx).state;
+  assert.equal(state(200,{...base,success:true}),'success');
+  assert.equal(state(200,{...base,success:false,errorReason:'settlement_pending'}),'pending');
+  assert.equal(state(200,{...base,success:false,errorReason:'exact_cardano_settlement_definitively_rejected'}),'rejected');
+  for(const [status,value] of [[202,{...base,success:true}],[200,{...base,success:true,transaction:'cd'.repeat(32)}],
+    [200,{...base,success:true,network:'cardano:mainnet'}],[200,{...base,success:true,extraField:1}],[200,{success:'true'}]])
+    assert.equal(state(status,value),'unknown');
 });

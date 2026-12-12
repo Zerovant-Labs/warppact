@@ -8,7 +8,7 @@ export {openMerchantStore,type MerchantStore} from './store.js';
 export {createReferenceMerchant,type MerchantOptions,type ReferenceMerchant} from './merchant.js';
 export {createMerchantServer,createFacilitatorClient} from './http.js';
 export {createParameterReport,type ParameterSnapshot} from './delivery.js';
-export {runProbe,runDirectFallback,reconcileProbe,classifyVerification,hostedVerifier,PROBE_TERMS,HOSTED_VERIFY_URL,type ProbeOptions,type FallbackOptions} from './probe.js';
+export {runProbe,runDirectFallback,reconcileProbe,checkDelivery,classifyVerification,classifySettlement,hostedVerifier,hostedSettler,PROBE_TERMS,HOSTED_VERIFY_URL,HOSTED_SETTLE_URL,type ProbeOptions,type FallbackOptions,type SettleResult} from './probe.js';
 export type {FacilitatorPort,PaymentProof} from './facilitator.js';
 export function inject(wallet:WalletPort,commerce:CommercePort):{wallet:WalletPort;commerce:CommercePort} {return {wallet,commerce};}
 export async function startLive(config:LiveConfig):Promise<never> {

@@ -26,7 +26,7 @@ The fixture facade translates the pinned facilitator `/verify` and `/settle` env
 
 ## E03-P probe runbook
 
-**Status: wiring written and tested offline; not run, not authorized.** Nothing below starts before (1) the lead formally accepts E02-P and (2) the lead gives a separate probe and signing authorization. Live x402 settlement is **not** approved. E03-T03 and G4 stay gated as in [the assignment](../../planning/execution/E03-X402-COMMERCE.md).
+**Status: wiring written and tested offline; not run, not authorized.** Nothing below starts before (1) the lead formally accepts E02-P and (2) the lead gives a separate probe and signing authorization. Live x402 settlement is **not** approved: the script below only verifies unless `WP_SETTLE_AUTHORIZATION` is set. E03-T03 and G4 stay gated as in [the assignment](../../planning/execution/E03-X402-COMMERCE.md).
 
 ### Deadline and budget (lead directive D12)
 
@@ -66,14 +66,15 @@ One script for both paths; `WP_PROBE_MODE` is `probe` or `direct`. It reads no d
 |`BLOCKFROST_PROJECT_ID`|secret, set in this shell only|
 |`WP_SIGNER_READY`|set to `yes` only after the signer's quarantine-ended line|
 |`WP_DIRECT_AUTHORIZATION`|direct mode only: lead's ledger reference|
+|`WP_SETTLE_AUTHORIZATION`|**leave unset**; only a separate lead settlement approval allows it|
 
 ```sh
 node --input-type=module <<'JS'
-import {readFileSync,writeFileSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 import {createHash,randomUUID} from 'node:crypto';
 import {createBlockfrostProvider,createScriptSource,createEngineRuntime} from '@warppact/engine';
 import {createSignerClient,prepareSignerEnvironment} from '@warppact/gateway';
-import {runProbe,runDirectFallback,reconcileProbe,hostedVerifier,createQuote,createParameterReport,PROBE_TERMS} from '@warppact/commerce';
+import {runProbe,runDirectFallback,reconcileProbe,checkDelivery,hostedVerifier,hostedSettler,createQuote,createParameterReport,PROBE_TERMS} from '@warppact/commerce';
 const need=name=>{const value=process.env[name];if(!value)throw new Error('refused: '+name+' is not set');return value;};
 const json=path=>JSON.parse(readFileSync(path,'utf8'));
 const mode=need('WP_PROBE_MODE'),directory=need('WP_PROBE_DIR');
@@ -89,27 +90,33 @@ const clock=()=>BigInt(Date.now());
 const {wallet}=createEngineRuntime({ownerKeyHash:descriptor.ownerKeyHash,provider,scripts,descriptors:[descriptor],clock,
   signer:createSignerClient({socketPath:need('WP_SIGNER_SOCKET'),secret:ipcSecret}),
   delegateFunds:{feeRefs:need('WP_FEE_REFS').split(','),collateralRef:need('WP_COLLATERAL_REF')}});
-let resourceHash=null;
+let report;
 const options={wallet,directory,accountId:descriptor.accountId,spentInputs:need('WP_SPENT_INPUTS').split(','),clock,
   signerReady:async()=>need('WP_SIGNER_READY')==='yes',
-  requestQuote:async()=>{const report=createParameterReport(json(directory+'/snapshot.json'));resourceHash=report.resourceHash;
-    writeFileSync(directory+'/resource-'+mode+'.json',JSON.stringify(report),{mode:0o600});
+  report:()=>report,
+  requestQuote:async()=>{report=createParameterReport(json(directory+'/snapshot.json'));
     return createQuote(randomUUID(),{payTo:PROBE_TERMS.payTo,amount:PROBE_TERMS.amount},clock());}};
+const settlement=process.env.WP_SETTLE_AUTHORIZATION;
 const result=mode==='probe'
-  ?await runProbe({...options,verify:hostedVerifier,facilitatorProfile:'hosted'})
+  ?await runProbe({...options,verify:hostedVerifier,facilitatorProfile:'hosted',...(settlement?{settle:{send:hostedSettler,authorization:settlement}}:{})})
   :await runDirectFallback({...options,observe:provider.observe,authorization:need('WP_DIRECT_AUTHORIZATION')});
-console.log(JSON.stringify({...result,resourceHash}));
+console.log(JSON.stringify({...result,resourceHash:report.resourceHash}));
 // Read-only: wait for the attempt to be included or proven expired. Never resubmits.
 const path=mode==='probe'?'facilitator':'direct',until=Date.now()+600000;
 for(;;){
   let state;try{state=await reconcileProbe(provider.observe,directory,path);}catch{state={disposition:'held'};}
-  if(state.disposition!=='held'||Date.now()>until){console.log(JSON.stringify({path,disposition:state.disposition}));break;}
+  // After a settle call, wait for the depth that releases the resource.
+  const delivery=settlement&&mode==='probe'?await checkDelivery(provider.observe,directory).catch(()=>null):null;
+  if(Date.now()>until||state.disposition==='retired'||(state.disposition==='included'&&(!settlement||mode!=='probe'||delivery?.delivered))){
+    console.log(JSON.stringify({path,disposition:state.disposition,delivery}));break;}
   await new Promise(done=>setTimeout(done,20000));
 }
 JS
 ```
 
-Run it once. A refusal before a marker exists (`BUSY`, stale state, terms) sent nothing. After a marker exists the script refuses to run that path again. No `/settle`; never use `payProof`, `CommercePort.pay` or the paid-resource retry for the probe.
+With `WP_SETTLE_AUTHORIZATION` set, a `PASS` is followed by one `/settle` of the same bytes, recorded in `facilitator.settle.json` first. `settleResult.state` is `success` (this `txId`), `pending`, `rejected` or `unknown`. None of them releases the resource: `checkDelivery` does, only for a script-valid inclusion at depth >= 2 with one exact ADA merchant output and matching resource bytes. That run is a real payment, so it is not a verify-only probe, and its output is not the G4 evidence run.
+
+Run it once. A refusal before a marker exists (`BUSY`, stale state, terms) sent nothing. After a marker exists the script refuses to run that path again. Never use `payProof`, `CommercePort.pay` or the paid-resource retry for the probe.
 
 ### Verdicts
 
