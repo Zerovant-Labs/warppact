@@ -70,3 +70,9 @@ Base `500250c0c98eeadfa4e7738f21cf6adf53ebbd1c` | Integrated octopus merge `d858
 - `M06B` (`W03`, `v2/M06B`): branch `0ba3b0b8735ed3eeb370a0691955dbb82350b50e` | merge `60c18abf5a7e34c974123fe359c1e63f283f0b71` | `check.mjs M06B` `2/2 pass`, `M06-prep` `8/8 pass` (`10/10` combined), `gitleaks` `0` leaks, `STEALTH_CLEAN` | `PASS` (`referenceScriptUtxo` Conway 16384 B compatibility + Close min-UTxO top-up verified).
 - `M05B` (`W05`, `v2/M05B`): branch `ef487f2ab0b4dd969b8a4db0cba2b5a0d0fe6620` | merge `60c18abf5a7e34c974123fe359c1e63f283f0b71` | `check.mjs M05B` `9/9 pass`, `M05A+M05-prep` `17/17 pass` (`26/26` combined), `gitleaks` `0` leaks, `STEALTH_CLEAN` | `PASS`.
 - Lead disposition: Wave 3 closed. **`M07B` (`W04`, `off-chain/commerce/src/v2/**`) and `M09B` (`W06`, `off-chain/org/src/treasury/**`) released immediately.** Batched Yaci S1 execution (`tools/v2/chain.mjs`) queued alongside/after `M07B`.
+
+## Wave 4 M07B/M09B integration & Wave 5 M10B/M11B/M12B release (2026-12-13T10:27Z)
+
+- `M07B` (`W04`, `v2/M07B`): branch `9b00eea70ed2b31f44154dcde597ac9f587892fb` | merge `d5348f67b14828bb7d71289a511ce8534ebbdf90` | `check.mjs M07B` `4/4 pass`, `M07A+M07-prep` `15/15 pass` (`19/19` combined), `gitleaks` `0` leaks, `STEALTH_CLEAN` | `PASS` (`merchant-main.ts` + live `M05B`/`M06B` script-payer x402 verified).
+- `M09B` (`W06`, `v2/M09B`): branch `8f82aba9c9fe308ba4af3e50df27a5e2d3c5d80e` | merge `73120dfb3750faecc1573e630782e4faa5a9fce9` | `check.mjs M09B` `3/3 pass`, `M08A+M08B+M09-prep` `19/19 pass` (`22/22` combined), `gitleaks` `0` leaks, `STEALTH_CLEAN` | `PASS`.
+- Lead disposition: Wave 4 closed. **`M10B` (`W07`, `off-chain/payroll/**`, `on-chain/validators/v2/payroll.ak`), `M11B` (`W08`, `off-chain/rewards/**`, `on-chain/validators/v2/rewards.ak`), and `M12B` (`W08`, `off-chain/governance/**`, `on-chain/validators/v2/governance.ak`) released immediately.** Lead executing batched Yaci S1 (`M03..M07`) alongside Wave 5.
