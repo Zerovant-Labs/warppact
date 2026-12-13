@@ -1,0 +1,103 @@
+{
+  "version": "2.0.0",
+  "status": "PREPROD_CORE_GATEWAY_PAYROLL_CONFIRMED",
+  "network": "preprod",
+  "genesisHash": "162d29c4e1cf6b8a84f2d692e67a3ac6bc7851bc3e6e4afe64d15778bed8bd86",
+  "genesisDigest": "a074c8a07291d27e9e7ab4d31e2c5d1462728e8d4cb753776d02ab05de639908",
+  "providerProfile": "blockfrost-koios",
+  "vaultAccount": {
+    "scriptHash": "8676113560168905b8a7c22cc276b9c3364e937765c16f11822bc6f2",
+    "scriptAddress": "addr_test1wzr8vyf4vqtgjpdc5lpzesnkh8pnvn5nwajuzmc3sg4uduszkynp2",
+    "seedRef": "5250c0d98f44e0914a8a53673415602734bf5472935a4cfff14f0d2901c6d40f#0",
+    "guardRef": "5b354a3a17eeef53b60acd0ef709dbe8db3519a480edd3db5ef80bc34c8ed4c3#0",
+    "guardScriptHash": "4b5269970ac874320bbb889182bb37992995b13b9fb8ece5a66e8003",
+    "coreRef": "46300b3aad0414a34bd87e22ab3ea7870f03dac9a2a43548e513df223c2d08c8#0",
+    "initialOwnersHash32": "46ec29b2c3ff325493c62302779dccc3b3773883c6dad185f046f351ac975e18"
+  },
+  "payroll": {
+    "scriptHash": "7c0602c4c3c385ff30a2a04edbd2b1180850bff98a3c2520d4c2b618",
+    "seedRef": "5250c0d98f44e0914a8a53673415602734bf5472935a4cfff14f0d2901c6d40f#4",
+    "lockRef": "f99e81580d83d6ffe7f05b793c456a34554c5020db8544bb28c4acd11eb13335#0",
+    "lockId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  },
+  "transactions": {
+    "publishGuard": {
+      "txHash": "5b354a3a17eeef53b60acd0ef709dbe8db3519a480edd3db5ef80bc34c8ed4c3",
+      "depth": "3",
+      "slot": "141485904",
+      "block": "213bbf738021480eb1c9ac81907366a49441707c2a6f08207496e21a9c01d1bf"
+    },
+    "registerGuard": {
+      "status": "ALREADY_REGISTERED_ON_PREPROD",
+      "guardScriptHash": "4b5269970ac874320bbb889182bb37992995b13b9fb8ece5a66e8003",
+      "evidence": "ConwayCertsFailure StakeKeyRegisteredDELEG"
+    },
+    "publishCore": {
+      "txHash": "46300b3aad0414a34bd87e22ab3ea7870f03dac9a2a43548e513df223c2d08c8",
+      "depth": "3",
+      "slot": "141486000",
+      "block": "b39aa9e839bbdf598045e76c2f591f6841e8ab14813fca145f105cd3ffc9313a"
+    },
+    "create": {
+      "txHash": "f0eb978a2f1fb3ae439725fb15d88b9fbdb459c34d6c7d6cc7722678708194e4",
+      "depth": "28"
+    },
+    "fund100tAda": {
+      "txHash": "dadb9fed2cbcfc6951cfe1874702a6f1fa873e4377f4eb2af6923f72075caa2d",
+      "depth": "3",
+      "slot": "141487018",
+      "block": "99d9d948491da6290e4ee98b3b5ee963f704673208da4f7134bce949b6de1d18"
+    },
+    "configure": {
+      "txHash": "0eeeee4b41083bbc31860560810bd5fae1ce2d2737a4073b26546612cca7630c",
+      "depth": "3",
+      "slot": "141487126",
+      "block": "fb1b0d6cc71cc692fe3d0b51348fcf4c70e2fab0bb4b89cda5f70e3048598d85"
+    },
+    "gatewayPay2tAda": {
+      "txHash": "af465f2ba99cd741d0f785f9d6bf9674d69da4ba934b0ac86e7bd22a2656f282",
+      "depth": "4",
+      "slot": "141488079",
+      "block": "6f9e7b9d2152546433cf47dde7b0927521371316e7145e0ac65d752f52ce14f6",
+      "overCapRefusedStatus": 422,
+      "idempotentReplayOk": true
+    },
+    "revoke": {
+      "txHash": "37af3669a40ff86249eb3ab8b3b1a20e31e186c846a60eb3a8fe10df667f75e8",
+      "depth": "3",
+      "slot": "141488235",
+      "block": "d554e3bd855cf1da718370bcdf3c5f8db9b5d9e05c58edd1bd8e843b08bf3968",
+      "postRevokeRefusal": "POLICY_VIOLATION"
+    },
+    "withdraw50tAdaGatewayOff": {
+      "txHash": "7ea8276c55b6c5b2b6b5895ef2d76dae14c02138615fed077480c181ac5a4ed1",
+      "depth": "3",
+      "slot": "141488357",
+      "block": "70aeaab483c89d01b6a4d5d456d30655659f440e2a59c18084dbf9edca6df3ca"
+    },
+    "closeGatewayOff": {
+      "txHash": "a7cebed73c31fbbd7c8fd626eedb91e86d14b7cceaf97f368fcc8d63501765fe",
+      "depth": "3",
+      "slot": "141488464",
+      "block": "44c0bee67b4fb81d6d47feabc877034bfa4a7d2e2422b60c2146d4a037957135"
+    },
+    "payrollCreateLock": {
+      "txHash": "f99e81580d83d6ffe7f05b793c456a34554c5020db8544bb28c4acd11eb13335",
+      "depth": "4",
+      "slot": "141488765",
+      "block": "b489ed4502d06f5bd759a9a76ff0f2bb91ea14d936dfb06fb318623a9612069b"
+    },
+    "payrollClaim3tAda": {
+      "txHash": "678dcf71908ef94bdf74716a44ea390c6608ec5ea000e41f337a117b8c56615a",
+      "depth": "4",
+      "slot": "141488863",
+      "block": "87398ed176edf67e226907150a8087479271e24a1dd522450a4f398cfbe5f5ac"
+    }
+  },
+  "honestRemainingGaps": [
+    "Preprod live USDM payment: NOT_RUN (no verified Preprod USDM faucet in workspace)",
+    "Preprod hosted x402 facilitator script-payer settlement: NOT_RUN (merchant-main reports x402Available=false without WARPPACT_FACILITATOR_URL)",
+    "Preprod live v2/rewards and v2/governance transactions: NOT_RUN (verified locally via M11/M12 suites)",
+    "Docker Compose 7-container live boot and OP-01..OP-05 interview notes: pending partner host run"
+  ]
+}

@@ -303,8 +303,12 @@ export type SafeLogEvent = {
   readonly detail: unknown;
 };
 
+export type GatewayEnginePort = Engine & {
+  releaseDraft?(draft: Draft): void;
+};
+
 export type GatewayV2Deps = {
-  readonly engine: Engine;
+  readonly engine: GatewayEnginePort;
   readonly merchant?: Merchant | null;
   readonly organization: Organization;
   readonly signer: SignerPort;
@@ -2078,11 +2082,16 @@ export function createGatewayV2(deps: GatewayV2Deps): GatewayV2 {
     grantId: string
   ): Promise<Operation> {
     const aKey = canonicalAssetKey(i.asset);
+    let builtDraft: Draft | null = null;
 
     const terminatePreSign = async (
       status: 'rejected' | 'failed',
       code: FailureCode
     ): Promise<never> => {
+      if (builtDraft) {
+        deps.engine.releaseDraft?.(builtDraft);
+        builtDraft = null;
+      }
       const tr = transitionOp(
         db,
         v,
@@ -2179,6 +2188,7 @@ export function createGatewayV2(deps: GatewayV2Deps): GatewayV2 {
     let draft: Draft;
     try {
       draft = await withTimeout(deps.engine.build(read, i), portTimeoutMs);
+      builtDraft = draft;
       previewCodec(draft.preview);
     } catch (err) {
       const failure = mapPortFailure(err, 'POLICY', op);
@@ -3204,63 +3214,67 @@ export function createGatewayV2(deps: GatewayV2Deps): GatewayV2 {
         }
 
         const draft = await withTimeout(deps.engine.build(read, validIntent), portTimeoutMs);
-        let validPreview: Preview;
         try {
-          validPreview = previewCodec(draft.preview);
-        } catch {
-          throw new GatewayFailure('POLICY', null, false);
-        }
-        if (validPreview.ref !== read.ref || validPreview.q !== validIntent.q) {
-          throw new GatewayFailure('STALE', null, true);
-        }
-        const lowerMs = clock();
-        if (BigInt(validPreview.upper) <= lowerMs) {
-          throw new GatewayFailure('STALE', null, true);
-        }
-        if (BigInt(validPreview.upper) - lowerMs > PAY_MAX_INTERVAL_MS) {
-          throw new GatewayFailure('POLICY', null, false);
-        }
-
-        const confirmed = confirmedAssetPrincipal(read, validIntent.asset);
-        const reserved = sumActiveReservations(db, v, aKey);
-        const debit = BigInt(validPreview.q) + BigInt(validPreview.fee);
-        if (confirmed - reserved < debit) {
-          throw new GatewayFailure('POLICY', null, false);
-        }
-
-        const activePolicy = resolvePolicyPort(validScope);
-        if (activePolicy) {
+          let validPreview: Preview;
           try {
-            await withTimeout(
-              activePolicy.evaluate(
-                read.state,
-                {
-                  name: 'Pay',
-                  grant: grant.id,
-                  merchant: validIntent.merchant,
-                  asset: validIntent.asset,
-                  q: validIntent.q,
-                  intent: hashIntent(validIntent),
-                },
-                String(lowerMs),
-                validPreview.upper
-              ),
-              portTimeoutMs
-            );
-            const boundedPolicy = activePolicy as PolicyWithBounds;
-            if (typeof boundedPolicy.checkExecutionBounds === 'function') {
-              boundedPolicy.checkExecutionBounds(read.state, grant.id, validIntent.merchant, validIntent.asset, {
-                networkFee: validPreview.networkFee,
-                attachment: validPreview.attachment,
-                collateral: validPreview.collateral,
-              });
-            }
-          } catch (err) {
-            throw mapPortFailure(err, 'POLICY', null);
+            validPreview = previewCodec(draft.preview);
+          } catch {
+            throw new GatewayFailure('POLICY', null, false);
           }
-        }
+          if (validPreview.ref !== read.ref || validPreview.q !== validIntent.q) {
+            throw new GatewayFailure('STALE', null, true);
+          }
+          const lowerMs = clock();
+          if (BigInt(validPreview.upper) <= lowerMs) {
+            throw new GatewayFailure('STALE', null, true);
+          }
+          if (BigInt(validPreview.upper) - lowerMs > PAY_MAX_INTERVAL_MS) {
+            throw new GatewayFailure('POLICY', null, false);
+          }
 
-        return validPreview;
+          const confirmed = confirmedAssetPrincipal(read, validIntent.asset);
+          const reserved = sumActiveReservations(db, v, aKey);
+          const debit = BigInt(validPreview.q) + BigInt(validPreview.fee);
+          if (confirmed - reserved < debit) {
+            throw new GatewayFailure('POLICY', null, false);
+          }
+
+          const activePolicy = resolvePolicyPort(validScope);
+          if (activePolicy) {
+            try {
+              await withTimeout(
+                activePolicy.evaluate(
+                  read.state,
+                  {
+                    name: 'Pay',
+                    grant: grant.id,
+                    merchant: validIntent.merchant,
+                    asset: validIntent.asset,
+                    q: validIntent.q,
+                    intent: hashIntent(validIntent),
+                  },
+                  String(lowerMs),
+                  validPreview.upper
+                ),
+                portTimeoutMs
+              );
+              const boundedPolicy = activePolicy as PolicyWithBounds;
+              if (typeof boundedPolicy.checkExecutionBounds === 'function') {
+                boundedPolicy.checkExecutionBounds(read.state, grant.id, validIntent.merchant, validIntent.asset, {
+                  networkFee: validPreview.networkFee,
+                  attachment: validPreview.attachment,
+                  collateral: validPreview.collateral,
+                });
+              }
+            } catch (err) {
+              throw mapPortFailure(err, 'POLICY', null);
+            }
+          }
+
+          return validPreview;
+        } finally {
+          deps.engine.releaseDraft?.(draft);
+        }
       });
     },
 

@@ -1491,7 +1491,7 @@ export function createBlockfrostV2Adapter(config: BlockfrostV2Config): ProviderA
       throw new ProviderV2Error('UNKNOWN', 'MALFORMED_RESPONSE', 'Empty or oversized EvaluationResult', true);
     }
     return entries.map(([key, val]) => {
-      const m = /^(spend|mint|cert|reward):(0|[1-9][0-9]*)$/.exec(key);
+      const m = /^(spend|mint|cert|reward|withdraw|withdrawal):(0|[1-9][0-9]*)$/.exec(key);
       if (!m) {
         throw new ProviderV2Error('UNKNOWN', 'MALFORMED_RESPONSE', 'Invalid EvaluationResult key', true);
       }
@@ -1501,8 +1501,9 @@ export function createBlockfrostV2Adapter(config: BlockfrostV2Config): ProviderA
       if (mem <= 0 || steps <= 0) {
         throw new ProviderV2Error('UNKNOWN', 'MALFORMED_RESPONSE', 'Zero execution budget in EvaluationResult', true);
       }
+      const tag = (m[1] === 'withdraw' || m[1] === 'withdrawal' ? 'REWARD' : m[1].toUpperCase()) as ExUnitEvaluation['tag'];
       return {
-        tag: m[1].toUpperCase() as ExUnitEvaluation['tag'],
+        tag,
         index: Number(m[2]),
         mem,
         steps,
@@ -1724,7 +1725,13 @@ export function createKoiosV2Adapter(config: KoiosV2Config): ProviderAdapter {
     const row = parseRecord(raw, 'koiosUtxo');
     const txHash = parseHex64(row.tx_hash, 'koiosUtxo.tx_hash');
     const outputIndex = parseSafeWholeNumber(row.tx_index, 'koiosUtxo.tx_index');
-    const address = validateAddress(row.address, 'koiosUtxo.address');
+    const rawAddress =
+      typeof row.address === 'string'
+        ? row.address
+        : row.payment_addr && typeof row.payment_addr === 'object' && !Array.isArray(row.payment_addr)
+          ? (row.payment_addr as Record<string, unknown>).bech32
+          : undefined;
+    const address = validateAddress(rawAddress, 'koiosUtxo.address');
     const lovelace = parseInt64String(row.value, 'koiosUtxo.value');
 
     let inlineDatumHex: string | null = null;
@@ -2039,7 +2046,7 @@ export function createKoiosV2Adapter(config: KoiosV2Config): ProviderAdapter {
     const raw = await transport.requestJson('/tx_info', {
       method: 'POST',
       contentType: 'application/json',
-      body: JSON.stringify({ _tx_hashes: [txId], _inputs: true, _outputs: true }),
+      body: JSON.stringify({ _tx_hashes: [txId], _inputs: true, _assets: true }),
       stage: 'observe',
     });
     if (!Array.isArray(raw) || raw.length > 1) {
@@ -2047,9 +2054,23 @@ export function createKoiosV2Adapter(config: KoiosV2Config): ProviderAdapter {
     }
     if (raw.length === 1) {
       const info = parseRecord(raw[0], 'koiosTxInfo');
-      if (parseHex64(info.tx_hash, 'tx_info.tx_hash') !== txId || typeof info.valid_contract !== 'boolean') {
+      if (
+        parseHex64(info.tx_hash, 'tx_info.tx_hash') !== txId ||
+        (info.valid_contract !== undefined && typeof info.valid_contract !== 'boolean')
+      ) {
         throw new ProviderV2Error('UNKNOWN', 'MALFORMED_RESPONSE', 'Invalid Koios tx_info metadata', true);
       }
+      const plutusContracts = Array.isArray(info.plutus_contracts) ? info.plutus_contracts : [];
+      const validContract =
+        typeof info.valid_contract === 'boolean'
+          ? info.valid_contract
+          : !plutusContracts.some(
+              (c) =>
+                Boolean(c) &&
+                typeof c === 'object' &&
+                !Array.isArray(c) &&
+                (c as Record<string, unknown>).valid_contract === false,
+            );
       const txBlock = parseHex64(info.block_hash, 'tx_info.block_hash');
       const txHeight = BigInt(parseInt64String(info.block_height, 'tx_info.block_height'));
       const txSlot = parseInt64String(info.absolute_slot, 'tx_info.absolute_slot');
@@ -2058,22 +2079,50 @@ export function createKoiosV2Adapter(config: KoiosV2Config): ProviderAdapter {
         throw new ProviderV2Error('STALE', 'TIP_DIVERGENCE', 'Koios tx_info block exceeds tip height', true);
       }
       const rawOutputs = Array.isArray(info.outputs) ? info.outputs : [];
-      const outputs: NormalizedOutput[] = rawOutputs
-        .map(oRaw => {
-          const row = parseRecord(oRaw, 'tx_info.outputs[]');
-          const parsed = parseKoiosUtxo(row, txBlock, txSlot);
-          const collateral = typeof row.collateral === 'boolean' ? row.collateral : false;
-          return {
-            index: parsed.outputIndex,
-            address: parsed.address,
-            lovelace: parsed.lovelace,
-            assets: parsed.assets,
-            inlineDatumHex: parsed.inlineDatumHex,
-            datumHash: parsed.datumHash,
-            collateral,
-          };
-        })
-        .filter(out => out.collateral === !info.valid_contract)
+      const parsedOutputs = rawOutputs.map(oRaw => {
+        const row = parseRecord(oRaw, 'tx_info.outputs[]');
+        const parsed = parseKoiosUtxo(row, txBlock, txSlot);
+        const collateral = typeof row.collateral === 'boolean' ? row.collateral : false;
+        const needsDatumBytes =
+          parsed.inlineDatumHex === null &&
+          row.inline_datum !== null &&
+          row.inline_datum !== undefined &&
+          typeof row.inline_datum === 'object' &&
+          !Array.isArray(row.inline_datum) &&
+          (row.inline_datum as Record<string, unknown>).bytes === null;
+        return { parsed, collateral, needsDatumBytes };
+      });
+      const refsNeedingDatum = parsedOutputs
+        .filter(o => o.needsDatumBytes)
+        .map(o => o.parsed.ref);
+      const hydratedDatums = new Map<string, string>();
+      if (refsNeedingDatum.length > 0) {
+        const utxoRows = await transport.requestJson('/utxo_info', {
+          method: 'POST',
+          contentType: 'application/json',
+          body: JSON.stringify({ _utxo_refs: refsNeedingDatum, _extended: true }),
+          stage: 'observe',
+        });
+        if (Array.isArray(utxoRows)) {
+          for (const uRaw of utxoRows) {
+            const h = parseKoiosUtxo(uRaw, txBlock, txSlot);
+            if (h.inlineDatumHex) {
+              hydratedDatums.set(h.ref, h.inlineDatumHex);
+            }
+          }
+        }
+      }
+      const outputs: NormalizedOutput[] = parsedOutputs
+        .map(({ parsed, collateral }) => ({
+          index: parsed.outputIndex,
+          address: parsed.address,
+          lovelace: parsed.lovelace,
+          assets: parsed.assets,
+          inlineDatumHex: parsed.inlineDatumHex ?? hydratedDatums.get(parsed.ref) ?? null,
+          datumHash: parsed.datumHash,
+          collateral,
+        }))
+        .filter(out => out.collateral === !validContract)
         .sort((a, b) => a.index - b.index);
 
       return {
@@ -2083,7 +2132,7 @@ export function createKoiosV2Adapter(config: KoiosV2Config): ProviderAdapter {
         depth: (tipHeight - txHeight + 1n).toString(),
         txBlock,
         txSlot,
-        validContract: info.valid_contract,
+        validContract,
         outputs,
       };
     }

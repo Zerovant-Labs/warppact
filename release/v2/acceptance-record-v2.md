@@ -1,6 +1,6 @@
 # WarpPact V2 Acceptance Record and Honest Limitations
 
-**Release State:** `IN_PROGRESS` (pre-M14 integration baseline; Preprod L3 live drills pending).
+**Release State:** `PREPROD_L3_CORE_VERIFIED` (Preprod L3 core + gateway + payroll transactions confirmed; `M14B` Docker Compose, `OP-01..OP-05`, and release merge pending).
 
 ## 1. Pinned Compiled V2 Validators (`blueprint/v2/registry.json`)
 
@@ -23,9 +23,10 @@ Marker token name hex: `575032` (`WP2`). Every validator fits under the `16384`-
 | Local Aiken contracts & V2 build | `PASS` (local checks) | 5 validators compiled; `npm run build` and `npm run build:v2` succeed locally. |
 | Web console V2 (`16` `/v2/*` routes) & Merchant CLI | `PASS` (unit + Playwright + mock Koios) | All 16 routes render (`M13B` 42/42 across M07/M13); live CIP-30/API mutations are wired for `vaults`, `policies`, `security` recovery, `activity` receipts, `settings` enroll, and `overview` vault readback; secondary action buttons on remaining tabs are view/bootstrap scoped pending backend wiring. |
 | Gateway V2 live CLI (`off-chain/gateway/src/v2/main.ts`) | `PASS` (local subprocess & dotted-asset tests) | `M05A/B` (`9/9`) and live subprocess `M05C` (`4/4`) pass with shared `deriveHmacKeys`, separate `WARPPACT_KOIOS_TOKEN(_FILE)`, `503 SINGLE_SOURCE_READ_ONLY` fail-closed readiness, DB `vault-scripts`, encrypted `keystore`, concurrent `delegate-pool`, and dotted/compact settlement asset normalization. Live Preprod run awaits `L3` partner execution. |
-| Live Preprod V2 drills (`M02`, `M06`, `M07`, `M10`, `M13`) | `NOT_RUN` | Requires Preprod `v2/guard` publish/register (`WARPPACT_GUARD_REF`), Gateway fixes, and human-signed Preprod CIP-30 + delegate txs. |
+| Live Preprod V2 drills (`M02`, `M06`, `M10`, `M13` core lifecycle) | `PASS` (confirmed on Cardano Preprod, `depth >= 3`) | Dual Blockfrost+Koios read/write verified (`5b354a3a...#0` `v2/guard` publish, `46300b3a...#0` `v2/core` publish for vault `8676113560168905b8a7c22cc276b9c3364e937765c16f11822bc6f2`), `Create` (`f0eb978a...`), `Fund` 100 tADA (`dadb9fed...`), `Configure` (`0eeeee4b...`), live HTTP Gateway `Pay` 2 tADA + 6 tADA over-cap `422 POLICY` refusal + idempotent replay (`af465f2b...`), `Revoke` (`37af3669...`) + post-revoke refusal (`POLICY_VIOLATION`), Gateway-OFF `Withdraw` 50 tADA (`7ea8276c...`), Gateway-OFF `Close` burning `WP2` (`a7cebed7...`), and M10 Payroll `CreateLock` (`f99e8158...`, script `7c0602c4c3c385ff30a2a04edbd2b1180850bff98a3c2520d4c2b618`) + `Claim` 3 tADA (`678dcf71...`). |
 | Live Preprod USDM payment | `NOT_RUN` | No verified Preprod USDM policy/faucet exists in this workspace; synthetic native-asset tests only. |
-| x402 Facilitator Settlement (`WARPPACT_FACILITATOR_URL`) | `INCOMPLETE` / `x402Available: false` | `merchant-main.ts` reports `x402Available: false` unless a facilitator URL is supplied; direct ADA fallback and merchant-operated order profiles work locally. |
+| x402 Facilitator Settlement (`WARPPACT_FACILITATOR_URL`) | `INCOMPLETE` / `x402Available: false` | `merchant-main.ts` reports `x402Available: false` unless a facilitator URL is supplied; local M07 merchant-operated order profiles and direct ADA fallback pass, and live Preprod gateway direct ADA settlement is confirmed (`af465f2b...`). |
+| Live Preprod `v2/rewards` & `v2/governance` transactions | `NOT_RUN` on Preprod (local checks pass) | M11 Rewards (`M11-prep`, `M11A`, `M11B`) and M12 Governance (`M12-prep`, `M12B`) pass local Aiken/off-chain suites; live Preprod transactions were scoped to core vault, guard, gateway, and payroll. Full Preprod tx hashes and slots are recorded in [`preprod-evidence-v2.json`](preprod-evidence-v2.json). |
 | Persistence runtime | `SQLite WAL` | Live `api-main.ts` and `gateway` use SQLite (`WAL`) with tenant-isolation triggers; PostgreSQL container in `deploy/v2/compose.yaml` is reserved/unconnected today (`001_init.sql`..`003_guards.sql` DDL only). |
 | M14 final reconciliation & clean-clone L4 review | `NOT_RUN` | `verification/v2/final/` will be populated only at `M14B`. |
 

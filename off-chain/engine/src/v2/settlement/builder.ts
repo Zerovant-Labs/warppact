@@ -164,6 +164,7 @@ export interface DelegateFundingProvider {
     readonly grantId: string;
     readonly delegateKeyHash: string;
   }): Promise<DelegatePoolSupply> | DelegatePoolSupply;
+  release?(refs: readonly string[]): void;
 }
 
 export type SignerRole = 'owner' | 'delegate' | 'recovery' | 'approval';
@@ -488,6 +489,7 @@ export interface SettlementEngine extends Engine {
   ): Promise<Witness>;
   assembleSignedTransaction(draft: Draft, witness: Witness): Promise<string>;
   observeDetailed(tx: string): Promise<DetailedObservation>;
+  releaseDraft?(draft: Draft): void;
 }
 
 function compactAssetMap(raw: Readonly<Record<string, string>>): Readonly<Record<string, string>> {
@@ -613,6 +615,14 @@ export function createSettlementEngine(rawConfig: SettlementEngineConfig): Settl
   const builtByBodyHash = new Map<string, BuiltRecord>();
   const trackedByTxId = new Map<string, { readonly ref: string; readonly validToSlot: string }>();
   const lastSeenByTxId = new Map<string, { readonly block: string | null; readonly slot: string | null; readonly rolledBack: boolean }>();
+  const reservedDelegateRefsByDraft = new WeakMap<Draft, readonly string[]>();
+
+  function releaseDraft(draft: Draft): void {
+    const refs = reservedDelegateRefsByDraft.get(draft);
+    if (!refs || refs.length === 0) return;
+    reservedDelegateRefsByDraft.delete(draft);
+    config.delegatePool?.release?.(refs);
+  }
 
   async function evalPolicy(
     account: string,
@@ -787,6 +797,33 @@ export function createSettlementEngine(rawConfig: SettlementEngineConfig): Settl
       meshParams: params,
       costModels,
     };
+  }
+
+  function computeChainAnchoredValidity(
+    tipSlot: bigint,
+    nowMs: bigint,
+    expiryMs: bigint | null
+  ): ReturnType<typeof computeValidityWindow> {
+    // Validate wall-clock drift against tipSlot first, then anchor invalidBefore at <= tipSlot to prevent OutsideValidityIntervalUTxO when local clock leads latest block slot.
+    computeValidityWindow({
+      era: config.era,
+      tipSlot,
+      nowMs,
+      expiryMs,
+      maxIntervalMs: MAX_PAY_INTERVAL_MS,
+    });
+    const zeroTime = parseUint63(config.era.zeroTimeMs, 'era.zeroTimeMs');
+    const zeroSlot = parseUint63(config.era.zeroSlot, 'era.zeroSlot');
+    const slotLen = parseUint63(config.era.slotLengthMs, 'era.slotLengthMs');
+    const tipMs = zeroTime + (tipSlot - zeroSlot) * slotLen;
+    const anchoredNowMs = nowMs > tipMs ? tipMs : nowMs;
+    return computeValidityWindow({
+      era: config.era,
+      tipSlot,
+      nowMs: anchoredNowMs,
+      expiryMs,
+      maxIntervalMs: MAX_PAY_INTERVAL_MS,
+    });
   }
 
   async function resolveContextForRead(read: Read, explicitScope?: Scope): Promise<CachedVaultContext> {
@@ -1041,10 +1078,10 @@ export function createSettlementEngine(rawConfig: SettlementEngineConfig): Settl
       });
     };
 
+    const leanFee = BigInt(rawParams.minFeeB) + 250_000n;
     try {
       externalSelection = selectForFee(initialFeeEstimate);
     } catch (err) {
-      const leanFee = BigInt(rawParams.minFeeB) + 250_000n;
       if (
         err instanceof SettlementError &&
         (err.reason === 'COIN_SELECTION_FAILED' || err.reason === 'MIN_ADA_VIOLATION') &&
@@ -1202,7 +1239,14 @@ export function createSettlementEngine(rawConfig: SettlementEngineConfig): Settl
 
     let built!: BuiltTx;
     try {
-      let feeOverride: bigint | undefined = initialFeeOverride;
+      const preEvalCeiling = worstCasePreEvalFee + 600_000n;
+      const shouldSeedMaxFee =
+        initialFeeOverride === undefined &&
+        params.action.name === 'Pay' &&
+        params.maxNetworkFee >= BigInt(rawParams.minFeeB) &&
+        params.maxNetworkFee <= preEvalCeiling;
+      let feeOverride: bigint | undefined = shouldSeedMaxFee ? params.maxNetworkFee : initialFeeOverride;
+      let tightenedFromMaxFee = false;
       for (let attempt = 0; attempt < 4; attempt += 1) {
         built = await builder.build(parts, {
           payer: { changeAddress: params.changeAddress, utxos: [] },
@@ -1223,9 +1267,6 @@ export function createSettlementEngine(rawConfig: SettlementEngineConfig): Settl
           vkeyWitnesses: params.signerKeyHashes.length,
           inputs: [...knownUtxos],
         });
-        if (parsedCheck.fee >= requiredFee) {
-          break;
-        }
         if (requiredFee > params.maxNetworkFee) {
           throw new SettlementError(
             'POLICY',
@@ -1233,10 +1274,23 @@ export function createSettlementEngine(rawConfig: SettlementEngineConfig): Settl
             `Required network fee ${requiredFee} exceeds ceiling ${params.maxNetworkFee}`
           );
         }
+        if (shouldSeedMaxFee && !tightenedFromMaxFee && parsedCheck.fee > requiredFee + 1_000n) {
+          tightenedFromMaxFee = true;
+          const nextTightFee = requiredFee + 500n;
+          feeOverride = nextTightFee <= params.maxNetworkFee ? nextTightFee : params.maxNetworkFee;
+          continue;
+        }
+        if (parsedCheck.fee >= requiredFee) {
+          break;
+        }
         feeOverride = requiredFee;
       }
     } catch (err) {
       if (err instanceof SettlementError) throw err;
+      const msg = err instanceof Error ? err.message : String(err);
+      if (params.action.name === 'Pay' && /below the transaction's minimum fee/i.test(msg) && params.maxNetworkFee < worstCasePreEvalFee + 600_000n) {
+        throw new SettlementError('POLICY', 'FEE_CEILING_EXCEEDED', msg);
+      }
       const code = err && typeof err === 'object' && 'code' in err ? String((err as Record<string, unknown>).code) : '';
       if (code === 'TX_TOO_LARGE') {
         throw new SettlementError('POLICY', 'TX_SIZE_EXCEEDED', 'Transaction exceeds protocol maxTxSize');
@@ -1491,13 +1545,7 @@ export function createSettlementEngine(rawConfig: SettlementEngineConfig): Settl
       throw new SettlementError('POLICY', 'POLICY_VIOLATION', 'Grant is inactive');
     }
 
-    const validityBounds = computeValidityWindow({
-      era: config.era,
-      tipSlot,
-      nowMs,
-      expiryMs: parseUint63(grant.end, 'grant.end'),
-      maxIntervalMs: MAX_PAY_INTERVAL_MS,
-    });
+    const validityBounds = computeChainAnchoredValidity(tipSlot, nowMs, parseUint63(grant.end, 'grant.end'));
 
     const ceilings = effectivePayCeilings(checkedReadState, grant.id, validIntent.merchant, validIntent.asset);
     const intentHash = options.intentHash ?? computeIntentHash(validIntent);
@@ -1544,6 +1592,7 @@ export function createSettlementEngine(rawConfig: SettlementEngineConfig): Settl
       }
     }
 
+    const usedDelegatePool = !options.delegateFunds && Boolean(config.delegatePool);
     const funds =
       options.delegateFunds ??
       (config.delegatePool
@@ -1557,98 +1606,112 @@ export function createSettlementEngine(rawConfig: SettlementEngineConfig): Settl
     if (!funds) {
       throw new SettlementError('POLICY', 'COIN_SELECTION_FAILED', 'Delegate operating funds and collateral are required');
     }
-    if (requirePaymentKeyAddress(funds.changeAddress, 0) !== grant.key) {
-      throw new SettlementError(
-        'POLICY',
-        'ROLE_BOUNDARY_VIOLATION',
-        'Delegate change address must be controlled by grant key'
-      );
+    const poolRefs = usedDelegatePool
+      ? [funds.collateralUtxo.ref, ...funds.feeUtxos.map(u => u.ref)]
+      : [];
+    let draft: Draft;
+    try {
+      if (requirePaymentKeyAddress(funds.changeAddress, 0) !== grant.key) {
+        throw new SettlementError(
+          'POLICY',
+          'ROLE_BOUNDARY_VIOLATION',
+          'Delegate change address must be controlled by grant key'
+        );
+      }
+      const merchant = checkedReadState.settings.merchants.find(m => m.id === validIntent.merchant);
+      if (merchant && parseAddress(merchant.addressData, 0).hex === parseAddress(funds.changeAddress, 0).hex) {
+        throw new SettlementError('POLICY', 'ROLE_BOUNDARY_VIOLATION', 'Merchant cannot share delegate fee address');
+      }
+
+      const built = await runMeshBuildAndVerify({
+        scope: ctx.scope,
+        descriptor: ctx.descriptor,
+        action: payAction,
+        role: 'delegate',
+        vaultInput: ctx.utxo,
+        prevState: checkedReadState,
+        nextState,
+        reserveIncrease: 0n,
+        feeCandidates: funds.feeUtxos,
+        collateralInput: funds.collateralUtxo,
+        changeAddress: funds.changeAddress,
+        signerKeyHashes: [...requiredSigners],
+        approvalSignerHashes,
+        requiredSignerKeyForFees: grant.key,
+        validityBounds,
+        payouts: accounting.payouts,
+        maxNetworkFee: ceilings.maxNetworkFee,
+        maxAttachment: ceilings.maxAttachment,
+        maxCollateral: ceilings.maxCollateral,
+        referenceScriptUtxo:
+          options.referenceScriptUtxo ?? ctx.descriptor.referenceScriptUtxo ?? config.referenceScriptUtxo,
+      });
+
+      const digest = computePreviewDigest({
+        ref: readInput.ref,
+        version: checkedReadState.version,
+        merchant: validIntent.merchant,
+        asset: validIntent.asset,
+        q: validIntent.q,
+        fee: formatUint63(fee, 'preview.fee'),
+        reserve: nextState.reserve,
+        networkFee: formatUint63(built.built.fee, 'preview.networkFee'),
+        attachment: formatUint63(built.attachment, 'preview.attachment'),
+        collateral: formatUint63(built.collateralAtRisk, 'preview.collateral'),
+        upper: validityBounds.upperMs.toString(),
+      });
+
+      const preview: Preview = parsePreview({
+        ref: readInput.ref,
+        version: checkedReadState.version,
+        q: validIntent.q,
+        fee: formatUint63(fee, 'preview.fee'),
+        reserve: nextState.reserve,
+        networkFee: formatUint63(built.built.fee, 'preview.networkFee'),
+        attachment: formatUint63(built.attachment, 'preview.attachment'),
+        collateral: formatUint63(built.collateralAtRisk, 'preview.collateral'),
+        upper: validityBounds.upperMs.toString(),
+        digest,
+      });
+      draft = { preview, bodyHex: built.bodyHex, bodyHash: built.bodyHash };
+      if (poolRefs.length > 0) {
+        reservedDelegateRefsByDraft.set(draft, poolRefs);
+      }
+
+      recordBuiltTx({
+        draft,
+        unsignedTxHex: built.built.tx,
+        unsignedWitnessSetHex: built.witnessSetHex,
+        nonKeyWitnessEntries: built.nonKeyEntries,
+        actionName: 'Pay',
+        role: 'delegate',
+        requiredSignerHashes: [...requiredSigners],
+        approvalSignerHashes,
+        ref: readInput.ref,
+        validToSlot: validityBounds.untilSlot.toString(),
+        upperMs: validityBounds.upperMs,
+        maxTxSize: built.maxTxSize,
+        knownUtxos: built.knownUtxos,
+      });
+
+      return {
+        draft,
+        unsignedTxHex: built.built.tx,
+        nextState,
+        action: payAction,
+        role: 'delegate',
+        requiredSignerHashes: [...requiredSigners],
+        validToSlot: validityBounds.untilSlot.toString(),
+        upperMs: validityBounds.upperMs.toString(),
+        changeAddress: funds.changeAddress,
+        payouts: accounting.payouts,
+      };
+    } catch (err) {
+      if (poolRefs.length > 0) {
+        config.delegatePool?.release?.(poolRefs);
+      }
+      throw err;
     }
-    const merchant = checkedReadState.settings.merchants.find(m => m.id === validIntent.merchant);
-    if (merchant && parseAddress(merchant.addressData, 0).hex === parseAddress(funds.changeAddress, 0).hex) {
-      throw new SettlementError('POLICY', 'ROLE_BOUNDARY_VIOLATION', 'Merchant cannot share delegate fee address');
-    }
-
-    const built = await runMeshBuildAndVerify({
-      scope: ctx.scope,
-      descriptor: ctx.descriptor,
-      action: payAction,
-      role: 'delegate',
-      vaultInput: ctx.utxo,
-      prevState: checkedReadState,
-      nextState,
-      reserveIncrease: 0n,
-      feeCandidates: funds.feeUtxos,
-      collateralInput: funds.collateralUtxo,
-      changeAddress: funds.changeAddress,
-      signerKeyHashes: [...requiredSigners],
-      approvalSignerHashes,
-      requiredSignerKeyForFees: grant.key,
-      validityBounds,
-      payouts: accounting.payouts,
-      maxNetworkFee: ceilings.maxNetworkFee,
-      maxAttachment: ceilings.maxAttachment,
-      maxCollateral: ceilings.maxCollateral,
-      referenceScriptUtxo:
-        options.referenceScriptUtxo ?? ctx.descriptor.referenceScriptUtxo ?? config.referenceScriptUtxo,
-    });
-
-    const digest = computePreviewDigest({
-      ref: readInput.ref,
-      version: checkedReadState.version,
-      merchant: validIntent.merchant,
-      asset: validIntent.asset,
-      q: validIntent.q,
-      fee: formatUint63(fee, 'preview.fee'),
-      reserve: nextState.reserve,
-      networkFee: formatUint63(built.built.fee, 'preview.networkFee'),
-      attachment: formatUint63(built.attachment, 'preview.attachment'),
-      collateral: formatUint63(built.collateralAtRisk, 'preview.collateral'),
-      upper: validityBounds.upperMs.toString(),
-    });
-
-    const preview: Preview = parsePreview({
-      ref: readInput.ref,
-      version: checkedReadState.version,
-      q: validIntent.q,
-      fee: formatUint63(fee, 'preview.fee'),
-      reserve: nextState.reserve,
-      networkFee: formatUint63(built.built.fee, 'preview.networkFee'),
-      attachment: formatUint63(built.attachment, 'preview.attachment'),
-      collateral: formatUint63(built.collateralAtRisk, 'preview.collateral'),
-      upper: validityBounds.upperMs.toString(),
-      digest,
-    });
-    const draft: Draft = { preview, bodyHex: built.bodyHex, bodyHash: built.bodyHash };
-
-    recordBuiltTx({
-      draft,
-      unsignedTxHex: built.built.tx,
-      unsignedWitnessSetHex: built.witnessSetHex,
-      nonKeyWitnessEntries: built.nonKeyEntries,
-      actionName: 'Pay',
-      role: 'delegate',
-      requiredSignerHashes: [...requiredSigners],
-      approvalSignerHashes,
-      ref: readInput.ref,
-      validToSlot: validityBounds.untilSlot.toString(),
-      upperMs: validityBounds.upperMs,
-      maxTxSize: built.maxTxSize,
-      knownUtxos: built.knownUtxos,
-    });
-
-    return {
-      draft,
-      unsignedTxHex: built.built.tx,
-      nextState,
-      action: payAction,
-      role: 'delegate',
-      requiredSignerHashes: [...requiredSigners],
-      validToSlot: validityBounds.untilSlot.toString(),
-      upperMs: validityBounds.upperMs.toString(),
-      changeAddress: funds.changeAddress,
-      payouts: accounting.payouts,
-    };
   }
 
   async function buildAction(opts: BuildActionOptions): Promise<BuiltSettlementResult> {
@@ -1672,13 +1735,7 @@ export function createSettlementEngine(rawConfig: SettlementEngineConfig): Settl
     }
     const nowMs = opts.nowMs ?? clock();
     const { tipSlot } = await getBuildContext(nowMs);
-    const validityBounds = computeValidityWindow({
-      era: config.era,
-      tipSlot,
-      nowMs,
-      expiryMs: null,
-      maxIntervalMs: MAX_PAY_INTERVAL_MS,
-    });
+    const validityBounds = computeChainAnchoredValidity(tipSlot, nowMs, null);
 
     const reserveIncrease = opts.reserveIncrease ?? 0n;
     const isCreate = opts.action.name === 'Create';
@@ -2313,5 +2370,6 @@ export function createSettlementEngine(rawConfig: SettlementEngineConfig): Settl
     submit,
     observe,
     observeDetailed,
+    releaseDraft,
   };
 }

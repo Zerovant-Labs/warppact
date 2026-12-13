@@ -41,7 +41,8 @@ export function toSettlementMeshUtxo(utxo: ProviderUtxo): Utxo {
   };
   for (const [unit, qty] of Object.entries(utxo.assets)) {
     const q = parsePositiveUint63(qty, `utxo.assets[${unit}]`);
-    value[unit] = q;
+    const compact = unit.includes('.') ? unit.replace('.', '') : unit;
+    value[compact] = (value[compact] ?? 0n) + q;
   }
   return toUtxo({
     txHash: utxo.txHash,
