@@ -25,8 +25,10 @@ export {
   DEFAULT_MIGRATIONS_DIR,
   TENANT_SCOPED_TABLES,
   applyPgMigrations,
+  assertPgParameterizedSql,
   loadMigrations,
   validatePgMigrations,
+  verifyPgMigrationParity,
 } from './migrations.ts';
 export type {
   DbAdapter,
@@ -34,6 +36,7 @@ export type {
   DbSession,
   MigrationFile,
   MigrationValidationReport,
+  PgParityReport,
   TenantScope,
 } from './migrations.ts';
 
@@ -70,6 +73,7 @@ export {
   WALLET_VERBS,
   assertAgentStatus,
   authenticateCredential,
+  deriveAgentScope,
   normalizeWalletVerb,
   parseJsonColumn,
   provisionCredential,
@@ -89,32 +93,66 @@ export {
 export type { CursorScope, PageResult } from './pagination.ts';
 
 export {
+  HUMAN_PAGES,
+  advanceCanonicalBlock,
+  assertHumanPage,
+  cancelProposal,
+  castProposalVote,
   claimDueJobs,
   completeJob,
   createOrganizationPort,
+  createOutboxRelayRunner,
+  createProposal,
   enqueueJob,
+  executeProposal,
+  exportJournalCsv,
   listAgents,
+  listJournalReport,
+  listOrgPage,
   listProjections,
+  listProposals,
+  listVaultExpenses,
   listVaults,
+  rebuildVaultSnapshot,
+  recordJournalLegs,
+  recordPolicySnapshot,
+  registerMerchant,
   relayOutboxBatch,
+  rollbackToCommonParent,
+  rotateVaultOwners,
+  upsertOrgPageMetadata,
 } from './projection.ts';
 export type {
   AgentItem,
+  HumanPage,
   JobRecord,
   JobStatus,
+  JournalRow,
   OrgPortOptions,
   OutboxEvent,
+  OutboxRelayReport,
+  OutboxRelayRunnerOptions,
+  PageMetadataItem,
   ProjectionItem,
+  RollbackReport,
   VaultItem,
+  VaultSnapshotAsset,
+  VaultSnapshotSummary,
 } from './projection.ts';
 
 export {
   authenticateHumanHeader,
+  authenticateInternalHeader,
   createOrgRouter,
   issueHumanToken,
+  issueInternalToken,
 } from './http.ts';
 export type {
+  InternalTokenScopeConstraint,
   OrgHttpRequest,
   OrgHttpResponse,
   OrgRouterOptions,
 } from './http.ts';
+
+export { createOrgHttpServer } from './server.ts';
+export type { OrgHttpServerOptions, OrgServerHandle } from './server.ts';

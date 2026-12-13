@@ -147,3 +147,20 @@ CREATE TRIGGER job_replay_guard_trg
   BEFORE UPDATE ON job
   FOR EACH ROW
   EXECUTE FUNCTION warppact_guard_job_replay();
+
+CREATE OR REPLACE FUNCTION warppact_guard_page_metadata_version()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF NEW.version <= OLD.version THEN
+    RAISE EXCEPTION 'PAGE_METADATA_VERSION_REGRESSION: % -> %', OLD.version, NEW.version;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER page_metadata_version_monotonic_trg
+  BEFORE UPDATE ON page_metadata
+  FOR EACH ROW
+  EXECUTE FUNCTION warppact_guard_page_metadata_version();

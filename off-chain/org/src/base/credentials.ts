@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import type { Scope } from '@warppact/contracts-v2';
 import {
   assertHex32,
   assertKeyHex,
@@ -562,6 +563,96 @@ export async function authenticateCredential(
     );
 
     return {
+      credentialId: credId,
+      status,
+      grant,
+      verbs: verbRows.map((r) => r.verb as WalletVerb),
+    };
+  });
+}
+
+export async function deriveAgentScope(
+  db: DbAdapter,
+  tenantInput: TenantScope,
+  accountInput: string,
+  authorizationHeader: unknown,
+  pepper: Uint8Array,
+  clock: () => bigint = () => BigInt(Date.now()),
+): Promise<{
+  scope: Scope;
+  credentialId: string;
+  status: AgentStatus;
+  grant: Grant;
+  verbs: readonly WalletVerb[];
+}> {
+  const tenant = validateTenantScope(tenantInput);
+  const account = assertKeyHex(accountInput, 'account');
+
+  const match = typeof authorizationHeader === 'string' ? CRED_TOKEN_RE.exec(authorizationHeader) : null;
+  if (!match) {
+    throw new OrgError('AUTH', 'Valid agent bearer credential required');
+  }
+  const fullToken = match[1];
+  const credId = match[2];
+  const presentedHash = hmacSha256Hex(pepper, 'agent-credential', fullToken);
+  const nowMs = clock();
+
+  return db.withTenantTx(tenant, async (tx) => {
+    const row = await tx.queryOne<{
+      account: string;
+      principal_id: string;
+      hash: string;
+      cred_expiry: number | string | bigint;
+      revoked: number | boolean;
+      agent_status: string;
+      agent_expiry: number | string | bigint;
+      grant_record: string | Grant;
+    }>(
+      `SELECT c.account, c.principal_id, c.hash, c.expiry AS cred_expiry, c.revoked,
+              a.status AS agent_status, a.expiry AS agent_expiry, a.grant_record
+       FROM credential c
+       JOIN agent a
+         ON a.org_id = c.org_id
+        AND a.network = c.network
+        AND a.account = c.account
+        AND a.principal_id = c.principal_id
+       WHERE c.org_id = $1 AND c.network = $2 AND c.id = $3`,
+      [tenant.org, tenant.network, credId],
+    );
+
+    const zeroHex = '0'.repeat(64);
+    const hashOk = timingSafeEqualHex(presentedHash, row ? row.hash : zeroHex);
+    const revoked = row ? row.revoked === true || row.revoked === 1 : true;
+    const credValid = row !== null && hashOk && !revoked && BigInt(row.cred_expiry) > nowMs;
+    if (!credValid) {
+      throw new OrgError('AUTH', 'Credential is invalid, expired, or revoked');
+    }
+
+    if (row.account !== account) {
+      throw new OrgError('SCOPE', 'Agent credential is not scoped to target vault');
+    }
+
+    const status = assertAgentStatus(row.agent_status);
+    if (status !== 'active') {
+      throw new OrgError('SCOPE', `Agent status ${status} is not active`);
+    }
+    if (BigInt(row.agent_expiry) <= nowMs) {
+      throw new OrgError('SCOPE', 'Agent registration has expired');
+    }
+
+    const grant = validateGrantRecord(parseJsonColumn<unknown>(row.grant_record));
+    const verbRows = await tx.query<{ verb: string }>(
+      'SELECT verb FROM agent_verb WHERE org_id = $1 AND network = $2 AND account = $3 AND principal_id = $4 ORDER BY verb ASC',
+      [tenant.org, tenant.network, row.account, row.principal_id],
+    );
+
+    return {
+      scope: {
+        network: tenant.network,
+        org: tenant.org,
+        account: row.account,
+        principal: row.principal_id,
+      },
       credentialId: credId,
       status,
       grant,

@@ -368,3 +368,18 @@ CREATE INDEX job_status_due_idx
 
 CREATE INDEX job_tenant_status_due_idx
   ON job(org_id, network, status, due);
+
+CREATE TABLE page_metadata (
+  org_id UUID NOT NULL,
+  network TEXT NOT NULL,
+  page TEXT NOT NULL,
+  id TEXT NOT NULL,
+  version BIGINT NOT NULL,
+  record JSONB NOT NULL,
+  PRIMARY KEY (org_id, network, page, id),
+  FOREIGN KEY (org_id, network) REFERENCES org(org_id, network) ON DELETE RESTRICT,
+  CHECK (page IN ('members','vaults','agents','merchants','overview','treasury','policies','analytics','reports','security','settings','commerce','payroll','campaigns','governance','activity','developer')),
+  CHECK (char_length(btrim(id)) BETWEEN 1 AND 128),
+  CHECK (version >= 0),
+  CHECK (jsonb_typeof(record) = 'object')
+);

@@ -31,7 +31,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
   journal,
   projection,
   inbox,
-  job
+  job,
+  page_metadata
 TO warppact_service;
 
 GRANT SELECT, INSERT, UPDATE ON cursor, block_map TO warppact_service;
@@ -289,6 +290,19 @@ CREATE POLICY inbox_tenant_isolation ON inbox
 ALTER TABLE job ENABLE ROW LEVEL SECURITY;
 ALTER TABLE job FORCE ROW LEVEL SECURITY;
 CREATE POLICY job_tenant_isolation ON job
+  FOR ALL
+  USING (
+    org_id = NULLIF(current_setting('app.org_id', true), '')::uuid
+    AND network = NULLIF(current_setting('app.network', true), '')
+  )
+  WITH CHECK (
+    org_id = NULLIF(current_setting('app.org_id', true), '')::uuid
+    AND network = NULLIF(current_setting('app.network', true), '')
+  );
+
+ALTER TABLE page_metadata ENABLE ROW LEVEL SECURITY;
+ALTER TABLE page_metadata FORCE ROW LEVEL SECURITY;
+CREATE POLICY page_metadata_tenant_isolation ON page_metadata
   FOR ALL
   USING (
     org_id = NULLIF(current_setting('app.org_id', true), '')::uuid

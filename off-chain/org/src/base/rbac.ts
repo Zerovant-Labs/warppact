@@ -457,6 +457,13 @@ export async function updateVaultVersionCas(
     if (changed !== 1) {
       throw new OrgError('CONFLICT', 'Vault version compare-and-swap failed');
     }
+    if (BigInt(nextVersion) > BigInt(expectedVersion)) {
+      await tx.execute(
+        `UPDATE proposal SET status = 'invalidated'
+         WHERE org_id = $1 AND network = $2 AND account = $3 AND status IN ('open', 'approved')`,
+        [tenant.org, tenant.network, account],
+      );
+    }
   });
 
   return { account, version: nextVersion };
