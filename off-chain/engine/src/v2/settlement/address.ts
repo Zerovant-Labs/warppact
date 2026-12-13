@@ -250,6 +250,14 @@ export function enterpriseScriptAddress(scriptHash: string, networkId: 0 | 1 = 0
   return parseAddress(addr.toBytes().toLowerCase(), networkId);
 }
 
+/** Bech32 reward address of a script stake credential (header nibble 1111). */
+export function scriptRewardAddress(scriptHash: string, networkId: 0 | 1 = 0): string {
+  if (!HASH28_RE.test(scriptHash)) {
+    throw new SettlementError('INVALID', 'INVALID_ADDRESS', 'Expected 28-byte lowercase hex script hash');
+  }
+  return cst.Address.fromBytes(`f${networkId}${scriptHash}`).toBech32();
+}
+
 export function requirePaymentKeyAddress(address: string, expectedNetworkId: 0 | 1 = 0): string {
   const parsed = parseAddress(address, expectedNetworkId);
   if (parsed.paymentCredential.type !== 'key') {

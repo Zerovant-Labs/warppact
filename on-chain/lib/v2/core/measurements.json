@@ -17,17 +17,19 @@
   },
   "compiledScript": {
     "validatorTitle": "v2/core.core.spend",
-    "unparameterizedHash": "df16ec45327c992907d4ad4c130e5486d153b3117d3b5a9cb867f75d",
-    "unparameterizedBytes": 27360,
-    "parameterizedSampleBytes": 27481
+    "unparameterizedHash": "484b2642be35fbe05206b2e2ac5ffd394cdc697eca8f734fc23bce8a",
+    "unparameterizedBytes": 15383,
+    "parameterizedSampleBytes": 15506,
+    "guardHash": "4b5269970ac874320bbb889182bb37992995b13b9fb8ece5a66e8003",
+    "guardBytes": 7251
   },
   "aikenUnitMeasurements": {
     "v2CoreSpendWorstAdmission60CountersInclTestSetup": {
       "test": "m03b_core_spend_worst_admission_ok",
-      "mem": 12635228,
-      "cpu": 4925985987,
-      "memPctRaw": 90.25,
-      "cpuPctRaw": 49.26
+      "mem": 5252130,
+      "cpu": 2166099055,
+      "memPctRaw": 37.52,
+      "cpuPctRaw": 21.66
     },
     "v2CoreSpendWorstAdmissionDatumSetupBaseline": {
       "test": "m03b_core_spend_worst_admission_datum_size_ok",
@@ -36,38 +38,43 @@
     },
     "v2CoreTestWorstAdmission15CountersInclSetup": {
       "test": "m03b_worst_admission_15_counters_pay_budget",
-      "mem": 8154867,
-      "cpu": 3984581142,
-      "memPctRaw": 58.25,
-      "cpuPctRaw": 39.85
+      "mem": 2733378,
+      "cpu": 2036875914,
+      "memPctRaw": 19.52,
+      "cpuPctRaw": 20.37
     },
     "v2CoreTestWorstAdmission60CountersInclSetup": {
       "test": "m03b_worst_admission_60_counters_pay_budget",
-      "mem": 13269078,
-      "cpu": 6628483320,
+      "mem": 6101588,
+      "cpu": 3946525342,
       "setupBaselineTest": "m03b_setup_only_60_counters_baseline",
       "setupMem": 1408082,
       "setupCpu": 1911649021,
-      "netMem": 11860996,
-      "netCpu": 4716834299,
-      "netMemPct": 84.72,
-      "netCpuPct": 47.17
+      "netMem": 4693506,
+      "netCpu": 2034876321,
+      "netMemPct": 33.53,
+      "netCpuPct": 20.35
     }
   },
   "scalusRefScriptPay60Counters": {
-    "txBytes": 8156,
-    "feeLovelace": 1931336,
-    "mem": 11384324,
-    "cpu": 4559158699,
-    "memPct": 81.32,
-    "cpuPct": 45.59
+    "txBytes": 8152,
+    "feeLovelace": 1119681,
+    "mem": 3984482,
+    "cpu": 1796594258,
+    "memPct": 28.46,
+    "cpuPct": 17.97
   },
-  "waveBBlockers": [
-    {
-      "id": "BLK-M03B-SCRIPT-SIZE",
-      "severity": "high",
-      "summary": "Compiled v2/core.core script is 27360 bytes unparameterized (27481 bytes parameterized), exceeding Conway maxTxSize 16384 bytes for inline deployment or reference-script upload.",
-      "impact": "Post-deployment transactions referencing the script UTxO fit easily (Pay with 60 counters is 8156 bytes, 81.32% mem, 45.59% cpu), but the initial deploy/create transaction cannot fit inside 16384-byte Preprod maxTxSize without devnet maxTxSize >= 32768 (S1) or validator split/compression before L3 Preprod."
-    }
-  ]
+  "waveBBlockers": [],
+  "scalusRefScriptConfigureWorstCase": {
+    "txBytes": 11198,
+    "mem": 13789600,
+    "cpu": 4948056061,
+    "memPct": 98.5,
+    "cpuPct": 49.48
+  },
+  "signedDeploymentTxBytes": {
+    "core": 15750,
+    "guard": 7498,
+    "governance": 16231
+  }
 }

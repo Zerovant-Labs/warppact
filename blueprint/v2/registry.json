@@ -1,14 +1,14 @@
 {
   "artifacts": [
     {
-      "hash": "df16ec45327c992907d4ad4c130e5486d153b3117d3b5a9cb867f75d",
+      "hash": "484b2642be35fbe05206b2e2ac5ffd394cdc697eca8f734fc23bce8a",
       "name": "v2/core",
       "parameters": [
         "genesis32",
         "seed",
         "initial_owners_hash32"
       ],
-      "sizeBytes": 27360,
+      "sizeBytes": 15383,
       "titles": [
         "v2/core.core.mint",
         "v2/core.core.spend",
@@ -16,18 +16,29 @@
       ]
     },
     {
-      "hash": "bd66f59ab0256faa925ad6c3e075428210d0e7c84b1a48101c1f08a8",
+      "hash": "358d4dea566004408e207e939aa173db754908c151a49fad5f5bbaf3",
       "name": "v2/governance",
       "parameters": [
         "genesis32",
         "seed",
         "initial_owners_hash32"
       ],
-      "sizeBytes": 21800,
+      "sizeBytes": 15864,
       "titles": [
         "v2/governance.governance.mint",
         "v2/governance.governance.spend",
         "v2/governance.governance.else"
+      ]
+    },
+    {
+      "hash": "4b5269970ac874320bbb889182bb37992995b13b9fb8ece5a66e8003",
+      "name": "v2/guard",
+      "parameters": [],
+      "sizeBytes": 7251,
+      "titles": [
+        "v2/guard.guard.withdraw",
+        "v2/guard.guard.publish",
+        "v2/guard.guard.else"
       ]
     },
     {

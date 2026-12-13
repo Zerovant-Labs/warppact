@@ -185,10 +185,10 @@ function makeEdState(k1, k2, k3, r1, r2, r3) {
 test('C-V2-13: Aiken v2/governance checks, Plutus V3 blueprint, and strict tsc compilation pass with zero warnings', () => {
   const checkRes = runAiken(['check', '-m', 'v2/governance']);
   const report = JSON.parse(checkRes.stdout);
-  assert.equal(report.summary.total, 18);
-  assert.equal(report.summary.passed, 18);
+  assert.ok(report.summary.total >= 45);
+  assert.equal(report.summary.passed, report.summary.total);
   assert.equal(report.summary.failed, 0);
-  assert.match(checkRes.stderr, /Summary\s+18 checks,\s*0 errors,\s*0 warnings/);
+  assert.match(checkRes.stderr, /Summary\s+\d+ checks,\s*0 errors,\s*0 warnings/);
 
   runAiken(['build']);
   const plutus = JSON.parse(readFileSync(path.join(onChainDir, 'plutus.json'), 'utf8'));
@@ -470,6 +470,10 @@ test('C-BIZ-07 & C-V2-13: 2-of-3 Ed25519 governance, DAO Configure, approvalOwne
   // 3,000,000 at 25 bps = 7,500 fee, 3,007,500 debited from 10,000,000 -> 6,992,500
   assert.equal(payBundle.nextState.balances[0].principal, '6992500');
   assert.equal(payBundle.nextState.balances[0].accrued, '7500');
+  assert.deepEqual(
+    payBundle.nextState.counters.map((c) => [c.scope, c.kind, c.spent, c.count]),
+    [['0', '0', '3007500', '1'], ['1', '0', '3007500', '1'], ['2', '0', '3007500', '1']],
+  );
 
   coord.commitExecutedProposal({
     digest: payProp.digest,
@@ -548,7 +552,8 @@ test('C-BIZ-07 & C-INV-13: delayed recovery Start, timelock gating, Finish grant
   });
   assert.equal(startPlan.gatewayRequired, false);
   assert.equal(startPlan.nextState.nonce, '1');
-  assert.equal(startPlan.nextState.version, '0');
+  assert.equal(startPlan.nextState.version, '1');
+  assert.equal(startPlan.nextState.paused, true);
   assert.deepEqual(startPlan.nextState.pending, { newOwners: recoveredOwners, startMs: '1000000' });
   const readyAt = 1000000n + DEFAULT_RECOVERY_DELAY_MS;
   assert.equal(startPlan.readyAtMs, String(readyAt));
@@ -620,7 +625,8 @@ test('C-BIZ-07 & C-INV-13: delayed recovery Start, timelock gating, Finish grant
     validityUpperMs: String(readyAt + 60_000n),
     expiryMs: String(readyAt + 120_000n),
   });
-  assert.equal(finishPlan.nextState.version, '1');
+  assert.equal(finishPlan.nextState.version, '2');
+  assert.equal(finishPlan.nextState.paused, false);
   assert.equal(finishPlan.nextState.nonce, '2');
   assert.deepEqual(finishPlan.nextState.owners, recoveredOwners);
   assert.equal(finishPlan.nextState.pending, null);
@@ -652,6 +658,8 @@ test('C-BIZ-07 & C-INV-13: delayed recovery Start, timelock gating, Finish grant
   });
   assert.equal(cancelPlan.nextState.pending, null);
   assert.equal(cancelPlan.nextState.nonce, '2');
+  assert.equal(cancelPlan.nextState.version, '2');
+  assert.equal(cancelPlan.nextState.paused, false);
 
   assert.throws(
     () =>

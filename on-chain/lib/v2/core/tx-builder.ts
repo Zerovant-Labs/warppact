@@ -177,9 +177,15 @@ interface MeshTransactionModule {
   mint: {
     plutus(params: Record<string, unknown>): CoreTxPart;
   };
+  withdrawal: {
+    plutus(params: Record<string, unknown>): CoreTxPart;
+  };
   output(params: Record<string, unknown>): CoreTxPart;
   guard: {
     pubKey(params: { keyHash: string }): CoreTxPart;
+  };
+  certificate: {
+    legacyStakeRegistration(params: Record<string, unknown>): CoreTxPart;
   };
   validity(params: Record<string, unknown>): CoreTxPart;
   keySigner(keyHex: string): unknown;
@@ -239,6 +245,17 @@ export type CoreBlueprintInfo = {
   compiledBytes: number;
 };
 
+/**
+ * The parameterless `v2/guard` withdrawal script. Create and Configure run it
+ * next to the vault script to check the settings and grants of the new state.
+ * Its stake credential must be registered once per network.
+ */
+export type CoreGuardScript = {
+  compiledCode: string;
+  scriptHash: string;
+  scriptBytes: number;
+};
+
 export type AppliedCoreValidator = {
   params: CoreParams;
   parameterCbor: {
@@ -252,6 +269,7 @@ export type AppliedCoreValidator = {
   vaultId: string;
   enterpriseAddress: string;
   scriptBytes: number;
+  guard: CoreGuardScript;
   method: 'aiken-cli' | 'mesh-cst';
 };
 
@@ -260,6 +278,7 @@ export type CoreTxConfig = {
   params?: CoreProtocolParams;
   costModels?: number[][];
   referenceScriptUtxo?: CoreUtxoInput;
+  guardReferenceScriptUtxo?: CoreUtxoInput;
   after?: CoreBuiltTx | readonly CoreBuiltTx[];
   knownUtxos?: readonly CoreUtxoInput[];
   evaluate?: boolean;
@@ -418,6 +437,28 @@ export function loadCoreBlueprint(plutusJsonPath: string = DEFAULT_PLUTUS_JSON_P
   };
 }
 
+export function loadCoreGuard(plutusJsonPath: string = DEFAULT_PLUTUS_JSON_PATH): CoreGuardScript {
+  const bp = JSON.parse(fs.readFileSync(plutusJsonPath, 'utf8')) as {
+    validators?: Array<{ title: string; hash: string; compiledCode: string }>;
+  };
+  const entry = (bp.validators ?? []).find((v) => v.title === 'v2/guard.guard.withdraw');
+  if (!entry) {
+    throw new Error(`Missing v2/guard.guard.withdraw in ${plutusJsonPath}`);
+  }
+  const compiledCode = meshCst.normalizePlutusScript(entry.compiledCode, 'DoubleCBOR');
+  const scriptHash = meshCst.deserializePlutusScript(compiledCode, 'V3').hash().toString();
+  if (scriptHash !== entry.hash) {
+    throw new Error(`Guard hash mismatch: ${entry.hash} vs ${scriptHash}`);
+  }
+  return { compiledCode, scriptHash, scriptBytes: compiledCode.length / 2 };
+}
+
+/** Plutus Data CBOR of the guard redeemer: the vault script hash. */
+export function encodeGuardRedeemer(vaultScriptHash: string): string {
+  const h = assertHexBytes(vaultScriptHash, 28, 'vaultScriptHash');
+  return String(meshCst.PlutusData.newBytes(Buffer.from(h, 'hex')).toCbor());
+}
+
 export function encodeCoreParameters(params: CoreParams): {
   genesis32: string;
   seed: string;
@@ -537,6 +578,7 @@ export function applyCoreBlueprintParams(
     vaultId: vaultId(scriptHash),
     enterpriseAddress: bech32,
     scriptBytes: compiledCode.length / 2,
+    guard: loadCoreGuard(bp.plutusJsonPath),
     method,
   };
 }
@@ -591,6 +633,21 @@ function scriptSourceFor(applied: AppliedCoreValidator, config?: CoreTxConfig): 
     code: applied.compiledCode,
     version: 'V3',
   };
+}
+
+/** The zero withdrawal that makes `v2/guard` check the next state of `applied`. */
+function guardWithdrawal(applied: AppliedCoreValidator, config?: CoreTxConfig): CoreTxPart {
+  return meshTx.withdrawal.plutus({
+    script: config?.guardReferenceScriptUtxo
+      ? {
+          reference: config.guardReferenceScriptUtxo,
+          scriptHash: applied.guard.scriptHash,
+          version: 'V3',
+        }
+      : { code: applied.guard.compiledCode, version: 'V3' },
+    amount: 0n,
+    redeemer: { data: { type: 'CBOR', content: encodeGuardRedeemer(applied.scriptHash) } },
+  });
 }
 
 function buildOptionsFor(payer: CorePayer, config?: CoreTxConfig): Record<string, unknown> {
@@ -654,6 +711,47 @@ function addUniqueGuards(parts: CoreTxPart[], keyHashes: readonly string[]): voi
   }
 }
 
+/** Publish one compiled script in an output other transactions can reference. */
+export async function buildDeployScriptTx(args: {
+  compiledCode: string;
+  holderAddress: string;
+  payer: CorePayer;
+  config?: CoreTxConfig;
+}): Promise<CoreBuiltTx> {
+  const builder = createTxBuilder({ params: CONWAY_CORE_PROTOCOL_PARAMS, ...args.config });
+  return builder.build(
+    [
+      meshTx.output({
+        address: args.holderAddress,
+        value: {},
+        scriptRef: { code: args.compiledCode, version: 'V3' },
+        label: 'script',
+      }),
+    ],
+    buildOptionsFor(args.payer, args.config),
+  );
+}
+
+/**
+ * Register the stake credential of `v2/guard`. Needed once per network: the
+ * ledger rejects a withdrawal from an unregistered credential.
+ */
+export async function buildRegisterGuardTx(args: {
+  guard: CoreGuardScript;
+  payer: CorePayer;
+  config?: CoreTxConfig;
+}): Promise<CoreBuiltTx> {
+  const builder = createTxBuilder({ params: CONWAY_CORE_PROTOCOL_PARAMS, ...args.config });
+  return builder.build(
+    [
+      meshTx.certificate.legacyStakeRegistration({
+        stake: { type: 'SCRIPT', value: args.guard.scriptHash },
+      }),
+    ],
+    buildOptionsFor(args.payer, args.config),
+  );
+}
+
 export async function buildCreateTx(args: {
   applied: AppliedCoreValidator;
   state: State;
@@ -701,6 +799,7 @@ export async function buildCreateTx(args: {
       datum: { type: 'inline', data: { type: 'CBOR', content: datumHex } },
       label: 'vault',
     }),
+    guardWithdrawal(args.applied, args.config),
   ];
   addUniqueGuards(parts, args.signerKeyHashes ?? [validState.owners.keys[0]]);
 
@@ -770,6 +869,7 @@ async function buildSpendStateTx(args: {
       label: 'vault',
     }),
     ...(args.extraOutputs ?? []),
+    ...(args.action.name === 'Configure' ? [guardWithdrawal(args.applied, args.config)] : []),
   ];
   addUniqueGuards(parts, args.signerKeyHashes);
   if (args.validityFromMs !== undefined || args.validityUntilMs !== undefined) {

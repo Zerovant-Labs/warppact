@@ -1,5 +1,7 @@
 # @warppact/sdk
 
+V2 client, CLI and MCP server: import `@warppact/sdk/v2`, guide in [src/v2/README.md](src/v2/README.md). The rest of this file describes V1.
+
 Owner E05, WP-PLAN-R2. Typed client for the WarpPact agent API on loopback. It carries one scoped bearer token and holds no key: it cannot sign, administer an account or reach the chain.
 
 Status: the MCP server and SDK are live-verified on Preprod for the direct ADA fallback only (G6). x402 commerce is incomplete (P0-07).

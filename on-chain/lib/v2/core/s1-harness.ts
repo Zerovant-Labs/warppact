@@ -77,6 +77,7 @@ export type S1VerificationOptions = {
   params?: CoreProtocolParams;
   costModels?: number[][];
   referenceScriptUtxo?: CoreUtxoInput;
+  guardReferenceScriptUtxo?: CoreUtxoInput;
   genesis32?: string;
   nowMs?: number;
   seedUtxo?: CoreUtxoInput;
@@ -268,6 +269,9 @@ export async function runS1CoreVerification(
     params,
     costModels,
     ...(options?.referenceScriptUtxo ? { referenceScriptUtxo: options.referenceScriptUtxo } : {}),
+    ...(options?.guardReferenceScriptUtxo
+      ? { guardReferenceScriptUtxo: options.guardReferenceScriptUtxo }
+      : {}),
     ...(options?.submitAndConfirm ? {} : { after: [...afterChain] }),
   });
 
