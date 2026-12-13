@@ -1727,7 +1727,7 @@ test('C-FIX-02..05, 08 / C-GAP-09, 12 / C-BIZ-08: Playwright Chromium headless E
   await page.waitForSelector('#wp-v2-recovery-execute:not([disabled])');
   await page.click('#wp-v2-recovery-execute');
   await page.waitForFunction(() =>
-    document.querySelector('#wp-v2-pending-region')?.textContent?.includes('submitted'),
+    /Gateway-off Close tx .* submitted/.test(document.querySelector('#wp-v2-vault-action-notice')?.textContent ?? ''),
   );
   assert.equal(submittedSignedHexes.length, 2);
   assert.notEqual(submittedSignedHexes[1].slice(0, 12), '84a400800180');

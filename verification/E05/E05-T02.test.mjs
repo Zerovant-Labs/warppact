@@ -352,7 +352,7 @@ registerHooks({load(url,context,next){appendFileSync(process.env.E05_TRACE,url+'
 
 test('the server sources import only the stdio, server and protocol type modules',()=>{
   const used=new Set();
-  for(const file of readdirSync('off-chain/sdk/src'))
-    for(const [,specifier] of readFileSync(join('off-chain/sdk/src',file),'utf8').matchAll(/from '(@modelcontextprotocol\/[^']+)'/g))used.add(specifier);
+  for(const entry of readdirSync('off-chain/sdk/src',{withFileTypes:true}).filter(entry=>entry.isFile()))
+    for(const [,specifier] of readFileSync(join('off-chain/sdk/src',entry.name),'utf8').matchAll(/from '(@modelcontextprotocol\/[^']+)'/g))used.add(specifier);
   assert.deepEqual([...used].sort(),['@modelcontextprotocol/sdk/server/index.js','@modelcontextprotocol/sdk/server/stdio.js','@modelcontextprotocol/sdk/types.js']);
 });
