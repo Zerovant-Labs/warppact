@@ -92,6 +92,8 @@ export type {
 export {
   CAMPAIGN_STATUSES,
   createCampaignAllocateBuilder,
+  createCampaignSettlementAllocateBuilder,
+  createLiveRewardsTreasuryDeps,
   createRewardsOrganizationBridge,
 } from './integration/treasury.ts';
 export type {
@@ -106,6 +108,7 @@ export type {
   CampaignStatus,
   CloseCampaignPoolInput,
   CreateCampaignPoolBridgeInput,
+  LiveRewardsTreasuryDepsOptions,
   RedeemCampaignRewardInput,
   RevokeCampaignNullifierInput,
   RewardsOrganizationBridge,

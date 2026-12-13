@@ -29,6 +29,7 @@ import type {
   TenantScope,
   VaultSnapshotSummary,
 } from '../../../org/src/base/index.ts';
+import type { LiveSettlementBundle } from '../../../engine/src/v2/settlement/index.ts';
 import {
   assertSafeId,
   assertVaultInTenant,
@@ -36,7 +37,10 @@ import {
   compareAscii,
   computePoolCommittedInTx,
   computeVaultAssetAvailabilityInTx,
+  createLiveTreasuryExecutionDeps,
+  createSettlementAllocateBuilder,
   defaultScopeForAccount,
+  readLiveChainState,
   readOnePageMetadata,
   readPageMetadataByPrefix,
   sameAsset,
@@ -45,6 +49,8 @@ import type {
   AllocateBuilder,
   BudgetPoolRecord,
   DepartmentRecord,
+  LiveTreasuryExecutionDepsOptions,
+  SettlementAllocateBuilderOptions,
   TreasuryExecutionDeps,
   TreasuryService,
 } from '../../../org/src/treasury/index.ts';
@@ -57,6 +63,7 @@ import {
 import type { SignedAttestation } from '../crypto.ts';
 import { encodePool, isWellFormedPool } from '../codec.ts';
 import { RewardsError } from '../errors.ts';
+import type { RewardsFailureCode } from '../errors.ts';
 import { derivePoolState } from '../rewards.ts';
 import {
   buildClosePoolTx,
@@ -148,6 +155,7 @@ export interface CreateCampaignPoolBridgeInput {
   readonly signerKeyHashes?: readonly string[];
   readonly blueprint?: RewardsBlueprint;
   readonly txOptions?: RewardsTxOptions;
+  readonly verifyObserver?: boolean;
   readonly chain?: {
     readonly seedUtxo: UtxoInput;
     readonly fundingUtxos?: readonly UtxoInput[];
@@ -185,6 +193,7 @@ export interface RedeemCampaignRewardInput {
   readonly payoutAddress?: string;
   readonly payoutLovelace?: string | number | bigint;
   readonly txOptions?: RewardsTxOptions;
+  readonly verifyObserver?: boolean;
   readonly chain?: {
     readonly script: CampaignScriptRef;
     readonly poolUtxo: UtxoInput;
@@ -248,6 +257,7 @@ export interface CloseCampaignPoolInput {
   readonly validFromMs?: string | number | bigint;
   readonly validUntilMs?: string | number | bigint;
   readonly txOptions?: RewardsTxOptions;
+  readonly verifyObserver?: boolean;
   readonly chain?: {
     readonly script: CampaignScriptRef;
     readonly poolUtxo: UtxoInput;
@@ -400,6 +410,17 @@ function formatRef(txHash: string, outputIndex: number | bigint | string | undef
   return assertRef(`${tx}#${idx}`, 'ref');
 }
 
+const VALID_REWARDS_CODES = new Set<string>([
+  'INVALID',
+  'AUTH',
+  'SCOPE',
+  'ABSENT',
+  'CONFLICT',
+  'POLICY',
+  'STALE',
+  'UNKNOWN',
+]);
+
 function rethrowMapped(err: unknown): never {
   if (err instanceof RewardsError) throw err;
   if (err instanceof OrgError) {
@@ -407,6 +428,14 @@ function rethrowMapped(err: unknown): never {
       op: err.op,
       retryable: err.retryable,
     });
+  }
+  if (err && typeof err === 'object' && 'code' in err && typeof (err as { code: unknown }).code === 'string') {
+    const code = (err as { code: string }).code;
+    if (VALID_REWARDS_CODES.has(code)) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const retryable = 'retryable' in err ? Boolean((err as { retryable?: unknown }).retryable) : false;
+      throw new RewardsError(code as RewardsFailureCode, 'EXTERNAL_ERROR', msg, { retryable });
+    }
   }
   throw err;
 }
@@ -603,6 +632,67 @@ async function listActiveCampaignRemainingForBudgetPoolInTx(
     committedRemaining += BigInt(poolRec.remaining);
   }
   return committedRemaining;
+}
+
+export type LiveRewardsTreasuryDepsOptions = LiveTreasuryExecutionDepsOptions & {
+  readonly fallbackCampaignAllocate?: CampaignAllocateBuilderOptions;
+};
+
+export function createCampaignSettlementAllocateBuilder(
+  options: SettlementAllocateBuilderOptions,
+): AllocateBuilder {
+  return createSettlementAllocateBuilder(options);
+}
+
+export function createLiveRewardsTreasuryDeps(options: LiveRewardsTreasuryDepsOptions): {
+  readonly deps: TreasuryExecutionDeps;
+  readonly settlement: LiveSettlementBundle | null;
+} {
+  const { fallbackCampaignAllocate, ...orgOpts } = options;
+  const result = createLiveTreasuryExecutionDeps(orgOpts);
+  if (!result.deps.allocateBuilder && fallbackCampaignAllocate) {
+    return {
+      deps: {
+        ...result.deps,
+        allocateBuilder: createCampaignAllocateBuilder(fallbackCampaignAllocate),
+      },
+      settlement: result.settlement,
+    };
+  }
+  return result;
+}
+
+async function verifyDualObserverTx(
+  deps: TreasuryExecutionDeps | undefined,
+  txHash: string,
+  expectedBlock: string,
+): Promise<void> {
+  if (!deps?.engine) return;
+  let observed: { readonly block: string } | null;
+  try {
+    observed = await deps.engine.observe(txHash);
+  } catch (err) {
+    rethrowMapped(err);
+  }
+  if (!observed || observed.block !== expectedBlock) {
+    throw new RewardsError('CONFLICT', 'TX_NOT_OBSERVED', `Transaction ${txHash} not observed at block ${expectedBlock}`);
+  }
+  if (deps.independentObserver) {
+    let obs2: { readonly block: string } | null;
+    try {
+      obs2 = await deps.independentObserver.observe(txHash);
+    } catch (err) {
+      rethrowMapped(err);
+    }
+    if (!obs2 || obs2.block !== observed.block) {
+      throw new RewardsError(
+        'STALE',
+        'OBSERVER_DIVERGENCE',
+        `Independent observer disagrees on inclusion of ${txHash}`,
+        { retryable: true },
+      );
+    }
+  }
 }
 
 export function createCampaignAllocateBuilder(options: CampaignAllocateBuilderOptions = {}): AllocateBuilder {
@@ -809,6 +899,54 @@ export function createRewardsOrganizationBridge(options: RewardsOrganizationBrid
       const ref = formatRef(createTxHash, createOutIdx);
       const isAda = asset.policy === '' && asset.name === '';
 
+      let liveChain: {
+        readonly read: Read | null;
+        readonly observerRead: Read | null;
+        readonly observerMatched: boolean | null;
+      } = { read: null, observerRead: null, observerMatched: null };
+      let gatewayReservedPrimary = 0n;
+      let gatewayReservedAda = 0n;
+
+      if (options.treasuryDeps) {
+        if (input.verifyObserver) {
+          await verifyDualObserverTx(options.treasuryDeps, createTxHash, blockHash);
+        }
+        if (fundingSource === 'vault') {
+          try {
+            liveChain = await readLiveChainState(tenant, account, options.treasuryDeps);
+          } catch (err) {
+            rethrowMapped(err);
+          }
+          if (liveChain.observerMatched === false) {
+            throw new RewardsError(
+              'CONFLICT',
+              'OBSERVER_DIVERGENCE',
+              'Primary engine and independent observer disagree on vault state',
+            );
+          }
+          if (liveChain.read && liveChain.read.confidence === 'stale') {
+            throw new RewardsError(
+              'STALE',
+              'STALE_VAULT_STATE',
+              'Primary vault state is stale; cannot fund campaign pool',
+            );
+          }
+          if (options.treasuryDeps.gateway?.availableBalance) {
+            const gwScope = defaultScopeForAccount(tenant, account, options.treasuryDeps.scopePrincipal);
+            try {
+              const bal = await options.treasuryDeps.gateway.availableBalance(gwScope, asset);
+              gatewayReservedPrimary = BigInt(assertNonNegAmount(bal.reserved, 'gateway.reserved'));
+              if (!isAda) {
+                const adaBal = await options.treasuryDeps.gateway.availableBalance(gwScope, ADA_ASSET);
+                gatewayReservedAda = BigInt(assertNonNegAmount(adaBal.reserved, 'gateway.reserved'));
+              }
+            } catch (err) {
+              rethrowMapped(err);
+            }
+          }
+        }
+      }
+
       try {
         const created = await runRewardsTenantTx(options.db, tenant, async (tx) => {
           await assertVaultInTenant(tx, tenant, account, 'Campaign vault');
@@ -864,8 +1002,8 @@ export function createRewardsOrganizationBridge(options: RewardsOrganizationBrid
               tenant,
               account,
               asset,
-              { read: null, observerRead: null, observerMatched: null },
-              0n,
+              liveChain,
+              gatewayReservedPrimary,
             );
             const neededPrimary = isAda ? BigInt(pool.remaining) + BigInt(pool.reserve) : BigInt(pool.remaining);
             if (neededPrimary > BigInt(avail.availableUnallocated)) {
@@ -881,8 +1019,8 @@ export function createRewardsOrganizationBridge(options: RewardsOrganizationBrid
                 tenant,
                 account,
                 ADA_ASSET,
-                { read: null, observerRead: null, observerMatched: null },
-                0n,
+                liveChain,
+                gatewayReservedAda,
               );
               if (BigInt(pool.reserve) > BigInt(adaAvail.availableUnallocated)) {
                 throw new RewardsError(
@@ -1138,6 +1276,10 @@ export function createRewardsOrganizationBridge(options: RewardsOrganizationBrid
 
       const nextRef = formatRef(redeemTxHash, redeemOutIdx);
       const nowStr = String(defaultClock());
+
+      if (input.verifyObserver && options.treasuryDeps) {
+        await verifyDualObserverTx(options.treasuryDeps, redeemTxHash, blockHash);
+      }
 
       let txOutcome: {
         readonly campaign: CampaignPoolView;
@@ -1545,6 +1687,10 @@ export function createRewardsOrganizationBridge(options: RewardsOrganizationBrid
       });
       const closeRef = formatRef(closeTxHash, closeOutIdx);
       const nowStr = String(defaultClock());
+
+      if (input.verifyObserver && options.treasuryDeps) {
+        await verifyDualObserverTx(options.treasuryDeps, closeTxHash, blockHash);
+      }
 
       let closedView: CampaignPoolView;
       try {
