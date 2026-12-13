@@ -1167,8 +1167,10 @@ test('C-FIX-02 / C-FIX-03 / C-FIX-04 / C-FIX-05 / C-FIX-08 / C-GAP-09 / C-GAP-12
       observerUrl: obsOrigin,
       getBootstrapState: () => ({
         ...manifests,
+        initialRead: makeRead('confirmed'),
         initialContext: {
           state,
+          confidence: 'confirmed',
           point: { slot: '42000', block: BLOCK_HEX },
           selectedVaultAccount: ACCOUNT_KEY,
           vaults: [
@@ -1294,23 +1296,29 @@ test('C-FIX-02 / C-FIX-03 / C-FIX-04 / C-FIX-05 / C-FIX-08 / C-GAP-09 / C-GAP-12
   const step4Text = await page.textContent('.wizard-step.current');
   assert.match(step4Text ?? '', /4\. Review/);
 
-  // 3. Navigate to Policies -> run live Browser Policy Preview (allow 2000000, deny 6000000) & policy revoke draft.
+  // 3. Navigate to Policies -> run live Browser Policy Preview (allow 2000000, deny 6000000) & fail closed Configure when wallet lacks collateral.
   await page.click('a[href="/v2/policies"]');
   await page.waitForSelector('#wp-v2-preview-form');
   await page.fill('#wp-v2-prev-amount', '2000000');
   await page.click('#wp-v2-prev-submit');
+  await page.waitForSelector('#wp-v2-browser-preview-result .notice-title');
   const okPreview = await page.textContent('#wp-v2-browser-preview-result');
   assert.match(okPreview ?? '', /Preview permitted/);
   assert.match(okPreview ?? '', /total debit=2005000/);
 
   await page.fill('#wp-v2-prev-amount', '6000000');
   await page.click('#wp-v2-prev-submit');
+  await page.waitForFunction(() =>
+    document.querySelector('#wp-v2-browser-preview-result .notice-title')?.textContent?.includes('denied'),
+  );
   const badPreview = await page.textContent('#wp-v2-browser-preview-result');
   assert.match(badPreview ?? '', /Preview denied \(POLICY\)/);
 
   await page.click('#wp-v2-policy-revoke');
+  await page.waitForSelector('#wp-v2-policy-draft-status');
   const revStatus = await page.textContent('#wp-v2-policy-draft-status');
-  assert.match(revStatus ?? '', /Pending owner signature/);
+  assert.match(revStatus ?? '', /Configure failed/);
+  assert.match(revStatus ?? '', /collateral/i);
 
   // 4. Navigate to Security -> build Gateway-Off Independent Recovery Plan without gateway.
   await page.click('a[href="/v2/security"]');

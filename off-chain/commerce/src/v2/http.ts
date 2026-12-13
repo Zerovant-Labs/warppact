@@ -361,6 +361,7 @@ function checkNoDuplicateHeaders(req: IncomingMessage, names: readonly string[])
 export type MerchantServerOptions = {
   readonly resourcePath: string;
   readonly resourcePaths?: readonly string[];
+  readonly allowedHosts?: readonly string[];
   readonly allowedOwnerOrigins?: readonly string[];
   readonly accessToken?: string;
   readonly defaultScope?: Scope;
@@ -378,6 +379,7 @@ export function createMerchantHttpServer(
   );
   const resourcePathSet = new Set(configuredPaths);
   const allowLoopback = options.allowLoopbackHttp === true;
+  const allowedHosts = new Set((options.allowedHosts ?? []).map((h) => h.trim()).filter(Boolean));
   const allowedOwnerOrigins = (options.allowedOwnerOrigins ?? []).map((o) => assertOrigin(o, allowLoopback));
   if (options.accessToken !== undefined) {
     if (
@@ -413,10 +415,11 @@ export function createMerchantHttpServer(
         const addr = server.address();
         const host = addr && typeof addr !== 'string' ? `127.0.0.1:${addr.port}` : '';
         const protocol = allowLoopback ? 'http' : 'https';
-        const serverOrigin = `${protocol}://${host}`;
-        if (!host || req.headers.host !== host) {
+        const reqHost = typeof req.headers.host === 'string' ? req.headers.host : '';
+        if (!host || (reqHost !== host && !allowedHosts.has(reqHost))) {
           fail('SCOPE', 'Host header mismatch');
         }
+        const serverOrigin = `${protocol}://${reqHost}`;
 
         checkNoDuplicateHeaders(req, [
           'authorization',
@@ -432,7 +435,12 @@ export function createMerchantHttpServer(
           if (req.headers.origin !== undefined) {
             fail('SCOPE', 'Browser origin refused on health endpoint');
           }
-          sendJson(200, { ok: true, profile: merchant.profile });
+          sendJson(200, {
+            ok: true,
+            profile: merchant.profile,
+            x402Available: merchant.x402Available,
+            ...(merchant.x402Reason ? { x402Reason: merchant.x402Reason } : {}),
+          });
           return;
         }
         const isOwnerRoute = urlPath === '/owner/receipts/challenge' || urlPath === '/owner/receipts' || /^\/owner\/receipts\/([0-9a-f-]{36})(?:\/download)?$/.test(urlPath);
@@ -477,12 +485,15 @@ export function createMerchantHttpServer(
             ['origin']
           );
           const reqOrigin = body.origin !== undefined ? resolveOwnerOrigin(body.origin) : preliminaryOrigin;
-          const issued = merchant.issueOwnerReceiptChallenge({
+          const challengeInput = {
             origin: reqOrigin,
             scope: assertScope(body.scope),
             ownerKeyHash: assertHex56(body.ownerKeyHash, 'ownerKeyHash'),
             headers: req.headers,
-          });
+          };
+          const issued = merchant.issueOwnerReceiptChallengeAsync
+            ? await merchant.issueOwnerReceiptChallengeAsync(challengeInput)
+            : merchant.issueOwnerReceiptChallenge(challengeInput);
           sendJson(200, issued);
           return;
         }

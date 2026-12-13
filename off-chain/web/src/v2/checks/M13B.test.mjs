@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
@@ -18,6 +19,7 @@ import * as c from '../../../../../shared/v2/index.ts';
 import * as commerceApi from '../../../../commerce/src/v2/index.ts';
 import { startObserverMain } from '../../../../engine/src/v2/observer-main.ts';
 import {
+  PREPROD_CHECKPOINT,
   PREPROD_ERA_PROFILE,
   PREPROD_GENESIS_DIGEST,
   PREPROD_GENESIS_HASH,
@@ -1465,6 +1467,7 @@ test('C-FIX-02..05, 08 / C-GAP-09, 12 / C-BIZ-08: Playwright Chromium headless E
     p.seedUtxo(collatUtxo);
   }
   const scripts = createLiveVaultScriptRegistry();
+  const core = createLiveCoreCodec();
   const descriptor = scripts.resolveCreateScript({
     genesis32: PREPROD_GENESIS_HASH,
     seedRef: seedUtxo.ref,
@@ -1484,6 +1487,22 @@ test('C-FIX-02..05, 08 / C-GAP-09, 12 / C-BIZ-08: Playwright Chromium headless E
     block: BLOCK_HEX,
     slot: TIP_SLOT,
   };
+  scripts.setReferenceScriptUtxo(descriptor.account, refUtxo);
+  const guardRefUtxo = {
+    ref: `${'26'.repeat(32)}#0`,
+    txHash: '26'.repeat(32),
+    outputIndex: 0,
+    address: owner.address,
+    lovelace: '25000000',
+    assets: {},
+    inlineDatumHex: null,
+    datumHash: null,
+    referenceScriptHash: descriptor.settingsGuard.scriptHash,
+    block: BLOCK_HEX,
+    slot: TIP_SLOT,
+  };
+  scripts.setGuardReferenceScriptUtxo(guardRefUtxo);
+
   const state = makeState({
     ownerKey: owner.keyHash,
     recoveryKey: recovery.keyHash,
@@ -1491,6 +1510,61 @@ test('C-FIX-02..05, 08 / C-GAP-09, 12 / C-BIZ-08: Playwright Chromium headless E
     merchantAddrHex: merchant.addressHex,
     feeDestHex: owner.addressHex,
   });
+  const markerUnit = `${descriptor.scriptHash}${descriptor.markerAssetNameHex}`;
+  const vaultUtxo = {
+    ref: `${'25'.repeat(32)}#0`,
+    txHash: '25'.repeat(32),
+    outputIndex: 0,
+    address: descriptor.scriptAddress,
+    lovelace: '105000000',
+    assets: { [markerUnit]: '1' },
+    inlineDatumHex: await core.encode(state),
+    datumHash: null,
+    referenceScriptHash: null,
+    block: BLOCK_HEX,
+    slot: TIP_SLOT,
+  };
+  for (const p of [primary, observer]) {
+    p.seedUtxo(refUtxo);
+    p.seedUtxo(guardRefUtxo);
+    p.seedUtxo(vaultUtxo);
+  }
+  const initialRead = {
+    state,
+    ref: vaultUtxo.ref,
+    point: { slot: TIP_SLOT, block: BLOCK_HEX },
+    confidence: 'confirmed',
+  };
+  const ownerSetHash = await core.ownersHash(state.owners);
+  const deployManifest = {
+    sha: 'a'.repeat(40),
+    genesis: PREPROD_GENESIS_HASH,
+    toolchain: 'node:22.22.0/aiken:1.1.24',
+    lockDigest: 'b'.repeat(64),
+    imageDigests: [
+      'postgres:16.8-alpine@sha256:3b057e1c2c6dfee60a30950096f3fab33be141dbb0fdd7af3d477083de94166c',
+      'node:22.22.0-alpine@sha256:e4bf2a82ad0a4037d28035ae71529873c069b13eb0455466ae0bc13363826e34',
+      'nginx:1.27.4-alpine@sha256:4ff102c5d78d254a6f0da062b3cf39eaf07f01eec0927fd21e219d0af8bc0591',
+    ],
+    blueprintDigest: 'c'.repeat(64),
+    scriptHashes: [descriptor.scriptHash],
+    addresses: [descriptor.scriptAddressHex],
+    policyIds: [descriptor.scriptHash],
+    providerProfiles: ['blockfrost-koios'],
+    evidenceRoot: 'verification/v2/final',
+  };
+  const accountManifest = {
+    version: '1',
+    network: PREPROD_GENESIS_HASH,
+    group: 'dedicated',
+    seed: seedUtxo.ref,
+    marker: '575032',
+    address: descriptor.scriptAddressHex,
+    creationTx: TX_HEX,
+    ownerSetHash,
+    artifactDigest: 'e'.repeat(64),
+    point: { slot: TIP_SLOT, block: BLOCK_HEX },
+  };
 
   const webHandle = await (
     await createWebConsoleServerV2({
@@ -1504,10 +1578,15 @@ test('C-FIX-02..05, 08 / C-GAP-09, 12 / C-BIZ-08: Playwright Chromium headless E
         provider: primary,
         scripts,
         referenceScriptUtxo: refUtxo,
+        guardRef: guardRefUtxo.ref,
         clock: () => NOW_MS,
       },
       getBootstrapState: () => ({
+        deploymentManifest: deployManifest,
+        accountManifest,
+        initialRead,
         initialContext: {
+          confidence: 'confirmed',
           point: { slot: TIP_SLOT, block: BLOCK_HEX },
           selectedVaultAccount: descriptor.scriptHash,
           state,
@@ -1527,6 +1606,15 @@ test('C-FIX-02..05, 08 / C-GAP-09, 12 / C-BIZ-08: Playwright Chromium headless E
   ).listen(0, '127.0.0.1');
   t.after(() => webHandle.close());
 
+  const cstReq = createRequire(import.meta.url)('@meshsdk/core-cst');
+  const toCborUtxoHex = (u) =>
+    cstReq.TransactionUnspentOutput.fromCore([
+      { txId: u.txHash, index: u.outputIndex },
+      { address: u.address, value: { coins: BigInt(u.lovelace) } },
+    ]).toCbor();
+  const feeUtxoHex = toCborUtxoHex(feeUtxo);
+  const collatUtxoHex = toCborUtxoHex(collatUtxo);
+
   const browser = await chromium.launch({ headless: true });
   t.after(() => browser.close());
   const context = await browser.newContext();
@@ -1538,8 +1626,20 @@ test('C-FIX-02..05, 08 / C-GAP-09, 12 / C-BIZ-08: Playwright Chromium headless E
     if (msg.type() === 'error') runtimeErrors.push(msg.text());
   });
 
+  const submittedSignedHexes = [];
+  await page.exposeFunction('testSignTxCip30', (unsignedTxHex) => {
+    const items = cstReq.readTransactionItems(unsignedTxHex);
+    const bodyHash = Buffer.from(blake2b(items.top.items[0], undefined, 32)).toString('hex');
+    return buildEd25519VkeyWitnessSetHex(owner, bodyHash);
+  });
+  await page.exposeFunction('testSubmitTxCip30', (signedTxHex) => {
+    submittedSignedHexes.push(signedTxHex);
+    const items = cstReq.readTransactionItems(signedTxHex);
+    return Buffer.from(blake2b(items.top.items[0], undefined, 32)).toString('hex');
+  });
+
   await page.addInitScript(
-    ({ keyHex, addrHex }) => {
+    ({ keyHex, addrHex, feeHex, collatHex }) => {
       window.cardano = {
         lace: {
           name: 'Lace',
@@ -1548,16 +1648,16 @@ test('C-FIX-02..05, 08 / C-GAP-09, 12 / C-BIZ-08: Playwright Chromium headless E
             getNetworkId: async () => 0,
             getChangeAddress: async () => addrHex,
             getUsedAddresses: async () => [addrHex],
-            getUtxos: async () => [],
-            getCollateral: async () => [],
-            signTx: async () => 'a10081825820' + '11'.repeat(32) + '5840' + '22'.repeat(64),
+            getUtxos: async () => [feeHex, collatHex],
+            getCollateral: async () => [collatHex],
+            signTx: async (txHex) => window.testSignTxCip30(txHex),
             signData: async () => ({ signature: 'aa'.repeat(64), key: keyHex }),
-            submitTx: async () => '99'.repeat(32),
+            submitTx: async (signedHex) => window.testSubmitTxCip30(signedHex),
           }),
         },
       };
     },
-    { keyHex: owner.publicKeyHex, addrHex: owner.addressHex },
+    { keyHex: owner.publicKeyHex, addrHex: owner.addressHex, feeHex: feeUtxoHex, collatHex: collatUtxoHex },
   );
 
   await page.goto(`${webHandle.origin}/v2/overview`, { waitUntil: 'networkidle' });
@@ -1608,10 +1708,427 @@ test('C-FIX-02..05, 08 / C-GAP-09, 12 / C-BIZ-08: Playwright Chromium headless E
   await page.waitForSelector('#wp-v2-preview-form');
   await page.fill('#wp-v2-prev-amount', '2000000');
   await page.click('#wp-v2-preview-form button[type="submit"]');
+  await page.waitForSelector('#wp-v2-browser-preview-result .notice-title');
   const okPreview = await page.textContent('#wp-v2-browser-preview-result');
   assert.match(okPreview ?? '', /Preview permitted/);
 
+  // Real Configure tx built, CIP-30 signed, assembled, submitted (pending, NEVER confirmed).
+  await page.click('#wp-v2-policy-revoke');
+  await page.waitForSelector('#wp-v2-policy-draft-status');
+  const cfgText = await page.textContent('#wp-v2-policy-draft-status');
+  assert.match(cfgText ?? '', /Configure tx/, `Unexpected policy status: ${cfgText} | errors: ${runtimeErrors.join('; ')}`);
+  assert.match(cfgText ?? '', /pending/i);
+  assert.equal(submittedSignedHexes.length, 1);
+
+  // Real gateway-off recovery plan + real Close tx assembled (not fake constant / witnessSetHex).
   await page.click('a[href="/v2/security"]');
   await page.waitForSelector('#wp-v2-recovery-form');
+  await page.click('#wp-v2-recovery-build');
+  await page.waitForSelector('#wp-v2-recovery-execute:not([disabled])');
+  await page.click('#wp-v2-recovery-execute');
+  await page.waitForFunction(() =>
+    document.querySelector('#wp-v2-pending-region')?.textContent?.includes('submitted'),
+  );
+  assert.equal(submittedSignedHexes.length, 2);
+  assert.notEqual(submittedSignedHexes[1].slice(0, 12), '84a400800180');
   assert.equal(runtimeErrors.length, 0, `Browser runtime errors: ${runtimeErrors.join('; ')}`);
+});
+
+test('C-V2-09: server-main.ts live subprocess without injected objects handles unobserved start, publish-script, API manifest resolution, Configure/Close, and collateral separation', async (t) => {
+  const owner = makeEd25519Actor();
+  const recovery = makeEd25519Actor();
+  const delegate = makeEd25519Actor();
+  const merchant = makeEd25519Actor();
+
+  const seedUtxo = makePlainUtxo('31'.repeat(32), 0, owner.address, '10000000');
+  const feeUtxo = makePlainUtxo('32'.repeat(32), 0, owner.address, '150000000');
+  const collatUtxo = makePlainUtxo('33'.repeat(32), 0, owner.address, '5000000');
+
+  const scripts = createLiveVaultScriptRegistry();
+  const core = createLiveCoreCodec();
+  const descriptor = scripts.resolveCreateScript({
+    genesis32: PREPROD_GENESIS_HASH,
+    seedRef: seedUtxo.ref,
+    initialOwners: { threshold: '1', keys: [owner.keyHash] },
+    network: 'preprod',
+  });
+  const refUtxo = {
+    ref: `${'34'.repeat(32)}#0`,
+    txHash: '34'.repeat(32),
+    outputIndex: 0,
+    address: owner.address,
+    lovelace: '25000000',
+    assets: {},
+    inlineDatumHex: null,
+    datumHash: null,
+    referenceScriptHash: descriptor.scriptHash,
+    block: BLOCK_HEX,
+    slot: '0',
+  };
+  const guardRefUtxo = {
+    ref: `${'36'.repeat(32)}#0`,
+    txHash: '36'.repeat(32),
+    outputIndex: 0,
+    address: owner.address,
+    lovelace: '25000000',
+    assets: {},
+    inlineDatumHex: null,
+    datumHash: null,
+    referenceScriptHash: descriptor.settingsGuard.scriptHash,
+    block: BLOCK_HEX,
+    slot: '0',
+  };
+
+  const liveState = makeState({
+    ownerKey: owner.keyHash,
+    recoveryKey: recovery.keyHash,
+    delegateKey: delegate.keyHash,
+    merchantAddrHex: merchant.addressHex,
+    feeDestHex: owner.addressHex,
+  });
+  const markerUnit = `${descriptor.scriptHash}${descriptor.markerAssetNameHex}`;
+  const liveVaultUtxo = {
+    ref: `${'35'.repeat(32)}#0`,
+    txHash: '35'.repeat(32),
+    outputIndex: 0,
+    address: descriptor.scriptAddress,
+    lovelace: '105000000',
+    assets: { [markerUnit]: '1' },
+    inlineDatumHex: await core.encode(liveState),
+    datumHash: null,
+    referenceScriptHash: null,
+    block: BLOCK_HEX,
+    slot: '0',
+  };
+
+  const toKoiosUtxo = (u, slotStr) => ({
+    tx_hash: u.txHash,
+    tx_index: u.outputIndex,
+    address: u.address,
+    value: u.lovelace,
+    inline_datum: u.inlineDatumHex ? { bytes: u.inlineDatumHex } : null,
+    datum_hash: null,
+    reference_script: u.referenceScriptHash ? { hash: u.referenceScriptHash } : null,
+    asset_list: Object.entries(u.assets ?? {}).map(([unit, qty]) => {
+      const clean = unit.replace('.', '');
+      return { policy_id: clean.slice(0, 56), asset_name: clean.slice(56), quantity: qty };
+    }),
+    block_hash: BLOCK_HEX,
+    abs_slot: slotStr,
+  });
+
+  const conway = makeConwayParams();
+  const koiosByRef = new Map([
+    [seedUtxo.ref, seedUtxo],
+    [feeUtxo.ref, feeUtxo],
+    [collatUtxo.ref, collatUtxo],
+    [refUtxo.ref, refUtxo],
+    [guardRefUtxo.ref, guardRefUtxo],
+    [liveVaultUtxo.ref, liveVaultUtxo],
+  ]);
+
+  const mockKoios = createServer(async (req, res) => {
+    const u = new URL(req.url ?? '/', 'http://127.0.0.1');
+    const chunks = [];
+    for await (const ch of req) chunks.push(ch);
+    const bodyText = Buffer.concat(chunks).toString('utf8');
+    const nowSec = Math.floor(Date.now() / 1000);
+    const currentSlot = (
+      BigInt(PREPROD_ERA_PROFILE.zeroSlot) +
+      (BigInt(Date.now()) - BigInt(PREPROD_ERA_PROFILE.zeroTimeMs)) / BigInt(PREPROD_ERA_PROFILE.slotLengthMs)
+    ).toString();
+
+    const json = (status, data) => {
+      res.writeHead(status, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(data));
+    };
+
+    if (req.method === 'GET' && u.pathname === '/genesis') {
+      return json(200, [
+        {
+          networkmagic: PREPROD_GENESIS_PARAMS.networkMagic,
+          epochlength: PREPROD_GENESIS_PARAMS.epochLength,
+          slotlength: Number(BigInt(PREPROD_GENESIS_PARAMS.slotLengthMs) / 1000n),
+          systemstart: Math.floor(Number(PREPROD_GENESIS_PARAMS.systemStartMs) / 1000),
+        },
+      ]);
+    }
+    if (req.method === 'GET' && u.pathname === '/blocks') {
+      return json(200, [
+        {
+          block_height: Number(PREPROD_CHECKPOINT.height),
+          abs_slot: PREPROD_CHECKPOINT.slot ?? '0',
+          hash: PREPROD_CHECKPOINT.hash,
+        },
+      ]);
+    }
+    if (req.method === 'GET' && u.pathname === '/tip') {
+      return json(200, [
+        {
+          hash: BLOCK_HEX,
+          abs_slot: currentSlot,
+          block_no: Number(PREPROD_CHECKPOINT.height) + 100,
+          epoch_no: conway.epoch,
+          block_time: nowSec,
+        },
+      ]);
+    }
+    if (req.method === 'GET' && u.pathname.startsWith('/epoch_params')) {
+      return json(200, [
+        {
+          epoch_no: conway.epoch,
+          min_fee_a: conway.minFeeA,
+          min_fee_b: conway.minFeeB,
+          max_tx_size: conway.maxTxSize,
+          max_val_size: conway.maxValSize,
+          coins_per_utxo_size: conway.coinsPerUtxoSize,
+          collateral_percent: conway.collateralPercent,
+          max_collateral_inputs: conway.maxCollateralInputs,
+          price_mem: conway.priceMem,
+          price_step: conway.priceStep,
+          max_tx_ex_mem: conway.maxTxExMem,
+          max_tx_ex_steps: conway.maxTxExSteps,
+          cost_models: conway.costModels,
+        },
+      ]);
+    }
+    if (req.method === 'POST' && u.pathname === '/utxo_info') {
+      const parsed = JSON.parse(bodyText || '{}');
+      const refs = Array.isArray(parsed._utxo_refs) ? parsed._utxo_refs : [];
+      return json(
+        200,
+        refs
+          .map((r) => koiosByRef.get(r))
+          .filter(Boolean)
+          .map((item) => toKoiosUtxo(item, currentSlot)),
+      );
+    }
+    if (req.method === 'POST' && u.pathname === '/address_utxos') {
+      const parsed = JSON.parse(bodyText || '{}');
+      const addrs = new Set(Array.isArray(parsed._addresses) ? parsed._addresses : []);
+      return json(
+        200,
+        [...koiosByRef.values()]
+          .filter((item) => addrs.has(item.address))
+          .map((item) => toKoiosUtxo(item, currentSlot)),
+      );
+    }
+    if (req.method === 'POST' && u.pathname === '/tx_info') {
+      return json(200, [
+        {
+          tx_hash: liveVaultUtxo.txHash,
+          block_hash: BLOCK_HEX,
+          abs_slot: String(BigInt(currentSlot) - 10n),
+          num_confirmations: 5,
+          valid_contract: true,
+        },
+      ]);
+    }
+    return json(404, { error: 'unhandled mock koios route' });
+  });
+  await new Promise((resolveListen) => mockKoios.listen(0, '127.0.0.1', resolveListen));
+  t.after(() => mockKoios.close());
+  const koiosOrigin = `http://127.0.0.1:${mockKoios.address().port}`;
+
+  const ownerSetHash = await core.ownersHash(liveState.owners);
+  const mockApi = createServer((req, res) => {
+    const u = new URL(req.url ?? '/', 'http://127.0.0.1');
+    if (u.pathname === '/health') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+    if (req.method === 'GET' && u.pathname === `/v2/${PREPROD_GENESIS_HASH}/orgs/${ORG_ID}/vaults`) {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          items: [
+            {
+              account: descriptor.scriptHash,
+              type: 'dedicated',
+              manifest: {
+                seedRef: seedUtxo.ref,
+                genesis32: PREPROD_GENESIS_HASH,
+                initialOwnersHash32: ownerSetHash,
+                referenceScriptRef: refUtxo.ref,
+              },
+            },
+          ],
+          next: null,
+        }),
+      );
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  await new Promise((resolveListen) => mockApi.listen(0, '127.0.0.1', resolveListen));
+  t.after(() => mockApi.close());
+  const apiOrigin = `http://127.0.0.1:${mockApi.address().port}`;
+
+  const child = spawn(process.execPath, [resolve(ROOT, 'off-chain/web/src/v2/server-main.ts')], {
+    cwd: ROOT,
+    env: {
+      ...process.env,
+      NETWORK: 'preprod',
+      WARPPACT_GENESIS_HASH: PREPROD_GENESIS_HASH,
+      WARPPACT_WEB_PORT: '0',
+      WARPPACT_WEB_HOST: '127.0.0.1',
+      WARPPACT_PROVIDER_PROFILE: 'koios-preprod',
+      WARPPACT_KOIOS_URL: koiosOrigin,
+      WARPPACT_API_URL: apiOrigin,
+      WARPPACT_GUARD_REF: guardRefUtxo.ref,
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  t.after(() => {
+    if (!child.killed && child.exitCode === null) child.kill('SIGKILL');
+  });
+
+  const bootLine = await new Promise((resolveReady, rejectReady) => {
+    const timer = setTimeout(() => rejectReady(new Error('C-V2-09 server-main startup timeout')), 12_000);
+    let out = '';
+    let err = '';
+    child.stdout.on('data', (chunk) => {
+      out += chunk.toString('utf8');
+      const nl = out.indexOf('\n');
+      if (nl !== -1) {
+        clearTimeout(timer);
+        resolveReady(out.slice(0, nl).trim());
+      }
+    });
+    child.stderr.on('data', (chunk) => {
+      err += chunk.toString('utf8');
+    });
+    child.once('exit', (code) => {
+      clearTimeout(timer);
+      rejectReady(new Error(`server-main exited early (${code}): ${err}`));
+    });
+  });
+
+  const boot = JSON.parse(bootLine);
+  assert.equal(boot.service, 'warppact-web');
+  assert.equal(boot.guardRefConfigured, true);
+
+  // 1. Overview page renders unobserved banner, never fake confirmed banner.
+  const ovRes = await fetch(`${boot.origin}/v2/overview`);
+  assert.equal(ovRes.status, 200);
+  const ovHtml = await ovRes.text();
+  assert.equal(ovHtml.includes('wp-v2-unobserved-banner'), true);
+  assert.equal(ovHtml.includes('wp-v2-confirmed-banner'), false);
+
+  // 2. publish-script + assemble without injected mocks.
+  const pubRes = await fetch(`${boot.origin}/v2/api/owner/tx/publish-script`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: boot.origin },
+    body: JSON.stringify({
+      scope: { network: PREPROD_GENESIS_HASH, org: ORG_ID, account: '00'.repeat(28), principal: PRINCIPAL_ID },
+      seedUtxo,
+      owners: liveState.owners,
+      feeUtxos: [feeUtxo],
+      collateralUtxo: collatUtxo,
+      changeAddress: owner.address,
+      signerKeyHashes: [owner.keyHash],
+    }),
+  });
+  const pubBodyText = await pubRes.text();
+  assert.equal(pubRes.status, 200, `publish-script returned ${pubRes.status}: ${pubBodyText}`);
+  const pubBody = JSON.parse(pubBodyText);
+  assert.equal(pubBody.scriptHash, descriptor.scriptHash);
+  assert.equal(pubBody.proposedReferenceScriptRef, `${pubBody.txHash}#0`);
+
+  const pubAsm = await fetch(`${boot.origin}/v2/api/owner/tx/assemble`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: boot.origin },
+    body: JSON.stringify({
+      draft: pubBody.draft,
+      witness: {
+        bodyHash: pubBody.draft.bodyHash,
+        witnessSetHex: buildEd25519VkeyWitnessSetHex(owner, pubBody.draft.bodyHash),
+      },
+    }),
+  });
+  assert.equal(pubAsm.status, 200);
+  const pubAsmBody = await pubAsm.json();
+  assert.ok(pubAsmBody.signedTxCborHex.length / 2 <= 16384);
+
+  // 3. Existing vault read via API manifest (seedRef, genesis32, initialOwnersHash32, referenceScriptRef) -> Koios UTxO.
+  const vaultReadRes = await fetch(`${boot.origin}/v2/api/owner/vault/read`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: boot.origin },
+    body: JSON.stringify({
+      scope: { network: PREPROD_GENESIS_HASH, org: ORG_ID, account: descriptor.scriptHash, principal: PRINCIPAL_ID },
+    }),
+  });
+  assert.equal(vaultReadRes.status, 200);
+  const vaultReadBody = await vaultReadRes.json();
+  assert.equal(vaultReadBody.found, true);
+  assert.equal(vaultReadBody.read.ref, liveVaultUtxo.ref);
+
+  // 4. Configure with WARPPACT_GUARD_REF & Close with gateway unset both build cleanly <= 16384 bytes.
+  const cfgBuildRes = await fetch(`${boot.origin}/v2/api/owner/tx/build`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: boot.origin },
+    body: JSON.stringify({
+      scope: { network: PREPROD_GENESIS_HASH, org: ORG_ID, account: descriptor.scriptHash, principal: PRINCIPAL_ID },
+      read: vaultReadBody.read,
+      action: { name: 'Configure', settings: liveState.settings, grants: liveState.grants, paused: true },
+      feeUtxos: [feeUtxo],
+      collateralUtxo: collatUtxo,
+      changeAddress: owner.address,
+      signerKeyHashes: [owner.keyHash],
+      role: 'owner',
+    }),
+  });
+  assert.equal(cfgBuildRes.status, 200);
+  const cfgBuilt = await cfgBuildRes.json();
+  const cfgAsmRes = await fetch(`${boot.origin}/v2/api/owner/tx/assemble`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: boot.origin },
+    body: JSON.stringify({
+      draft: cfgBuilt.draft,
+      witness: {
+        bodyHash: cfgBuilt.draft.bodyHash,
+        witnessSetHex: buildEd25519VkeyWitnessSetHex(owner, cfgBuilt.draft.bodyHash),
+      },
+    }),
+  });
+  assert.equal(cfgAsmRes.status, 200);
+  const cfgAsm = await cfgAsmRes.json();
+  assert.ok(cfgAsm.signedTxCborHex.length / 2 <= 16384);
+
+  const closeBuildRes = await fetch(`${boot.origin}/v2/api/owner/tx/build`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: boot.origin },
+    body: JSON.stringify({
+      scope: { network: PREPROD_GENESIS_HASH, org: ORG_ID, account: descriptor.scriptHash, principal: PRINCIPAL_ID },
+      read: vaultReadBody.read,
+      action: { name: 'Close' },
+      feeUtxos: [feeUtxo],
+      collateralUtxo: collatUtxo,
+      changeAddress: owner.address,
+      signerKeyHashes: [owner.keyHash],
+      role: 'owner',
+    }),
+  });
+  assert.equal(closeBuildRes.status, 200);
+
+  // 5. Negative: collateral UTxO passed inside feeUtxos is rejected cleanly.
+  const badCollatRes = await fetch(`${boot.origin}/v2/api/owner/tx/build`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: boot.origin },
+    body: JSON.stringify({
+      scope: { network: PREPROD_GENESIS_HASH, org: ORG_ID, account: descriptor.scriptHash, principal: PRINCIPAL_ID },
+      read: vaultReadBody.read,
+      action: { name: 'Close' },
+      feeUtxos: [collatUtxo],
+      collateralUtxo: collatUtxo,
+      changeAddress: owner.address,
+      signerKeyHashes: [owner.keyHash],
+      role: 'owner',
+    }),
+  });
+  assert.equal(badCollatRes.status, 422);
+  const badCollatBody = await badCollatRes.json();
+  assert.equal(badCollatBody.code, 'POLICY');
 });
