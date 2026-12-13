@@ -583,7 +583,7 @@ export async function startGatewayCli(options: {
 } = {}): Promise<GatewayRuntimeV2 & { readonly config: GatewayEnvConfig }> {
   const env = options.env ?? process.env;
   const cfg = parseGatewayEnvConfig(env);
-  mkdirSync(cfg.sqliteDir, { recursive: true });
+  mkdirSync(cfg.sqliteDir, { recursive: true, mode: 0o700 });
 
   const sealingKey = cfg.sealingKeyFile
     ? deriveSealingKeyFromSecretMaterial(loadSecretFile(cfg.sealingKeyFile))
