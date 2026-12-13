@@ -16,6 +16,7 @@ import {
 import {
   PREPROD_CHECKPOINT,
   PREPROD_ERA_PROFILE,
+  PREPROD_GENESIS_DIGEST,
   PREPROD_GENESIS_HASH,
   PREPROD_GENESIS_PARAMS,
   slotToTimeMs,
@@ -46,6 +47,7 @@ import {
   parseGatewayEnvConfig,
   startGatewayMain,
 } from '../main.ts';
+import { sealDelegateKeyFile } from '../seal-keystore.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '../../../../..');
@@ -707,8 +709,22 @@ test('C-V2-06: main.ts CLI entrypoint loads secret files, serves /health, reject
   const cliDir = makeTempDir(t, 'wp-m05b-cli-');
   const cliSealFile = join(cliDir, 'gateway_sealing_key.txt');
   const cliHmacFile = join(cliDir, 'api_hmac_key.txt');
+  const cliRawDelegateFile = join(cliDir, 'delegate_raw.key');
+  const cliDelegateKeystore = join(cliDir, 'delegate_keystore.enc');
+  const cliOrgSqlite = join(cliDir, 'organization.sqlite');
   writeFileSync(cliSealFile, '78'.repeat(32), 'utf8');
   writeFileSync(cliHmacFile, '9a'.repeat(32), 'utf8');
+  writeFileSync(cliRawDelegateFile, '3b'.repeat(32), 'utf8');
+  sealDelegateKeyFile({
+    inputKeyFile: cliRawDelegateFile,
+    outputKeystoreFile: cliDelegateKeystore,
+    sealingKeyFile: cliSealFile,
+    network: PREPROD_GENESIS_DIGEST,
+    org: USER_ID,
+    account: ACC_1,
+  });
+  const cliInitDb = createSqlitePgDriver({ path: cliOrgSqlite });
+  cliInitDb.raw.close();
 
   const cliMainPath = join(GATEWAY_V2_DIR, 'main.ts');
   const child = spawn(process.execPath, [cliMainPath], {
@@ -721,8 +737,9 @@ test('C-V2-06: main.ts CLI entrypoint loads secret files, serves /health, reject
       WARPPACT_GATEWAY_HOST: '127.0.0.1',
       WARPPACT_SEALING_KEY_FILE: cliSealFile,
       WARPPACT_AUTH_HMAC_FILE: cliHmacFile,
+      WARPPACT_DELEGATE_KEY_FILE: cliDelegateKeystore,
       WARPPACT_SQLITE_DIR: join(cliDir, 'vaults'),
-      WARPPACT_API_SQLITE_PATH: join(cliDir, 'organization.sqlite'),
+      WARPPACT_API_SQLITE_PATH: cliOrgSqlite,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -763,10 +780,11 @@ test('C-V2-06: main.ts CLI entrypoint loads secret files, serves /health, reject
     assert.ok(typeof boot.origin === 'string' && boot.origin.startsWith('http://127.0.0.1:'));
 
     const cliHealthRes = await fetch(`${boot.origin}/health`);
-    assert.equal(cliHealthRes.status, 200);
+    assert.equal(cliHealthRes.status, 503);
     const cliHealthJson = await cliHealthRes.json();
-    assert.equal(cliHealthJson.ok, true);
-    assert.equal(cliHealthJson.ready, true);
+    assert.equal(cliHealthJson.ok, false);
+    assert.equal(cliHealthJson.ready, false);
+    assert.equal(cliHealthJson.reason, 'SINGLE_SOURCE_READ_ONLY');
   } finally {
     if (child.exitCode === null) {
       await new Promise((resolveExit) => {

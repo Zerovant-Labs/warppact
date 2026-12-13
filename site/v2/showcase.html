@@ -64,7 +64,7 @@
 
     <section class="panel" aria-labelledby="sc-routes">
       <h2 id="sc-routes">5. Console Route Coverage (16 V2 Routes + Preserved V1 Routes)</h2>
-      <p class="muted">V1 owner console routes (<code>/</code>, <code>/accounts/new</code>, <code>/connect-agent</code>, <code>/accounts/:id</code>) remain intact alongside the 16 V2 routes under <code>/v2/{page}</code>:</p>
+      <p class="muted">V1 owner console routes (<code>/</code>, <code>/accounts/new</code>, <code>/connect-agent</code>, <code>/accounts/:id</code>) remain intact alongside the 16 V2 routes under <code>/v2/{page}</code>. Live CIP-30 and org/vault API mutations are wired on <code>vaults</code>, <code>policies</code>, <code>security</code> (recovery), <code>activity</code> (receipts), and <code>settings</code> (enrollment) with <code>overview</code> readback; secondary controls on remaining tabs render view/bootstrap state.</p>
       <div class="table-wrap">
         <table>
           <caption>WarpPact V2 console route groups</caption>

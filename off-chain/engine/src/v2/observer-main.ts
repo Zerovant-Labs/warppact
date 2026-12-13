@@ -137,11 +137,26 @@ export async function startObserverMain(options: ObserverMainOptions = {}): Prom
   const clock = options.clock ?? (() => BigInt(Date.now()));
   const loadedSecrets: string[] = [];
 
-  let providerKey: string | undefined;
-  if (cfg.providerKeyFile) {
+  let providerKey: string | undefined = options.env?.BLOCKFROST_PROJECT_ID?.trim() || (!options.env ? process.env.BLOCKFROST_PROJECT_ID?.trim() : undefined) || undefined;
+  if (!providerKey && cfg.providerKeyFile) {
     try {
       providerKey = loadSecretFile(cfg.providerKeyFile);
       loadedSecrets.push(providerKey);
+    } catch (err) {
+      if (!options.allowMissingSecrets) throw err;
+    }
+  }
+  const koiosTokenFile = options.env
+    ? options.env.WARPPACT_KOIOS_TOKEN_FILE?.trim()
+    : process.env.WARPPACT_KOIOS_TOKEN_FILE?.trim();
+  const koiosTokenEnv = options.env
+    ? options.env.WARPPACT_KOIOS_TOKEN?.trim()
+    : process.env.WARPPACT_KOIOS_TOKEN?.trim();
+  let koiosToken: string | undefined = koiosTokenEnv || undefined;
+  if (!koiosToken && koiosTokenFile) {
+    try {
+      koiosToken = loadSecretFile(koiosTokenFile);
+      loadedSecrets.push(koiosToken);
     } catch (err) {
       if (!options.allowMissingSecrets) throw err;
     }
@@ -162,11 +177,15 @@ export async function startObserverMain(options: ObserverMainOptions = {}): Prom
     const hasBlockfrost = Boolean(providerKey && cfg.providerProfile.includes('blockfrost'));
     const hasDualSource = hasOgmiosKupo || hasBlockfrost || Boolean(options.secondaryObserver);
 
+    if (cfg.providerProfile.includes('blockfrost') && !hasBlockfrost && !hasOgmiosKupo && !options.allowMissingSecrets) {
+      throw new ProviderV2Error('AUTH', 'INVALID_CONFIG', 'Blockfrost provider key is required for blockfrost profile');
+    }
+
     if (hasDualSource) {
       const profileCfg: PreprodProviderProfileConfig = {
         koios: {
           baseUrl: cfg.koiosUrl ?? DEFAULT_KOIOS_PREPROD_URL,
-          bearerToken: cfg.providerProfile === 'koios-preprod' ? providerKey : undefined,
+          bearerToken: koiosToken,
         },
         ...(hasBlockfrost
           ? {
@@ -196,7 +215,7 @@ export async function startObserverMain(options: ObserverMainOptions = {}): Prom
         role: 'observer',
         network: 'preprod',
         baseUrl: cfg.koiosUrl ?? DEFAULT_KOIOS_PREPROD_URL,
-        bearerToken: providerKey,
+        bearerToken: koiosToken,
         genesisHash: PREPROD_GENESIS_HASH,
         genesis: PREPROD_GENESIS_PARAMS,
         era: PREPROD_ERA_PROFILE,

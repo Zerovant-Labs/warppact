@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import {
   OrgError,
   createSqlitePgDriver,
+  deriveHmacKeys,
   isOrgError,
 } from './index.ts';
 import type { DbAdapter } from './index.ts';
@@ -75,22 +76,7 @@ export function loadSecretFile(filePath: string): string {
   }
 }
 
-export function deriveHmacKeys(secret: string | Uint8Array): {
-  readonly credentialPepper: Uint8Array;
-  readonly cursorKey: Uint8Array;
-  readonly sessionKey: Uint8Array;
-  readonly internalKey: Uint8Array;
-} {
-  const material = typeof secret === 'string' ? Buffer.from(secret, 'utf8') : Buffer.from(secret);
-  const derive = (label: string) =>
-    new Uint8Array(createHash('sha256').update(material).update(':').update(label).digest());
-  return {
-    credentialPepper: derive('credential-pepper-v2'),
-    cursorKey: derive('cursor-key-v2'),
-    sessionKey: derive('session-key-v2'),
-    internalKey: derive('internal-key-v2'),
-  };
-}
+export { deriveHmacKeys };
 
 async function readBoundedBody(req: IncomingMessage, maxBytes: number): Promise<string> {
   const rawLength = req.headers['content-length'];

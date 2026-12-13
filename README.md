@@ -196,6 +196,8 @@ Targeted verification suites:
 
 After syncing `origin/develop` when `package-lock.json` or `package.json` changes, run `npm ci` (or `npm ci --ignore-scripts`) at the repository root before component recipes. GitHub branch protection on `develop` and `main` requires the single aggregate CI check `ci-required`. CI runs via [`.github/workflows/verify.yml`](.github/workflows/verify.yml) under the D11 tiered verification policy in [`planning/10-TEST-AND-ACCEPTANCE.md`](planning/10-TEST-AND-ACCEPTANCE.md).
 
+> **V2 Integration Note:** While V2 work stabilizes on `v2/integration`, `just test-foundation`, `tools/ownership/check.mjs`, and `.github/workflows/verify.yml` remain scoped to the frozen V1 inventory until the final `M14B` V2 inventory/CI alignment before merging `v2/integration -> develop -> main`. Run `npm run build:v2` and `node tools/v2/check.mjs <gate>` to verify V2 tracks directly.
+
 ### Live Operator & Preprod Startup
 
 ```bash

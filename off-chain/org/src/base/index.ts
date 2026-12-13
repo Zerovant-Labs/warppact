@@ -11,6 +11,7 @@ export {
   assertRef,
   assertUuidV4,
   canonicalJson,
+  deriveHmacKeys,
   hmacSha256Base64Url,
   hmacSha256Hex,
   sha256Hex,

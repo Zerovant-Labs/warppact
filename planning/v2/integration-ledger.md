@@ -104,3 +104,14 @@ Base `500250c0c98eeadfa4e7738f21cf6adf53ebbd1c` | Integrated octopus merge `d858
   - `off-chain/web/src/v2/server.ts` & `pages.ts`: fixed `/health` `ready: allConfiguredUp` accuracy when upstreams are down, added `#wp-v2-unobserved-banner` for unloaded `slot 0` state, and added 302 redirects `/v2/rewards -> /v2/campaigns` and `/v2/recovery -> /v2/vaults`.
   - `deploy/v2/compose.yaml`: added persistent `api_data` SQLite volume (`WARPPACT_API_SQLITE_PATH`) and provider profile/URL passthrough for `observer` and `gateway`.
 - Verification after final edit: `aiken build` `0` err/`0` warn, `npm run build` & `npm run build:v2` `exit 0` (`5` entrypoints), `M13B`+`M03B`+`M06B`+`M12B` `16/16 pass`, `M05B`+`M13-web-prep`+`M13B` `22/22 pass` (incl. live `gateway/src/v2/main.ts` subprocess boot + `SIGTERM` and Playwright Chromium headless E2E), `docker compose -f deploy/v2/compose.yaml config --quiet` `exit 0`, `check.mjs M00B` `exit 0`, `gitleaks git` (`origin/main..HEAD`, `53` commits) `0` leaks, `STEALTH_CLEAN` | `PASS`.
+
+## Console, Merchant, Release Docs & Live Gateway Wiring (2026-12-13)
+
+- `e86c1eb`: Completed 16-route `/v2/*` console live actions (`vaults`, `policies`, `security` recovery, `activity` receipts, `settings` enrollment), `merchant-main.ts` HTTP order/quote/delivery endpoints + default catalog (`deploy/v2/merchant-catalog.json`), and Compose stack (`deploy/v2/compose.yaml`); `42/42` M07/M13 tests + Playwright E2E + Compose validation `PASS`.
+- `963c9cd`: Updated priority release documentation (`README.md`, `SECURITY.md`, `on-chain/THIRD-PARTY-NOTICES.md`, `deploy/v2/README.md`, `off-chain/sdk/src/v2/README.md`, `site/v2/*`, `release/v2/*`); `lead-glue` + `M13` `33/33 pass`, `gitleaks` `0` leaks.
+- Gateway Live CLI, Compact Asset Alignment & Docs Sync:
+  - Unified `deriveHmacKeys` in `off-chain/org/src/base/crypto.ts` (eliminating `api-main.ts` vs `gateway/main.ts` divergence).
+  - Removed Blockfrost `projectId` leakage into Koios `bearerToken` in both `gateway/src/v2/main.ts` and `engine/src/v2/observer-main.ts`; fail-closed `503 SINGLE_SOURCE_READ_ONLY` for Koios-only gateway startups.
+  - Added `vault-scripts.ts`, AES-256-GCM `keystore.ts` + `seal-keystore.ts`, and concurrent-safe `delegate-pool.ts`.
+  - Fixed Blockfrost/Koios/Kupo dotted (`policy.asset`) vs SettlementEngine compact (`policyasset`) asset-key normalization and Blockfrost `getUtxosAtAddress` null-slot `observeConfirmedTx` confirmation check in `off-chain/engine/src/v2/settlement/builder.ts`.
+  - Added `M05C.test.mjs` live subprocess suite and synced release docs (`CHANGELOG.md`, `deploy/v2/.env.example`, `site/v2/{demo,showcase}.html`, `release/v2/acceptance-record-v2.md`, `planning/v2/{03,14,16}`).
