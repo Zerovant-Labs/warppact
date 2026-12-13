@@ -627,7 +627,13 @@ export function createHttpReadOnlyNodeAdapter(config: HttpReadOnlyNodeConfig): R
     network: config.network,
     genesisHash,
     async verifyIdentity(): Promise<NodeIdentity> {
-      const raw = (await getJson('/genesis')) as Record<string, unknown>;
+      let raw: Record<string, unknown>;
+      try {
+        raw = (await getJson('/genesis')) as Record<string, unknown>;
+      } catch (err) {
+        if (!(err instanceof WarpPactV2Error && err.code === 'ABSENT')) throw err;
+        raw = (await getJson('/health')) as Record<string, unknown>;
+      }
       return {
         provider: config.name,
         kind: 'http-readonly',
@@ -696,13 +702,40 @@ export function createHttpReadOnlyNodeAdapter(config: HttpReadOnlyNodeConfig): R
         };
       } catch (err) {
         if (err instanceof WarpPactV2Error && err.code === 'ABSENT') {
-          return {
-            kind: 'unseen',
-            txId: checked,
-            point: { slot: '0', block: '0'.repeat(64) },
-            depth: '0',
-            validContract: null,
-          };
+          try {
+            const obs = (await getJson(`/tx/${checked}`)) as Record<string, unknown>;
+            if (obs.kind === 'included' && obs.point && typeof obs.point === 'object') {
+              const pt = obs.point as Record<string, unknown>;
+              return {
+                kind: 'included',
+                txId: checked,
+                point: {
+                  slot: c.amount(String(pt.slot ?? '0')),
+                  block: hexHash(pt.block),
+                },
+                depth: c.amount(String(obs.depth ?? '0')),
+                validContract: obs.success === null || obs.success === undefined ? true : Boolean(obs.success),
+              };
+            }
+            return {
+              kind: 'unseen',
+              txId: checked,
+              point: { slot: '0', block: '0'.repeat(64) },
+              depth: '0',
+              validContract: null,
+            };
+          } catch (obsErr) {
+            if (obsErr instanceof WarpPactV2Error && obsErr.code === 'ABSENT') {
+              return {
+                kind: 'unseen',
+                txId: checked,
+                point: { slot: '0', block: '0'.repeat(64) },
+                depth: '0',
+                validContract: null,
+              };
+            }
+            throw obsErr;
+          }
         }
         throw err;
       }

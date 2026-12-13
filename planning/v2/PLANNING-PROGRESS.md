@@ -1,6 +1,6 @@
 # PLANNING PROGRESS
 
-Planning freeze approved. M00B accepted for first wave on `v2/integration` (`2026-12-13T07:33Z`) after PR #87 merged V0.1 to `main` (`78c204ce7cb679c16e2fcbf78b260cc6dc554024`). Wave 1 (`M01A`..`M13A`), Wave 2 (`M01B`, `M02B`, `M03B`, `M08B`), Wave 3 (`M04B`, `M05B`, `M06B`), Wave 4 (`M07B`, `M09B`), Wave 5 (`M10B`, `M11B`, `M12B`), `tools/v2/chain.mjs`, and `M13` prep layers integrated (`725` Aiken checks); Lead root glue + `M13B` + Yaci S1/S2 active (`2026-12-13T10:39Z`).
+Planning freeze approved. M00B accepted for first wave on `v2/integration` (`2026-12-13T07:33Z`) after PR #87 merged V0.1 to `main` (`78c204ce7cb679c16e2fcbf78b260cc6dc554024`). Wave 1 (`M01A`..`M13A`), Wave 2 (`M01B`, `M02B`, `M03B`, `M08B`), Wave 3 (`M04B`, `M05B`, `M06B`), Wave 4 (`M07B`, `M09B`), Wave 5 (`M10B`, `M11B`, `M12B`), Lead root glue, and `M13B` (`35/35` M13 suites, Playwright Chromium E2E, `npm run build:v2`) integrated (`725` Aiken checks); batched Yaci S1/S2 + `M14B` release audit active (`2026-12-13T11:11Z`).
 
 [Lead approval recorded](decisions/M00-approval.md) • `M00B ACCEPTED FOR FIRST WAVE`.
 
