@@ -9,6 +9,11 @@ import type {
 } from '@warppact/contracts-v2';
 import { renderUtilizationSvg, type UtilizationBar } from './charts.ts';
 import {
+  checkPoolRedeemEligibility,
+  computeLockClaimSummary,
+  type OwnerReceiptItem,
+} from './clients.ts';
+import {
   escapeHtml,
   explorerAddressUrl,
   explorerPolicyUrl,
@@ -18,6 +23,7 @@ import {
   type NetworkKind,
 } from './explorer.ts';
 import { computeBrowserPreview, type BrowserPreviewResult } from './preview.ts';
+import { evaluateRecoveryTimelockV2, type RecoveryMode, type WebRecoveryPlan } from './recovery.ts';
 import { exportJournalCsv, exportJournalJson, type Confidence, type JournalExportRow } from './reports.ts';
 import {
   V2_PAGES,
@@ -28,7 +34,7 @@ import {
   type RouteV2Page,
   type V2PageName,
 } from './routes.ts';
-import type { MultiVaultWizardState } from './wizard.ts';
+import { evaluateGrantEffectiveStatus, type MultiVaultWizardState } from './wizard.ts';
 
 export type SignedConfirmationSummary = {
   readonly actionName: string;
@@ -85,7 +91,7 @@ export type PageContext = {
   readonly state: State | null;
   readonly vaults: readonly VaultSummaryItem[];
   readonly selectedVaultAccount: string | null;
-  readonly connectedWallets: readonly { readonly name: string; readonly keyHash: string; readonly active: boolean }[];
+  readonly connectedWallets: readonly { readonly name: string; readonly keyHash: string; readonly active: boolean; readonly key?: string }[];
   readonly pendingOps: readonly Operation[];
   readonly operations: readonly Operation[];
   readonly receipts: readonly Receipt[];
@@ -100,13 +106,44 @@ export type PageContext = {
   readonly billingTier: BillingTierKey;
   readonly previewResult?: BrowserPreviewResult | null;
   readonly wizard?: MultiVaultWizardState | null;
+  readonly wizardErrors?: readonly string[];
   readonly signedConfirmation?: SignedConfirmationSummary | null;
   readonly error?: Failure | null;
   readonly errorOpKind?: 'read' | 'write' | null;
   readonly nowMs: string;
+  readonly activeWalletStatus?: 'idle' | 'connecting' | 'connected' | 'refused' | 'wrongNetwork' | 'unsupported' | 'disconnected';
+  readonly walletActionMessage?: string | null;
+  readonly availableWallets?: readonly { readonly key: string; readonly name: string; readonly apiVersion: string }[];
+  readonly ownerReceipts?: readonly OwnerReceiptItem[] | null;
+  readonly ownerReceiptsError?: string | null;
+  readonly recoveryPlan?: WebRecoveryPlan | null;
+  readonly recoveryMode?: RecoveryMode;
+  readonly recoveryDestination?: string;
+  readonly recoveryNodeStatus?: 'idle' | 'reachable' | 'unreachable';
+  readonly policyDraftStatus?: { readonly valid: boolean; readonly message: string; readonly confirmationStatus: string } | null;
+  readonly commercePreview?: BrowserPreviewResult | null;
+  readonly enrollMessage?: string | null;
 };
 
 function writeButton(
+  id: string,
+  label: string,
+  ctx: PageContext,
+  page: V2PageName,
+  secondary = false,
+  extraAttrs = '',
+): string {
+  if (ctx.access === 'denied' || ctx.access === 'read_only' || !roleCanWrite(ctx.role, page)) {
+    return '';
+  }
+  const staleBlocked = ctx.confidence === 'stale';
+  const cls = secondary ? 'secondary' : '';
+  const disabledAttr = staleBlocked ? ' disabled data-blocked-by="stale"' : '';
+  const attrTail = extraAttrs ? ` ${extraAttrs}` : '';
+  return `<button type="button" id="${escapeHtml(id)}" class="${cls}" data-write-action="true"${disabledAttr}${attrTail}>${escapeHtml(label)}</button>`;
+}
+
+function submitWriteButton(
   id: string,
   label: string,
   ctx: PageContext,
@@ -119,7 +156,7 @@ function writeButton(
   const staleBlocked = ctx.confidence === 'stale';
   const cls = secondary ? 'secondary' : '';
   const disabledAttr = staleBlocked ? ' disabled data-blocked-by="stale"' : '';
-  return `<button type="button" id="${escapeHtml(id)}" class="${cls}" data-write-action="true"${disabledAttr}>${escapeHtml(label)}</button>`;
+  return `<button type="submit" id="${escapeHtml(id)}" class="${cls}" data-write-action="true"${disabledAttr}>${escapeHtml(label)}</button>`;
 }
 
 function canShowWriteControls(ctx: PageContext, page: V2PageName): boolean {
@@ -240,7 +277,7 @@ function renderUtilizationForState(state: State): string {
 
 function renderOverviewPage(ctx: PageContext): string {
   if (!ctx.state) {
-    return `<section class="panel" aria-labelledby="wp-v2-empty-overview"><h2 id="wp-v2-empty-overview">No vault state loaded</h2><p>Select or create a smart-account vault to inspect confirmed balances and utilization.</p><div class="actions"><a class="btn-link" href="${hrefV2({ version: 'v2', page: 'vaults', target: 'create' })}" data-link="true">Launch multi-vault wizard</a></div></section>`;
+    return `<section class="panel" aria-labelledby="wp-v2-empty-overview"><h2 id="wp-v2-empty-overview">No vault state loaded</h2><p>Select or create a smart-account vault to inspect confirmed balances and utilization.</p><div class="actions"><a class="btn-link" href="${hrefV2({ version: 'v2', page: 'vaults', target: 'create' })}" data-link="true">Launch multi-vault wizard</a><a class="btn-link secondary" href="${hrefV2({ version: 'v2', page: 'settings', target: null })}" data-link="true">Enroll organization</a></div></section>`;
   }
   const balanceItems = ctx.state.balances
     .map(
@@ -278,38 +315,71 @@ function renderTreasuryPage(ctx: PageContext): string {
       : `<table class="data-table"><thead><tr><th scope="col">Expense ID</th><th scope="col">Operation</th><th scope="col">Category</th><th scope="col">Status</th></tr></thead><tbody>${ctx.expenses
           .map(
             (e) =>
-              `<tr><td>${escapeHtml(e.id)}</td><td><code class="hash">${escapeHtml(e.op)}</code></td><td>${escapeHtml(e.category)}</td><td>${escapeHtml(e.status)}</td></tr>`,
+              `<tr><td>${escapeHtml(e.id)}</td><td><code class="hash">${escapeHtml(e.op)}</code></td><td>${escapeHtml(e.category)}</td><td><span class="badge">${escapeHtml(e.status)}</span></td></tr>`,
           )
           .join('')}</tbody></table>`;
 
+  const allocForm = showWrite
+    ? `<form id="wp-v2-alloc-form" class="v2-form"><div class="form-grid"><div class="form-field"><label for="wp-v2-alloc-child">Child vault account (56 hex)</label><input id="wp-v2-alloc-child" name="child" type="text" placeholder="56 lowercase hex chars" maxlength="56"></div><div class="form-field"><label for="wp-v2-alloc-amount">Allocation amount (lovelace)</label><input id="wp-v2-alloc-amount" name="q" type="text" inputmode="numeric" value="10000000"></div></div><div class="actions">${writeButton('wp-v2-alloc-btn', 'Create allocation proposal', ctx, 'treasury')}</div></form>`
+    : '';
+
   return [
-    `<section class="panel" aria-labelledby="wp-v2-tr-alloc"><h2 id="wp-v2-tr-alloc">Child vault allocations</h2><p class="muted">Internal parent-to-child transfers net to zero across organization totals.</p>${allocHtml}${showWrite ? `<div class="actions">${writeButton('wp-v2-alloc-btn', 'Create allocation proposal', ctx, 'treasury')}</div>` : ''}</section>`,
+    `<section class="panel" aria-labelledby="wp-v2-tr-alloc"><h2 id="wp-v2-tr-alloc">Child vault allocations</h2><p class="muted">Internal parent-to-child transfers net to zero across organization totals.</p>${allocHtml}${allocForm}</section>`,
     `<section class="panel" aria-labelledby="wp-v2-tr-exp"><h2 id="wp-v2-tr-exp">Categorized expenses</h2>${expHtml}</section>`,
   ].join('');
 }
 
 function renderVaultsPage(ctx: PageContext, target: string | null): string {
+  const walletNotice = ctx.walletActionMessage
+    ? `<div class="notice warn" id="wp-v2-wallet-notice"><p>${escapeHtml(ctx.walletActionMessage)}</p></div>`
+    : '';
+
+  const available = ctx.availableWallets ?? [];
+  const connectChoices =
+    available.length === 0
+      ? ''
+      : `<div class="actions">${available
+          .map((w) => `<button type="button" class="secondary" data-connect-wallet="${escapeHtml(w.key)}">Connect ${escapeHtml(w.name)} (${escapeHtml(w.apiVersion)})</button>`)
+          .join('')}</div>`;
+
   const walletsHtml =
     ctx.connectedWallets.length === 0
-      ? `<p class="muted">No CIP-30 owner wallet connected yet.</p>`
+      ? `<p class="muted">No CIP-30 owner wallet connected yet.</p>${connectChoices}`
       : `<ul class="cards" id="wp-v2-wallet-list">${ctx.connectedWallets
-          .map(
-            (w) =>
-              `<li class="card"><div class="card-head"><strong>${escapeHtml(w.name)}</strong><span class="badge ${w.active ? 'ok' : ''}">${w.active ? 'Active owner' : 'Standby'}</span></div><p><code class="hash">${escapeHtml(w.keyHash)}</code></p></li>`,
-          )
-          .join('')}</ul>`;
+          .map((w, idx) => {
+            const wKey = w.key ?? `wallet-${idx}`;
+            const switchBtn = w.active
+              ? ''
+              : `<button type="button" class="secondary" data-switch-wallet="${escapeHtml(wKey)}" data-switch-keyhash="${escapeHtml(w.keyHash)}">Use as active</button>`;
+            const dropBtn = `<button type="button" class="secondary" data-disconnect-wallet="${escapeHtml(wKey)}">Disconnect</button>`;
+            return `<li class="card"><div class="card-head"><strong>${escapeHtml(w.name)}</strong><span class="badge ${w.active ? 'ok' : ''}">${w.active ? 'Active owner' : 'Standby'}</span></div><p><code class="hash">${escapeHtml(w.keyHash)}</code></p><div class="actions">${switchBtn}${dropBtn}</div></li>`;
+          })
+          .join('')}</ul>${connectChoices}`;
 
+  const activeOwnerHash = ctx.connectedWallets.find((w) => w.active)?.keyHash ?? null;
   const vaultsHtml =
     ctx.vaults.length === 0
       ? `<p class="muted">No registered vaults for this organization.</p>`
       : `<ul class="cards" id="wp-v2-vault-roster">${ctx.vaults
-          .map(
-            (v) =>
-              `<li class="card"><div class="card-head"><h3>${escapeHtml(v.label)}</h3><span class="badge ${v.account === ctx.selectedVaultAccount ? 'ok' : ''}">${v.account === ctx.selectedVaultAccount ? 'Selected' : escapeHtml(v.vaultType)}</span></div><dl class="fields"><div class="row"><dt>Account</dt><dd><code class="hash">${escapeHtml(v.account)}</code></dd></div><div class="row"><dt>Address</dt><dd><a href="${escapeHtml(explorerAddressUrl(ctx.network, v.address))}" target="_blank" rel="noopener noreferrer">${escapeHtml(v.address.slice(0, 18))}...</a></dd></div><div class="row"><dt>Creation Tx</dt><dd><a href="${escapeHtml(explorerTxUrl(ctx.network, v.creationTx))}" target="_blank" rel="noopener noreferrer">${escapeHtml(v.creationTx.slice(0, 14))}...</a></dd></div></dl></li>`,
-          )
+          .map((v) => {
+            const isSelected = v.account === ctx.selectedVaultAccount;
+            const ownershipHint =
+              activeOwnerHash && ctx.state?.owners.keys.includes(activeOwnerHash) && isSelected
+                ? '<span class="badge ok">Owned by active wallet</span>'
+                : '';
+            const selectBtn = isSelected
+              ? ''
+              : `<button type="button" class="secondary" data-select-vault="${escapeHtml(v.account)}">Select vault</button>`;
+            return `<li class="card"><div class="card-head"><h3>${escapeHtml(v.label)}</h3><span class="badge ${isSelected ? 'ok' : ''}">${isSelected ? 'Selected' : escapeHtml(v.vaultType)}</span>${ownershipHint}</div><dl class="fields"><div class="row"><dt>Account</dt><dd><code class="hash">${escapeHtml(v.account)}</code></dd></div><div class="row"><dt>Address</dt><dd><a href="${escapeHtml(explorerAddressUrl(ctx.network, v.address))}" target="_blank" rel="noopener noreferrer">${escapeHtml(v.address.slice(0, 18))}...</a></dd></div><div class="row"><dt>Creation Tx</dt><dd><a href="${escapeHtml(explorerTxUrl(ctx.network, v.creationTx))}" target="_blank" rel="noopener noreferrer">${escapeHtml(v.creationTx.slice(0, 14))}...</a></dd></div></dl><div class="actions">${selectBtn}</div></li>`;
+          })
           .join('')}</ul>`;
 
   const wizardStep = ctx.wizard?.step ?? 1;
+  const wizErrors =
+    ctx.wizardErrors && ctx.wizardErrors.length > 0
+      ? `<div class="notice error" role="alert" id="wp-v2-wizard-errors"><p class="notice-title">Check wizard inputs</p><ul>${ctx.wizardErrors.map((e) => `<li>${escapeHtml(e)}</li>`).join('')}</ul></div>`
+      : '';
+
   const wizardHtml = canShowWriteControls(ctx, 'vaults')
     ? [
         `<section class="panel" id="wp-v2-multi-vault-wizard" aria-labelledby="wp-v2-wiz-h">`,
@@ -320,13 +390,27 @@ function renderVaultsPage(ctx: PageContext, target: string | null): string {
         `<li class="wizard-step${wizardStep === 3 ? ' current' : ''}">3. Principal &amp; Reserve</li>`,
         `<li class="wizard-step${wizardStep === 4 ? ' current' : ''}">4. Review &amp; Owner Sign</li>`,
         `</ol>`,
-        `<div class="actions">${writeButton('wp-v2-vault-create', 'Create vault', ctx, 'vaults')}${writeButton('wp-v2-vault-fund', 'Fund vault', ctx, 'vaults', true)}${writeButton('wp-v2-vault-withdraw', 'Withdraw', ctx, 'vaults', true)}${writeButton('wp-v2-vault-close', 'Close and recover', ctx, 'vaults', true)}</div>`,
+        wizErrors,
+        `<div class="form-grid">`,
+        `<div class="form-field"><label for="wp-v2-wiz-label">Vault label</label><input id="wp-v2-wiz-label" type="text" value="${escapeHtml(ctx.wizard?.label ?? 'Agent Operating Vault')}" maxlength="64"></div>`,
+        `<div class="form-field"><label for="wp-v2-wiz-type">Vault kind</label><select id="wp-v2-wiz-type"><option value="dedicated"${ctx.wizard?.vaultType === 'dedicated' || !ctx.wizard ? ' selected' : ''}>Dedicated agent</option><option value="shared"${ctx.wizard?.vaultType === 'shared' ? ' selected' : ''}>Shared</option><option value="treasury"${ctx.wizard?.vaultType === 'treasury' ? ' selected' : ''}>Treasury</option></select></div>`,
+        `<div class="form-field"><label for="wp-v2-wiz-principal">Initial principal (lovelace)</label><input id="wp-v2-wiz-principal" type="text" inputmode="numeric" value="${escapeHtml(ctx.wizard?.initialPrincipalLovelace ?? '100000000')}"></div>`,
+        `<div class="form-field"><label for="wp-v2-wiz-reserve">Reserve floor (lovelace, min 2000000)</label><input id="wp-v2-wiz-reserve" type="text" inputmode="numeric" value="${escapeHtml(ctx.wizard?.reserveLovelace ?? '5000000')}"></div>`,
+        `</div>`,
+        `<div class="actions">`,
+        `<button type="button" id="wp-v2-wiz-prev" class="secondary">Previous step</button>`,
+        `<button type="button" id="wp-v2-wiz-next" class="secondary">Next step</button>`,
+        writeButton('wp-v2-vault-create', 'Create vault', ctx, 'vaults'),
+        writeButton('wp-v2-vault-fund', 'Fund vault', ctx, 'vaults', true),
+        writeButton('wp-v2-vault-withdraw', 'Withdraw', ctx, 'vaults', true),
+        writeButton('wp-v2-vault-close', 'Close and recover', ctx, 'vaults', true),
+        `</div>`,
         `</section>`,
       ].join('')
     : '';
 
   return [
-    `<section class="panel" aria-labelledby="wp-v2-wallets-h"><h2 id="wp-v2-wallets-h">Connected CIP-30 owner wallets</h2>${walletsHtml}</section>`,
+    `<section class="panel" aria-labelledby="wp-v2-wallets-h"><h2 id="wp-v2-wallets-h">Connected CIP-30 owner wallets</h2>${walletNotice}${walletsHtml}</section>`,
     `<section class="panel" aria-labelledby="wp-v2-vaults-h"><h2 id="wp-v2-vaults-h">Vault manifests</h2>${vaultsHtml}</section>`,
     wizardHtml,
   ].join('');
@@ -353,11 +437,36 @@ function renderPoliciesPage(ctx: PageContext): string {
     grants.length === 0
       ? `<p class="muted">No delegate spending grants on chain yet.</p>`
       : `<ul class="cards">${grants
-          .map(
-            (g) =>
-              `<li class="card"><div class="card-head"><h3>Grant <code class="hash">${escapeHtml(g.id.slice(0, 12))}...</code></h3><span class="badge ${g.active ? 'ok' : 'error'}">${g.active ? 'Confirmed Active On-Chain' : 'Confirmed Revoked / Tombstoned'}</span></div><dl class="fields"><div class="row"><dt>Delegate key</dt><dd><code class="hash">${escapeHtml(g.key)}</code></dd></div><div class="row"><dt>Window</dt><dd>${escapeHtml(formatUtcMs(g.start))} to ${escapeHtml(formatUtcMs(g.end))}</dd></div><div class="row"><dt>Rules count</dt><dd>${g.rules.length}</dd></div></dl></li>`,
-          )
+          .map((g) => {
+            const eff = evaluateGrantEffectiveStatus(g, ctx.nowMs);
+            const badgeCls = eff === 'confirmed-active' ? 'ok' : eff === 'confirmed-expired' ? 'warn' : 'error';
+            const badgeText =
+              eff === 'confirmed-active'
+                ? 'Confirmed Active On-Chain'
+                : eff === 'confirmed-expired'
+                  ? 'Confirmed Expired On-Chain'
+                  : 'Confirmed Revoked / Tombstoned';
+            return `<li class="card"><div class="card-head"><h3>Grant <code class="hash">${escapeHtml(g.id.slice(0, 12))}...</code></h3><span class="badge ${badgeCls}">${badgeText}</span></div><dl class="fields"><div class="row"><dt>Delegate key</dt><dd><code class="hash">${escapeHtml(g.key)}</code></dd></div><div class="row"><dt>Window</dt><dd>${escapeHtml(formatUtcMs(g.start))} to ${escapeHtml(formatUtcMs(g.end))}</dd></div><div class="row"><dt>Rules count</dt><dd>${g.rules.length}</dd></div></dl></li>`;
+          })
           .join('')}</ul>`;
+
+  const draftNotice = ctx.policyDraftStatus
+    ? `<div class="notice ${ctx.policyDraftStatus.valid ? 'warn' : 'error'}" id="wp-v2-policy-draft-status"><p class="notice-title">${escapeHtml(ctx.policyDraftStatus.confirmationStatus)}</p><p>${escapeHtml(ctx.policyDraftStatus.message)}</p></div>`
+    : '';
+
+  const policyEditorHtml = showWrite
+    ? [
+        `<form id="wp-v2-policy-form" class="v2-form">`,
+        `<div class="form-grid">`,
+        `<div class="form-field"><label for="wp-v2-pol-grant-id">Grant ID (64 hex)</label><input id="wp-v2-pol-grant-id" type="text" value="${escapeHtml(grants[0]?.id ?? '33'.repeat(32))}" maxlength="64"></div>`,
+        `<div class="form-field"><label for="wp-v2-pol-delegate">Delegate key hash (56 hex)</label><input id="wp-v2-pol-delegate" type="text" value="${escapeHtml(grants[0]?.key ?? 'dd'.repeat(28))}" maxlength="56"></div>`,
+        `<div class="form-field"><label for="wp-v2-pol-single">Per-payment cap (lovelace)</label><input id="wp-v2-pol-single" type="text" inputmode="numeric" value="${escapeHtml(grants[0]?.rules[0]?.single ?? '5000000')}"></div>`,
+        `<div class="form-field"><label for="wp-v2-pol-total">Lifetime budget cap (lovelace)</label><input id="wp-v2-pol-total" type="text" inputmode="numeric" value="${escapeHtml(grants[0]?.rules[0]?.total ?? '25000000')}"></div>`,
+        `</div>`,
+        `<div class="actions">${writeButton('wp-v2-policy-grant', 'Grant or update mandate', ctx, 'policies')}${writeButton('wp-v2-policy-revoke', 'Revoke mandate on-chain', ctx, 'policies', true)}</div>`,
+        `</form>`,
+      ].join('')
+    : '';
 
   const previewHtml = ctx.previewResult
     ? ctx.previewResult.permitted
@@ -365,15 +474,35 @@ function renderPoliciesPage(ctx: PageContext): string {
       : `<div class="notice warn" id="wp-v2-browser-preview-result"><p class="notice-title">Preview denied (${escapeHtml(ctx.previewResult.code)})</p><p>${escapeHtml(ctx.previewResult.reason)}</p></div>`
     : `<p class="muted" id="wp-v2-browser-preview-result">Enter an amount and merchant in the preview calculator to check against confirmed on-chain policy.</p>`;
 
+  const firstMerchantId = ctx.state?.settings.merchants[0]?.id ?? '';
+  const previewForm = [
+    `<form id="wp-v2-preview-form" class="v2-form">`,
+    `<div class="form-grid">`,
+    `<div class="form-field"><label for="wp-v2-prev-amount">Payment amount (lovelace)</label><input id="wp-v2-prev-amount" type="text" inputmode="numeric" value="2000000"></div>`,
+    `<div class="form-field"><label for="wp-v2-prev-merchant">Merchant ID (64 hex)</label><input id="wp-v2-prev-merchant" type="text" value="${escapeHtml(firstMerchantId)}" maxlength="64"></div>`,
+    `<div class="form-field"><label for="wp-v2-prev-grant">Grant ID (64 hex)</label><input id="wp-v2-prev-grant" type="text" value="${escapeHtml(grants[0]?.id ?? '')}" maxlength="64"></div>`,
+    `</div>`,
+    `<div class="actions"><button type="submit" id="wp-v2-prev-submit" class="secondary">Run browser policy preview</button></div>`,
+    `</form>`,
+  ].join('');
+
   return [
-    `<section class="panel" aria-labelledby="wp-v2-pol-grants"><h2 id="wp-v2-pol-grants">Settings &amp; delegate grants</h2><p class="muted">Policy updates preserve all spend counters and take effect only after owner-signed on-chain confirmation. Revoked grant slots stay tombstoned and never reset spent authority.</p>${grantCards}${showWrite ? `<div class="actions">${writeButton('wp-v2-policy-grant', 'Grant or update mandate', ctx, 'policies')}${writeButton('wp-v2-policy-revoke', 'Revoke mandate on-chain', ctx, 'policies', true)}</div>` : ''}</section>`,
-    `<section class="panel" aria-labelledby="wp-v2-pol-preview"><h2 id="wp-v2-pol-preview">Browser policy preview</h2>${previewHtml}</section>`,
+    `<section class="panel" aria-labelledby="wp-v2-pol-grants"><h2 id="wp-v2-pol-grants">Settings &amp; delegate grants</h2><p class="muted">Policy updates preserve all spend counters and take effect only after owner-signed on-chain confirmation. Revoked grant slots stay tombstoned and never reset spent authority.</p>${draftNotice}${grantCards}${policyEditorHtml}</section>`,
+    `<section class="panel" aria-labelledby="wp-v2-pol-preview"><h2 id="wp-v2-pol-preview">Browser policy preview</h2>${previewForm}${previewHtml}</section>`,
   ].join('');
 }
 
 function renderCommercePage(ctx: PageContext): string {
   const showWrite = canShowWriteControls(ctx, 'commerce');
-  return `<section class="panel" aria-labelledby="wp-v2-com-h"><h2 id="wp-v2-com-h">Commerce Intent &amp; x402 purchase</h2><p class="muted">Supports direct, merchant, and HTTP 402 PAYMENT-REQUIRED v2 flows. Payment confirmation and merchant delivery remain distinct states.</p><dl class="fields"><div class="row"><dt>Supported rails</dt><dd>direct, x402, merchant</dd></div><div class="row"><dt>Active merchants</dt><dd>${ctx.state?.settings.merchants.length ?? 0}</dd></div></dl>${showWrite ? `<div class="actions">${writeButton('wp-v2-com-preview', 'Preview intent', ctx, 'commerce', true)}${writeButton('wp-v2-com-pay', 'Execute payment', ctx, 'commerce')}</div>` : ''}</section>`;
+  const previewNote = ctx.commercePreview
+    ? ctx.commercePreview.permitted
+      ? `<div class="notice ok" id="wp-v2-com-preview-result"><p class="notice-title">Intent preview permitted</p><p>Debit ${escapeHtml(ctx.commercePreview.debit)} lovelace (q=${escapeHtml(ctx.commercePreview.q)}, fee=${escapeHtml(ctx.commercePreview.fee)}).</p></div>`
+      : `<div class="notice warn" id="wp-v2-com-preview-result"><p class="notice-title">Intent preview denied (${escapeHtml(ctx.commercePreview.code)})</p><p>${escapeHtml(ctx.commercePreview.reason)}</p></div>`
+    : '';
+  const formHtml = showWrite
+    ? `<form id="wp-v2-commerce-form" class="v2-form"><div class="form-grid"><div class="form-field"><label for="wp-v2-com-rail">Payment rail</label><select id="wp-v2-com-rail"><option value="x402">x402</option><option value="direct">direct</option><option value="merchant">merchant</option></select></div><div class="form-field"><label for="wp-v2-com-amount">Amount (lovelace)</label><input id="wp-v2-com-amount" type="text" inputmode="numeric" value="2000000"></div><div class="form-field"><label for="wp-v2-com-resource">Resource HTTPS URL (for x402/merchant)</label><input id="wp-v2-com-resource" type="url" value="https://merchant.example/report"></div></div><div class="actions">${writeButton('wp-v2-com-preview', 'Preview intent', ctx, 'commerce', true)}${writeButton('wp-v2-com-pay', 'Execute payment', ctx, 'commerce')}</div></form>`
+    : '';
+  return `<section class="panel" aria-labelledby="wp-v2-com-h"><h2 id="wp-v2-com-h">Commerce Intent &amp; x402 purchase</h2><p class="muted">Supports direct, merchant, and HTTP 402 PAYMENT-REQUIRED v2 flows. Payment confirmation and merchant delivery remain distinct states.</p><dl class="fields"><div class="row"><dt>Supported rails</dt><dd>direct, x402, merchant</dd></div><div class="row"><dt>Active merchants</dt><dd>${ctx.state?.settings.merchants.length ?? 0}</dd></div></dl>${previewNote}${formHtml}</section>`;
 }
 
 function renderMerchantsPage(ctx: PageContext): string {
@@ -398,10 +527,10 @@ function renderPayrollPage(ctx: PageContext): string {
     ctx.locks.length === 0
       ? `<p class="muted">No vesting or payroll locks allocated.</p>`
       : `<ul class="cards">${ctx.locks
-          .map(
-            (l) =>
-              `<li class="card"><h3>Lock <code class="hash">${escapeHtml(l.id.slice(0, 12))}...</code></h3><dl class="fields"><div class="row"><dt>Total</dt><dd>${escapeHtml(formatAssetQuantity(l.total, l.asset))}</dd></div><div class="row"><dt>Claimed</dt><dd>${escapeHtml(formatAssetQuantity(l.claimed, l.asset))}</dd></div><div class="row"><dt>Schedule</dt><dd>${escapeHtml(formatUtcMs(l.start))} to ${escapeHtml(formatUtcMs(l.end))}</dd></div></dl></li>`,
-          )
+          .map((l) => {
+            const summary = computeLockClaimSummary(l, ctx.nowMs);
+            return `<li class="card"><div class="card-head"><h3>Lock <code class="hash">${escapeHtml(l.id.slice(0, 12))}...</code></h3><span class="badge ${summary.cliffReached ? 'ok' : 'warn'}">${summary.cliffReached ? 'Cliff reached' : 'Pre-cliff'}</span></div><dl class="fields"><div class="row"><dt>Total</dt><dd>${escapeHtml(formatAssetQuantity(l.total, l.asset))}</dd></div><div class="row"><dt>Vested now</dt><dd>${escapeHtml(formatAssetQuantity(summary.vested, l.asset))}</dd></div><div class="row"><dt>Claimed</dt><dd>${escapeHtml(formatAssetQuantity(l.claimed, l.asset))}</dd></div><div class="row"><dt>Claimable now</dt><dd>${escapeHtml(formatAssetQuantity(summary.claimable, l.asset))}</dd></div><div class="row"><dt>Schedule</dt><dd>${escapeHtml(formatUtcMs(l.start))} to ${escapeHtml(formatUtcMs(l.end))}</dd></div></dl></li>`;
+          })
           .join('')}</ul>`;
   return `<section class="panel" aria-labelledby="wp-v2-pay-h"><h2 id="wp-v2-pay-h">Payroll vesting locks</h2>${locksHtml}${showWrite ? `<div class="actions">${writeButton('wp-v2-payroll-claim', 'Claim vested tranche', ctx, 'payroll')}</div>` : ''}</section>`;
 }
@@ -412,16 +541,21 @@ function renderCampaignsPage(ctx: PageContext): string {
     ctx.pools.length === 0
       ? `<p class="muted">No active campaign reward pools.</p>`
       : `<ul class="cards">${ctx.pools
-          .map(
-            (p) =>
-              `<li class="card"><h3>Pool <code class="hash">${escapeHtml(p.id.slice(0, 12))}...</code></h3><dl class="fields"><div class="row"><dt>Remaining</dt><dd>${escapeHtml(formatAssetQuantity(p.remaining, p.asset))}</dd></div><div class="row"><dt>Used / Revoked</dt><dd>${p.usedHashes.length} / ${p.revokedHashes.length}</dd></div><div class="row"><dt>End</dt><dd>${escapeHtml(formatUtcMs(p.end))}</dd></div></dl></li>`,
-          )
+          .map((p) => {
+            const sampleCheck = checkPoolRedeemEligibility(p, 'aa'.repeat(32), '1000000', ctx.nowMs);
+            return `<li class="card"><div class="card-head"><h3>Pool <code class="hash">${escapeHtml(p.id.slice(0, 12))}...</code></h3><span class="badge ${sampleCheck.eligible ? 'ok' : 'warn'}">${sampleCheck.eligible ? 'Open' : 'Restricted'}</span></div><dl class="fields"><div class="row"><dt>Remaining</dt><dd>${escapeHtml(formatAssetQuantity(p.remaining, p.asset))}</dd></div><div class="row"><dt>Used / Revoked</dt><dd>${p.usedHashes.length} / ${p.revokedHashes.length} (max 32)</dd></div><div class="row"><dt>End</dt><dd>${escapeHtml(formatUtcMs(p.end))}</dd></div></dl></li>`;
+          })
           .join('')}</ul>`;
   return `<section class="panel" aria-labelledby="wp-v2-camp-h"><h2 id="wp-v2-camp-h">Campaign reward pools</h2>${poolsHtml}${showWrite ? `<div class="actions">${writeButton('wp-v2-campaign-redeem', 'Redeem attested reward', ctx, 'campaigns')}</div>` : ''}</section>`;
 }
 
 function renderGovernancePage(ctx: PageContext): string {
   const showWrite = canShowWriteControls(ctx, 'governance');
+  const timelock = ctx.state ? evaluateRecoveryTimelockV2(ctx.state, ctx.nowMs) : null;
+  const timelockBanner =
+    timelock && timelock.status !== 'none'
+      ? `<div class="notice warn" id="wp-v2-gov-timelock"><p class="notice-title">Pending delayed recovery (${escapeHtml(timelock.status)})</p><p>Ready at ${escapeHtml(formatUtcMs(timelock.readyAtMs ?? '0'))}; remaining ${escapeHtml(timelock.remainingMs)} ms.</p></div>`
+      : '';
   const propsHtml =
     ctx.proposals.length === 0
       ? `<p class="muted">No multisig proposals open.</p>`
@@ -431,7 +565,7 @@ function renderGovernancePage(ctx: PageContext): string {
               `<tr><td><code class="hash">${escapeHtml(p.digest.slice(0, 14))}...</code></td><td>${escapeHtml(p.action)}</td><td>${p.votes} / ${p.threshold}</td><td><span class="badge">${escapeHtml(p.status)}</span></td></tr>`,
           )
           .join('')}</tbody></table>`;
-  return `<section class="panel" aria-labelledby="wp-v2-gov-h"><h2 id="wp-v2-gov-h">Multisig proposals &amp; votes</h2><p class="muted">Pending proposals invalidate automatically upon owner rotation.</p>${propsHtml}${showWrite ? `<div class="actions">${writeButton('wp-v2-gov-propose', 'Create proposal', ctx, 'governance')}${writeButton('wp-v2-gov-vote', 'Sign vote witness', ctx, 'governance', true)}</div>` : ''}</section>`;
+  return `<section class="panel" aria-labelledby="wp-v2-gov-h"><h2 id="wp-v2-gov-h">Multisig proposals &amp; votes</h2><p class="muted">Pending proposals invalidate automatically upon owner rotation.</p>${timelockBanner}${propsHtml}${showWrite ? `<div class="actions">${writeButton('wp-v2-gov-propose', 'Create proposal', ctx, 'governance')}${writeButton('wp-v2-gov-vote', 'Sign vote witness', ctx, 'governance', true)}</div>` : ''}</section>`;
 }
 
 function renderAnalyticsPage(ctx: PageContext): string {
@@ -462,13 +596,28 @@ function renderActivityPage(ctx: PageContext): string {
       : `<ul class="cards">${ctx.receipts
           .map(
             (r) =>
-              `<li class="card"><h3>Receipt <code class="hash">${escapeHtml(r.id)}</code></h3><dl class="fields"><div class="row"><dt>Amount</dt><dd>${escapeHtml(formatAssetQuantity(r.q, r.asset))}</dd></div><div class="row"><dt>Fees / Collateral</dt><dd>fee=${escapeHtml(r.fee)}, net=${escapeHtml(r.networkFee)}, loss=${escapeHtml(r.collateralLoss)}</dd></div><div class="row"><dt>Chain point</dt><dd>${r.point ? `slot ${escapeHtml(r.point.slot)}` : 'unconfirmed'}</dd></div><div class="row"><dt>Explorer</dt><dd><a href="${escapeHtml(explorerTxUrl(ctx.network, r.tx))}" target="_blank" rel="noopener noreferrer">Open transaction</a></dd></div></dl></li>`,
+              `<li class="card"><h3>Receipt <code class="hash">${escapeHtml(r.id)}</code></h3><dl class="fields"><div class="row"><dt>Amount</dt><dd>${escapeHtml(formatAssetQuantity(r.q, r.asset))}</dd></div><div class="row"><dt>Fees / Collateral</dt><dd>fee=${escapeHtml(r.fee)}, net=${escapeHtml(r.networkFee)}, loss=${escapeHtml(r.collateralLoss)}</dd></div><div class="row"><dt>Chain point</dt><dd>${r.point ? `slot ${escapeHtml(r.point.slot)}` : 'unconfirmed'}</dd></div><div class="row"><dt>Delivery</dt><dd><span class="badge">${escapeHtml(r.delivery)}</span></dd></div><div class="row"><dt>Explorer</dt><dd><a href="${escapeHtml(explorerTxUrl(ctx.network, r.tx))}" target="_blank" rel="noopener noreferrer">Open transaction</a></dd></div></dl></li>`,
           )
+          .join('')}</ul>`;
+
+  const ownerRecItems = ctx.ownerReceipts ?? [];
+  const ownerRecErr = ctx.ownerReceiptsError
+    ? `<div class="notice error" role="alert"><p>${escapeHtml(ctx.ownerReceiptsError)}</p></div>`
+    : '';
+  const ownerRecHtml =
+    ownerRecItems.length === 0
+      ? `<p class="muted">Authenticate via CIP-30 owner challenge (never agent tokens) to list and download signed merchant receipts.</p>`
+      : `<ul class="cards" id="wp-v2-owner-receipt-list">${ownerRecItems
+          .map((item) => {
+            const quoteId = item.signedReceipt?.payload.quoteId ?? item.receipt.id;
+            return `<li class="card"><div class="card-head"><h3>Owner Receipt <code class="hash">${escapeHtml(item.receipt.id.slice(0, 12))}...</code></h3><span class="badge ${item.confirmed ? 'ok' : 'warn'}">${item.confirmed ? 'Confirmed on-chain' : 'Unconfirmed'}</span></div><dl class="fields"><div class="row"><dt>Delivery</dt><dd>${escapeHtml(item.delivery)}</dd></div><div class="row"><dt>Amount</dt><dd>${escapeHtml(formatAssetQuantity(item.receipt.q, item.receipt.asset))}</dd></div><div class="row"><dt>Signer Key ID</dt><dd><code class="hash">${escapeHtml(item.signedReceipt?.keyId ?? 'unsigned')}</code></dd></div></dl>${item.signedReceipt ? `<div class="actions"><button type="button" class="secondary" data-download-owner-receipt="${escapeHtml(quoteId)}">Download signed JSON</button></div>` : ''}</li>`;
+          })
           .join('')}</ul>`;
 
   return [
     `<section class="panel" aria-labelledby="wp-v2-act-ops"><h2 id="wp-v2-act-ops">Operations</h2>${opList}</section>`,
     `<section class="panel" aria-labelledby="wp-v2-act-rec"><h2 id="wp-v2-act-rec">Confirmed receipts &amp; explorer links</h2>${recList}</section>`,
+    `<section class="panel" aria-labelledby="wp-v2-act-owner-rec"><h2 id="wp-v2-act-owner-rec">Owner-authorized merchant receipts (FIX-06)</h2>${ownerRecErr}${ownerRecHtml}<div class="actions"><button type="button" id="wp-v2-owner-receipts-fetch" class="secondary">Verify &amp; load owner receipts via CIP-30</button></div></section>`,
   ].join('');
 }
 
@@ -495,7 +644,34 @@ function renderSecurityPage(ctx: PageContext): string {
     ctx.selectedVaultAccount
       ? `<a href="${escapeHtml(explorerPolicyUrl(ctx.network, ctx.selectedVaultAccount))}" target="_blank" rel="noopener noreferrer">Inspect script policy on explorer</a>`
       : '';
-  return `<section class="panel" aria-labelledby="wp-v2-sec-h"><h2 id="wp-v2-sec-h">Independent gateway-off owner recovery &amp; emergency pause</h2><p>Owner exit never requires cooperation from an agent delegate or a hosted gateway. The local owner recovery CLI verifies deployment manifests against an independent read-only node and builds an unsigned Close, Withdraw, or Delayed Recovery envelope for CIP-30 or offline CLI approval.</p><pre class="hash">warppact-v2 recovery-plan --input ./recovery-input.json</pre><p><a id="wp-v2-local-recovery-link" href="${hrefV2({ version: 'v2', page: 'security', target: 'recovery-builder' })}" data-link="true">Open local recovery builder specification</a> ${policyLink}</p>${showWrite ? `<div class="actions">${writeButton('wp-v2-sec-pause', ctx.state?.paused ? 'Unpause vault' : 'Emergency pause vault', ctx, 'security')}${writeButton('wp-v2-sec-recover', 'Start 7-day recovery', ctx, 'security', true)}</div>` : ''}</section>`;
+  const plan = ctx.recoveryPlan ?? null;
+  const planHtml = plan
+    ? [
+        `<div class="notice ok" id="wp-v2-recovery-plan-summary">`,
+        `<p class="notice-title">Gateway-off recovery plan ready (${escapeHtml(plan.mode)}, gatewayRequired=false, observerMode=${escapeHtml(plan.observerMode)})</p>`,
+        `<p>Consumed ref: <code class="hash">${escapeHtml(plan.consumedRef)}</code> | Primary owner key: <code class="hash">${escapeHtml(plan.firstSortedOwnerKey)}</code></p>`,
+        `<ul>${plan.payouts
+          .map(
+            (p) =>
+              `<li>Principal returned: ${escapeHtml(formatAssetQuantity(p.ownerPrincipalReturned, p.asset))}, accrued fee swept: ${escapeHtml(p.accruedFeeSwept)}, reserve returned: ${escapeHtml(p.reserveReturned)}</li>`,
+          )
+          .join('')}</ul>`,
+        `<div class="actions"><button type="button" id="wp-v2-download-recovery-json" class="secondary">Download recovery-input.json</button></div>`,
+        `</div>`,
+      ].join('')
+    : '';
+  const mode = ctx.recoveryMode ?? 'close';
+  const recoveryForm = [
+    `<form id="wp-v2-recovery-form" class="v2-form">`,
+    `<div class="form-grid">`,
+    `<div class="form-field"><label for="wp-v2-rec-mode">Recovery mode</label><select id="wp-v2-rec-mode"><option value="close"${mode === 'close' ? ' selected' : ''}>Close vault &amp; burn marker (full owner exit)</option><option value="withdraw"${mode === 'withdraw' ? ' selected' : ''}>Withdraw principal</option><option value="recovery_start"${mode === 'recovery_start' ? ' selected' : ''}>Start 7-day delayed recovery</option><option value="recovery_finish"${mode === 'recovery_finish' ? ' selected' : ''}>Finish delayed recovery</option></select></div>`,
+    `<div class="form-field"><label for="wp-v2-rec-dest">Owner payout address hex</label><input id="wp-v2-rec-dest" type="text" value="${escapeHtml(ctx.recoveryDestination ?? '')}" placeholder="60 + 56-hex owner key hash"></div>`,
+    `<div class="form-field"><label for="wp-v2-rec-amount">Withdraw amount (lovelace, for withdraw mode)</label><input id="wp-v2-rec-amount" type="text" inputmode="numeric" value="10000000"></div>`,
+    `</div>`,
+    `<div class="actions"><button type="button" id="wp-v2-recovery-build" class="secondary">Verify node &amp; build recovery plan (Gateway-Off)</button>${showWrite ? writeButton('wp-v2-recovery-execute', 'Sign & submit recovery via CIP-30', ctx, 'security') : ''}</div>`,
+    `</form>`,
+  ].join('');
+  return `<section class="panel" aria-labelledby="wp-v2-sec-h"><h2 id="wp-v2-sec-h">Independent gateway-off owner recovery &amp; emergency pause</h2><p>Owner exit never requires cooperation from an agent delegate or a hosted gateway. The local owner recovery workflow verifies deployment manifests against an independent read-only node and builds an unsigned Close, Withdraw, or Delayed Recovery envelope for CIP-30 or offline CLI approval.</p><pre class="hash">warppact-v2 recovery-plan --input ./recovery-input.json</pre><p><a id="wp-v2-local-recovery-link" href="${hrefV2({ version: 'v2', page: 'security', target: 'recovery-builder' })}" data-link="true">Open local recovery builder specification</a> ${policyLink}</p>${recoveryForm}${planHtml}${showWrite ? `<div class="actions">${writeButton('wp-v2-sec-pause', ctx.state?.paused ? 'Unpause vault' : 'Emergency pause vault', ctx, 'security')}${writeButton('wp-v2-sec-recover', 'Start 7-day recovery', ctx, 'security', true)}</div>` : ''}</section>`;
 }
 
 function renderSettingsPage(ctx: PageContext): string {
@@ -519,9 +695,15 @@ function renderSettingsPage(ctx: PageContext): string {
         `<li class="card"><h3>${escapeHtml(t.label)}</h3><p><strong>${escapeHtml(t.price)}</strong>${t.id === ctx.billingTier ? ' <span class="badge ok">Selected</span>' : ''}</p></li>`,
     )
     .join('');
+  const enrollFeedback = ctx.enrollMessage
+    ? `<div class="notice info" id="wp-v2-enroll-feedback"><p>${escapeHtml(ctx.enrollMessage)}</p></div>`
+    : '';
+  const enrollForm = showWrite
+    ? `<form id="wp-v2-enroll-form" class="v2-form"><div class="form-grid"><div class="form-field"><label for="wp-v2-enroll-name">Organization name</label><input id="wp-v2-enroll-name" type="text" value="${escapeHtml(ctx.orgName)}" maxlength="80"></div><div class="form-field"><label for="wp-v2-enroll-network">Network genesis (64 hex)</label><input id="wp-v2-enroll-network" type="text" value="${escapeHtml(ctx.genesis)}" maxlength="64"></div></div><div class="actions">${writeButton('wp-v2-enroll-org', 'Enroll new organization', ctx, 'settings')}</div></form>`
+    : '';
 
   return [
-    `<section class="panel" aria-labelledby="wp-v2-set-enroll"><h2 id="wp-v2-set-enroll">Organization self-enrollment</h2><p>Organization: <strong>${escapeHtml(ctx.orgName)}</strong> (<code class="hash">${escapeHtml(ctx.org)}</code>)</p>${showWrite ? `<div class="actions">${writeButton('wp-v2-enroll-org', 'Enroll new organization', ctx, 'settings')}</div>` : ''}</section>`,
+    `<section class="panel" aria-labelledby="wp-v2-set-enroll"><h2 id="wp-v2-set-enroll">Organization self-enrollment</h2><p>Organization: <strong>${escapeHtml(ctx.orgName)}</strong> (<code class="hash">${escapeHtml(ctx.org)}</code>)</p>${enrollFeedback}${enrollForm}</section>`,
     `<section class="panel" aria-labelledby="wp-v2-set-members"><h2 id="wp-v2-set-members">Members &amp; RBAC roles</h2><table class="data-table"><thead><tr><th scope="col">Member</th><th scope="col">Role</th><th scope="col">Status</th></tr></thead><tbody>${membersHtml}</tbody></table></section>`,
     `<section class="panel" aria-labelledby="wp-v2-set-billing"><h2 id="wp-v2-set-billing">Billing tier (hypotheses; settlement bps requires explicit consent)</h2><ul class="cards">${tierHtml}</ul></section>`,
   ].join('');
@@ -609,6 +791,11 @@ export function renderShellHtml(route: RouteV2Page, ctx: PageContext): string {
     return `<li><a href="${hrefV2({ version: 'v2', page: p, target: null })}" data-link="true"${current}>${escapeHtml(m.label)}</a></li>`;
   }).join('');
 
+  const activeWallet = ctx.connectedWallets.find((w) => w.active);
+  const headerWalletBadge = activeWallet
+    ? `<span class="badge ok" id="wp-v2-wallet-badge">${escapeHtml(activeWallet.name)} (${escapeHtml(activeWallet.keyHash.slice(0, 8))}...)</span>`
+    : `<a class="btn-link secondary" id="wp-v2-header-connect" href="/v2/vaults" data-link="true">Connect CIP-30 wallet</a>`;
+
   return [
     `<a class="skip-link" href="#main">Skip to main content</a>`,
     `<div class="shell-v2">`,
@@ -618,7 +805,7 @@ export function renderShellHtml(route: RouteV2Page, ctx: PageContext): string {
     `<p class="muted"><a href="/" data-link="true">Switch to V1 Owner Console</a></p>`,
     `</aside>`,
     `<div class="content-v2">`,
-    `<header class="site-header"><div class="header-badges"><span class="badge">${escapeHtml(ctx.network)}</span><span class="badge ${ctx.confidence}">${escapeHtml(ctx.confidence)}</span><span class="badge info">${escapeHtml(ctx.role)}</span></div></header>`,
+    `<header class="site-header"><div class="header-badges"><span class="badge">${escapeHtml(ctx.network)}</span><span class="badge ${ctx.confidence}">${escapeHtml(ctx.confidence)}</span><span class="badge info">${escapeHtml(ctx.role)}</span></div><div class="header-wallet">${headerWalletBadge}</div></header>`,
     `<main id="main" tabindex="-1">${renderPageBodyHtml(route, ctx)}</main>`,
     `<footer class="site-footer"><span>Owner keys stay in CIP-30 wallet or offline CLI.</span><a href="${hrefV2({ version: 'v2', page: 'security', target: 'recovery' })}" data-link="true">Local gateway-off recovery builder</a></footer>`,
     `</div>`,

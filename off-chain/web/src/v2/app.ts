@@ -1,14 +1,45 @@
-import { parseRouteV2, titleV2, type RouteV2Page } from './routes.ts';
 import { renderShellHtml, type PageContext } from './pages.ts';
 import { exportJournalCsv, exportJournalJson } from './reports.ts';
+import { parseRouteV2, titleV2, type RouteV2Page } from './routes.ts';
+
+export type WriteFormSnapshot = Readonly<Record<string, string>>;
 
 export type MountV2Deps = {
   readonly getContext: (route: RouteV2Page) => PageContext | Promise<PageContext>;
-  readonly onRetryRead?: (route: RouteV2Page) => void;
-  readonly onWriteAction?: (actionId: string, route: RouteV2Page) => void;
+  readonly onRetryRead?: (route: RouteV2Page) => void | Promise<void>;
+  readonly onWriteAction?: (
+    actionId: string,
+    route: RouteV2Page,
+    formValues?: WriteFormSnapshot,
+  ) => void | Promise<void>;
+  readonly onConnectWallet?: (walletKey: string, route: RouteV2Page) => void | Promise<void>;
+  readonly onSwitchWallet?: (walletKey: string, route: RouteV2Page) => void | Promise<void>;
+  readonly onDisconnectWallet?: (walletKey: string, route: RouteV2Page) => void | Promise<void>;
+  readonly onSelectVault?: (account: string, route: RouteV2Page) => void | Promise<void>;
+  readonly onWizardStep?: (
+    direction: 'next' | 'prev',
+    values: WriteFormSnapshot,
+    route: RouteV2Page,
+  ) => void | Promise<void>;
+  readonly onBrowserPreview?: (values: WriteFormSnapshot, route: RouteV2Page) => void | Promise<void>;
+  readonly onFetchOwnerReceipts?: (route: RouteV2Page) => void | Promise<void>;
+  readonly onDownloadOwnerReceipt?: (quoteId: string, route: RouteV2Page) => void | Promise<void>;
+  readonly onBuildRecoveryPlan?: (values: WriteFormSnapshot, route: RouteV2Page) => void | Promise<void>;
 };
 
-export function mountV2(root: HTMLElement, deps: MountV2Deps): { navigate(path: string): void } {
+function collectFormSnapshot(root: HTMLElement): WriteFormSnapshot {
+  const out: Record<string, string> = {};
+  root.querySelectorAll('input, select').forEach((el) => {
+    const id = el.id;
+    if (!id) return;
+    if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement) {
+      out[id] = el.value;
+    }
+  });
+  return out;
+}
+
+export function mountV2(root: HTMLElement, deps: MountV2Deps): { navigate(path: string): void; refresh(): Promise<void> } {
   let renderToken = 0;
 
   function announce(msg: string): void {
@@ -58,9 +89,15 @@ export function mountV2(root: HTMLElement, deps: MountV2Deps): { navigate(path: 
       });
     }
 
-    root.querySelector('#wp-v2-retry-read')?.addEventListener('click', () => {
-      deps.onRetryRead?.(route);
-      void render(false);
+    root.querySelector('.skip-link')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      const main = root.querySelector('#main') as HTMLElement | null;
+      main?.focus();
+    });
+
+    root.querySelector('#wp-v2-retry-read')?.addEventListener('click', async () => {
+      await deps.onRetryRead?.(route);
+      await render(false);
     });
 
     root.querySelector('#wp-v2-export-csv')?.addEventListener('click', () => {
@@ -73,10 +110,94 @@ export function mountV2(root: HTMLElement, deps: MountV2Deps): { navigate(path: 
       announce('JSON journal exported');
     });
 
+    root.querySelector('#wp-v2-download-recovery-json')?.addEventListener('click', () => {
+      if (!ctx.recoveryPlan) return;
+      triggerDownload('recovery-input.json', 'application/json', ctx.recoveryPlan.recoveryCliInputJson);
+      announce('Recovery input JSON exported');
+    });
+
+    root.querySelectorAll('[data-connect-wallet]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const key = btn.getAttribute('data-connect-wallet');
+        if (!key) return;
+        await deps.onConnectWallet?.(key, route);
+        await render(false);
+        announce('Wallet connection updated');
+      });
+    });
+
+    root.querySelectorAll('[data-switch-wallet]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const key = btn.getAttribute('data-switch-wallet');
+        if (!key) return;
+        await deps.onSwitchWallet?.(key, route);
+        await render(false);
+        announce('Active owner wallet switched');
+      });
+    });
+
+    root.querySelectorAll('[data-disconnect-wallet]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const key = btn.getAttribute('data-disconnect-wallet');
+        if (!key) return;
+        await deps.onDisconnectWallet?.(key, route);
+        await render(false);
+        announce('Wallet disconnected');
+      });
+    });
+
+    root.querySelectorAll('[data-select-vault]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const account = btn.getAttribute('data-select-vault');
+        if (!account) return;
+        await deps.onSelectVault?.(account, route);
+        await render(false);
+        announce(`Selected vault ${account.slice(0, 8)}`);
+      });
+    });
+
+    root.querySelector('#wp-v2-wiz-prev')?.addEventListener('click', async () => {
+      await deps.onWizardStep?.('prev', collectFormSnapshot(root), route);
+      await render(false);
+    });
+
+    root.querySelector('#wp-v2-wiz-next')?.addEventListener('click', async () => {
+      await deps.onWizardStep?.('next', collectFormSnapshot(root), route);
+      await render(false);
+    });
+
+    root.querySelector('#wp-v2-preview-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await deps.onBrowserPreview?.(collectFormSnapshot(root), route);
+      await render(false);
+      announce('Browser policy preview updated');
+    });
+
+    root.querySelector('#wp-v2-owner-receipts-fetch')?.addEventListener('click', async () => {
+      await deps.onFetchOwnerReceipts?.(route);
+      await render(false);
+      announce('Owner receipts check finished');
+    });
+
+    root.querySelectorAll('[data-download-owner-receipt]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const quoteId = btn.getAttribute('data-download-owner-receipt');
+        if (!quoteId) return;
+        await deps.onDownloadOwnerReceipt?.(quoteId, route);
+      });
+    });
+
+    root.querySelector('#wp-v2-recovery-build')?.addEventListener('click', async () => {
+      await deps.onBuildRecoveryPlan?.(collectFormSnapshot(root), route);
+      await render(false);
+      announce('Recovery plan updated');
+    });
+
     root.querySelectorAll('button[data-write-action="true"]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         if ((btn as HTMLButtonElement).disabled) return;
-        deps.onWriteAction?.(btn.id, route);
+        await deps.onWriteAction?.(btn.id, route, collectFormSnapshot(root));
+        await render(false);
       });
     });
 
@@ -105,5 +226,8 @@ export function mountV2(root: HTMLElement, deps: MountV2Deps): { navigate(path: 
 
   addEventListener('popstate', () => void render(true));
   void render(false);
-  return { navigate };
+  return {
+    navigate,
+    refresh: () => render(false),
+  };
 }
