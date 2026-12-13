@@ -88,6 +88,21 @@ export function isFailureCode(value: unknown): value is FailureCode {
 const UUID_RE = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const HEX64_RE = /^[a-f0-9]{64}$/;
 const HEX_BYTES_RE = /^(?:[a-f0-9]{2})+$/;
+const PAY_MAX_INTERVAL_MS = 120_000n;
+
+type PolicyWithBounds = Policy & {
+  checkExecutionBounds?(
+    state: Read['state'],
+    grantId: string,
+    merchantId: string,
+    asset: Intent['asset'],
+    bounds: {
+      readonly networkFee?: string;
+      readonly attachment?: string;
+      readonly collateral?: string;
+    }
+  ): unknown;
+};
 
 const SENSITIVE_KEYS = new Set([
   'key',
@@ -2194,6 +2209,14 @@ export function createGatewayV2(deps: GatewayV2Deps): GatewayV2 {
       return terminatePreSign('rejected', 'POLICY');
     }
 
+    const lowerMs = clock();
+    if (BigInt(draft.preview.upper) <= lowerMs) {
+      return terminatePreSign('failed', 'STALE');
+    }
+    if (BigInt(draft.preview.upper) - lowerMs > PAY_MAX_INTERVAL_MS) {
+      return terminatePreSign('rejected', 'POLICY');
+    }
+
     const activePolicy = resolvePolicyPort(s);
     if (activePolicy) {
       try {
@@ -2208,11 +2231,19 @@ export function createGatewayV2(deps: GatewayV2Deps): GatewayV2 {
               q: i.q,
               intent: hashIntent(i),
             },
-            String(clock()),
+            String(lowerMs),
             draft.preview.upper
           ),
           portTimeoutMs
         );
+        const boundedPolicy = activePolicy as PolicyWithBounds;
+        if (typeof boundedPolicy.checkExecutionBounds === 'function') {
+          boundedPolicy.checkExecutionBounds(read.state, grantId, i.merchant, i.asset, {
+            networkFee: draft.preview.networkFee,
+            attachment: draft.preview.attachment,
+            collateral: draft.preview.collateral,
+          });
+        }
       } catch (err) {
         const failure = mapPortFailure(err, 'POLICY', op);
         return terminatePreSign('rejected', failure.code);
@@ -3130,7 +3161,12 @@ export function createGatewayV2(deps: GatewayV2Deps): GatewayV2 {
           read.state.grants.find((g) => g.active) ??
           authGrant ??
           null;
-        const combinedRules = [...(matchedGrant?.rules ?? []), ...read.state.settings.vaultRules].slice(0, 4);
+        const merchantRules = read.state.settings.merchants.flatMap((m) => m.rules);
+        const combinedRules = [
+          ...(matchedGrant?.rules ?? []),
+          ...read.state.settings.vaultRules,
+          ...merchantRules,
+        ];
         return {
           data: {
             grant: matchedGrant,
@@ -3177,8 +3213,12 @@ export function createGatewayV2(deps: GatewayV2Deps): GatewayV2 {
         if (validPreview.ref !== read.ref || validPreview.q !== validIntent.q) {
           throw new GatewayFailure('STALE', null, true);
         }
-        if (BigInt(validPreview.upper) <= clock()) {
+        const lowerMs = clock();
+        if (BigInt(validPreview.upper) <= lowerMs) {
           throw new GatewayFailure('STALE', null, true);
+        }
+        if (BigInt(validPreview.upper) - lowerMs > PAY_MAX_INTERVAL_MS) {
+          throw new GatewayFailure('POLICY', null, false);
         }
 
         const confirmed = confirmedAssetPrincipal(read, validIntent.asset);
@@ -3202,11 +3242,19 @@ export function createGatewayV2(deps: GatewayV2Deps): GatewayV2 {
                   q: validIntent.q,
                   intent: hashIntent(validIntent),
                 },
-                String(clock()),
+                String(lowerMs),
                 validPreview.upper
               ),
               portTimeoutMs
             );
+            const boundedPolicy = activePolicy as PolicyWithBounds;
+            if (typeof boundedPolicy.checkExecutionBounds === 'function') {
+              boundedPolicy.checkExecutionBounds(read.state, grant.id, validIntent.merchant, validIntent.asset, {
+                networkFee: validPreview.networkFee,
+                attachment: validPreview.attachment,
+                collateral: validPreview.collateral,
+              });
+            }
           } catch (err) {
             throw mapPortFailure(err, 'POLICY', null);
           }
