@@ -2,7 +2,31 @@ import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { operation as operationCodec, scope as scopeCodec } from '@warppact/contracts-v2';
-import type { Operation, Organization, Scope, Witness } from '@warppact/contracts-v2';
+import type { Action, Draft, Engine, Operation, Organization, Read, Scope, Witness } from '@warppact/contracts-v2';
+import type { ProviderUtxo } from '../../../engine/src/v2/provider/index.ts';
+import {
+  createLiveCoreCodec,
+  createLivePolicyEvaluator,
+  createLiveSettlementEngine,
+} from '../../../engine/src/v2/settlement/index.ts';
+import type {
+  BuiltSettlementResult,
+  LiveSettlementBundle,
+  LiveSettlementEngineOptions,
+  SettlementEngine,
+} from '../../../engine/src/v2/settlement/index.ts';
+import {
+  createM02BObserverPort,
+  createM04BPolicyWiring,
+  createM08BOrgPorts,
+} from '../../../gateway/src/v2/main.ts';
+import type {
+  M02BObserverOptions,
+  M02BObserverPort,
+  M04BPolicyWiring,
+  M08BOrgPorts,
+  M08BOrgPortsOptions,
+} from '../../../gateway/src/v2/main.ts';
 import {
   OrgError,
   assertHex32,
@@ -37,7 +61,7 @@ import {
   upsertDepartment,
   writePageMetadataCas,
 } from './allocations.ts';
-import type { TreasuryExecutionDeps } from './allocations.ts';
+import type { AllocateBuilder, GatewayBalancePort, TreasuryExecutionDeps } from './allocations.ts';
 import {
   approveExpense,
   disputeExpense,
@@ -79,6 +103,8 @@ export type TreasuryHttpServerOptions = TreasuryRouterOptions & {
 };
 
 export type TreasuryService = Organization & {
+  bindGateway(gateway: GatewayBalancePort): void;
+  setExecutionDeps(partial: Partial<TreasuryExecutionDeps>): void;
   syncProjectedOperation(s: Scope, op: Operation): Promise<void>;
   setVaultFreeze(tenant: TenantScope, account: string, frozen: boolean): Promise<void>;
   upsertDepartment(tenant: TenantScope, actorUserId: string, input: unknown): ReturnType<typeof upsertDepartment>;
@@ -265,7 +291,7 @@ function assertAllowedQueryKeys(
 export function createTreasuryService(options: TreasuryServiceOptions): TreasuryService {
   const { db, cursorKey } = options;
   const clock = options.clock ?? options.executionDeps?.clock ?? (() => BigInt(Date.now()));
-  const deps: TreasuryExecutionDeps = {
+  let deps: TreasuryExecutionDeps = {
     ...options.executionDeps,
     clock,
   };
@@ -341,6 +367,12 @@ export function createTreasuryService(options: TreasuryServiceOptions): Treasury
   };
 
   return {
+    bindGateway(gateway: GatewayBalancePort): void {
+      deps = { ...deps, gateway };
+    },
+    setExecutionDeps(partial: Partial<TreasuryExecutionDeps>): void {
+      deps = { ...deps, ...partial, clock: partial.clock ?? deps.clock };
+    },
     async authorize(s: Scope, verb: string): Promise<Grant> {
       const grant = await baseOrgPort.authorize(s, verb);
       const normVerb = verb.startsWith('wallet.') ? verb.slice('wallet.'.length) : verb;
@@ -860,5 +892,140 @@ export function createTreasuryHttpServer(options: TreasuryHttpServerOptions) {
     router,
     listen,
     close,
+  };
+}
+
+export type SettlementAllocateContext = {
+  readonly feeUtxos: readonly ProviderUtxo[];
+  readonly collateralUtxo: ProviderUtxo;
+  readonly changeAddress: string;
+  readonly signerKeyHashes: readonly string[];
+  readonly referenceScriptUtxo?: ProviderUtxo;
+  readonly allocateDatumInlineHex?: string;
+  readonly nowMs?: bigint;
+  readonly maxNetworkFee?: bigint;
+  readonly maxCollateral?: bigint;
+  readonly maxAttachment?: bigint;
+};
+
+export type SettlementAllocateBuilderOptions = {
+  readonly engine: Pick<SettlementEngine, 'buildAction'>;
+  readonly scope: Scope;
+  readonly resolveBuildContext: (params: {
+    readonly read: Read;
+    readonly action: Extract<Action, { name: 'Allocate' }>;
+    readonly childAccount: string;
+  }) => Promise<SettlementAllocateContext> | SettlementAllocateContext;
+  readonly onBuilt?: (result: BuiltSettlementResult) => void;
+};
+
+export function createSettlementAllocateBuilder(options: SettlementAllocateBuilderOptions): AllocateBuilder {
+  return {
+    async buildAllocate(
+      read: Read,
+      action: Extract<Action, { name: 'Allocate' }>,
+      childAccount: string,
+    ): Promise<Draft> {
+      const ctx = await options.resolveBuildContext({ read, action, childAccount });
+      const built = await options.engine.buildAction({
+        scope: options.scope,
+        read,
+        action,
+        feeUtxos: ctx.feeUtxos,
+        collateralUtxo: ctx.collateralUtxo,
+        changeAddress: ctx.changeAddress,
+        signerKeyHashes: ctx.signerKeyHashes,
+        role: 'owner',
+        referenceScriptUtxo: ctx.referenceScriptUtxo,
+        allocateDatumInlineHex: ctx.allocateDatumInlineHex,
+        nowMs: ctx.nowMs,
+        maxNetworkFee: ctx.maxNetworkFee,
+        maxCollateral: ctx.maxCollateral,
+        maxAttachment: ctx.maxAttachment,
+      });
+      if (options.onBuilt) {
+        options.onBuilt(built);
+      }
+      return built.draft;
+    },
+  };
+}
+
+export type LiveTreasuryExecutionDepsOptions = {
+  readonly settlement?: LiveSettlementBundle;
+  readonly settlementOptions?: LiveSettlementEngineOptions;
+  readonly independentObserver?: Pick<Engine, 'read' | 'observe'>;
+  readonly observerPort?: M02BObserverPort;
+  readonly gateway?: GatewayBalancePort;
+  readonly allocateBuilder?: AllocateBuilder;
+  readonly allocate?: Omit<SettlementAllocateBuilderOptions, 'engine'>;
+  readonly clock?: () => bigint;
+  readonly scopePrincipal?: string;
+};
+
+export function createLiveTreasuryExecutionDeps(options: LiveTreasuryExecutionDepsOptions): {
+  readonly deps: TreasuryExecutionDeps;
+  readonly settlement: LiveSettlementBundle | null;
+} {
+  const settlement =
+    options.settlement ??
+    (options.settlementOptions
+      ? createLiveSettlementEngine({
+          ...options.settlementOptions,
+          core: options.settlementOptions.core ?? createLiveCoreCodec(),
+          policy: options.settlementOptions.policy ?? createLivePolicyEvaluator(),
+        })
+      : null);
+
+  const allocateBuilder =
+    options.allocateBuilder ??
+    (options.allocate && settlement
+      ? createSettlementAllocateBuilder({
+          ...options.allocate,
+          engine: settlement.engine,
+        })
+      : undefined);
+
+  const independentObserver =
+    options.independentObserver ?? options.observerPort?.independentObserver;
+
+  const deps: TreasuryExecutionDeps = {
+    engine: settlement?.engine,
+    independentObserver,
+    gateway: options.gateway,
+    allocateBuilder,
+    clock: options.clock,
+    scopePrincipal: options.scopePrincipal,
+  };
+
+  return { deps, settlement };
+}
+
+export function createTreasuryOrganizationPort(
+  treasury: Pick<TreasuryService, 'authorize' | 'project'>,
+): Organization {
+  return {
+    authorize: (s, verb) => treasury.authorize(s, verb),
+    project: (s, event, version, op) => treasury.project(s, event, version, op),
+  };
+}
+
+export type TreasuryGatewayWiringBundle = {
+  readonly orgPorts: M08BOrgPorts;
+  readonly policyWiring: M04BPolicyWiring;
+  readonly observerPort: M02BObserverPort | null;
+};
+
+export function createTreasuryGatewayWiring(options: {
+  readonly org: M08BOrgPortsOptions;
+  readonly observer?: M02BObserverOptions;
+}): TreasuryGatewayWiringBundle {
+  const orgPorts = createM08BOrgPorts(options.org);
+  const policyWiring = createM04BPolicyWiring();
+  const observerPort = options.observer ? createM02BObserverPort(options.observer) : null;
+  return {
+    orgPorts,
+    policyWiring,
+    observerPort,
   };
 }

@@ -25,10 +25,37 @@ import type {
   Asset,
   DbAdapter,
   DbSession,
+  FailureCode,
   PageResult,
   TenantScope,
   VaultSnapshotSummary,
 } from '../base/index.ts';
+
+const VALID_FAILURE_CODES = new Set<string>([
+  'INVALID',
+  'AUTH',
+  'SCOPE',
+  'ABSENT',
+  'CONFLICT',
+  'POLICY',
+  'STALE',
+  'UNKNOWN',
+]);
+
+export function mapExternalFailure(err: unknown): OrgError {
+  if (err instanceof OrgError) {
+    return err;
+  }
+  if (err && typeof err === 'object' && 'code' in err && typeof (err as { code: unknown }).code === 'string') {
+    const code = (err as { code: string }).code;
+    if (VALID_FAILURE_CODES.has(code)) {
+      const msg = err instanceof Error ? err.message : 'External dependency failure';
+      const retryable = 'retryable' in err ? Boolean((err as { retryable?: unknown }).retryable) : false;
+      return new OrgError(code as FailureCode, msg, { retryable });
+    }
+  }
+  return new OrgError('UNKNOWN', err instanceof Error ? err.message : 'External dependency failure');
+}
 
 const SAFE_ID_RE = /^[A-Za-z0-9._-]{1,64}$/;
 const ADDRESS_HEX_RE = /^(?:[a-f0-9]{2}){29,128}$/;
@@ -503,11 +530,15 @@ export async function getAvailableTreasury(
   const live = await readLiveChainState(tenant, account, deps);
   let gatewayReserved = 0n;
   if (deps.gateway?.availableBalance) {
-    const bal = await deps.gateway.availableBalance(
-      defaultScopeForAccount(tenant, account, deps.scopePrincipal),
-      assetVal,
-    );
-    gatewayReserved = BigInt(assertNonNegAmount(bal.reserved, 'gateway.reserved'));
+    try {
+      const bal = await deps.gateway.availableBalance(
+        defaultScopeForAccount(tenant, account, deps.scopePrincipal),
+        assetVal,
+      );
+      gatewayReserved = BigInt(assertNonNegAmount(bal.reserved, 'gateway.reserved'));
+    } catch (err) {
+      throw mapExternalFailure(err);
+    }
   }
 
   return db.withTenantTx(tenant, async (tx) => {
@@ -884,11 +915,15 @@ export async function requestAllocation(
 
   let gatewayReserved = 0n;
   if (deps.gateway?.availableBalance) {
-    const bal = await deps.gateway.availableBalance(
-      defaultScopeForAccount(tenant, parentAccount, deps.scopePrincipal),
-      assetVal,
-    );
-    gatewayReserved = BigInt(assertNonNegAmount(bal.reserved, 'gateway.reserved'));
+    try {
+      const bal = await deps.gateway.availableBalance(
+        defaultScopeForAccount(tenant, parentAccount, deps.scopePrincipal),
+        assetVal,
+      );
+      gatewayReserved = BigInt(assertNonNegAmount(bal.reserved, 'gateway.reserved'));
+    } catch (err) {
+      throw mapExternalFailure(err);
+    }
   }
 
   const clock = deps.clock ?? (() => BigInt(Date.now()));
@@ -1087,21 +1122,31 @@ export async function submitAllocationWithEngine(
     throw new OrgError('CONFLICT', `Cannot submit allocation in status ${existing.record.status}`);
   }
 
-  const read = await deps.engine.read(defaultScopeForAccount(tenant, parentAccount, deps.scopePrincipal));
+  let read;
+  let draft;
+  try {
+    read = await deps.engine.read(defaultScopeForAccount(tenant, parentAccount, deps.scopePrincipal));
+  } catch (err) {
+    throw mapExternalFailure(err);
+  }
   if (read.confidence === 'stale') {
     throw new OrgError('STALE', 'Engine read is stale; cannot submit Allocate', { retryable: true });
   }
-  const draft = await deps.allocateBuilder.buildAllocate(
-    read,
-    {
-      name: 'Allocate',
-      targetAddress: existing.record.targetAddress,
-      datumHash: existing.record.datumHash,
-      asset: existing.record.asset,
-      q: existing.record.q,
-    },
-    existing.record.child,
-  );
+  try {
+    draft = await deps.allocateBuilder.buildAllocate(
+      read,
+      {
+        name: 'Allocate',
+        targetAddress: existing.record.targetAddress,
+        datumHash: existing.record.datumHash,
+        asset: existing.record.asset,
+        q: existing.record.q,
+      },
+      existing.record.child,
+    );
+  } catch (err) {
+    throw mapExternalFailure(err);
+  }
   if (draft.bodyHash !== witness.bodyHash) {
     throw new OrgError('CONFLICT', 'Witness bodyHash does not match constructed Allocate draft');
   }

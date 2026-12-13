@@ -32,6 +32,7 @@ import {
   compareAscii,
   computePoolCommittedInTx,
   defaultScopeForAccount,
+  mapExternalFailure,
   readOnePageMetadata,
   readPageMetadataByPrefix,
   sameAsset,
@@ -671,7 +672,12 @@ export async function submitExpense(
   let gatewayReceiptId: string | null = null;
   if (deps.gateway) {
     const scopeVal = defaultScopeForAccount(tenant, account, deps.scopePrincipal);
-    const opView = await deps.gateway.get(scopeVal, op);
+    let opView;
+    try {
+      opView = await deps.gateway.get(scopeVal, op);
+    } catch (err) {
+      throw mapExternalFailure(err);
+    }
     if (opView.status === 'rejected' || opView.status === 'failed') {
       throw new OrgError('POLICY', `Gateway operation ${op} terminated with ${opView.status}`);
     }

@@ -18,6 +18,7 @@ export {
   listAllocations,
   listBudgetPools,
   listDepartments,
+  mapExternalFailure,
   parseIntString,
   readLiveChainState,
   readOnePageMetadata,
@@ -95,11 +96,19 @@ export type {
 } from './reports.ts';
 
 export {
+  createLiveTreasuryExecutionDeps,
+  createSettlementAllocateBuilder,
+  createTreasuryGatewayWiring,
   createTreasuryHttpServer,
+  createTreasuryOrganizationPort,
   createTreasuryRouter,
   createTreasuryService,
 } from './service.ts';
 export type {
+  LiveTreasuryExecutionDepsOptions,
+  SettlementAllocateBuilderOptions,
+  SettlementAllocateContext,
+  TreasuryGatewayWiringBundle,
   TreasuryHttpServerOptions,
   TreasuryRouterOptions,
   TreasuryService,
