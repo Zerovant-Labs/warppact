@@ -30,3 +30,8 @@ Base `2ea50778cd9b0f698b13253de4fa9c6156d0d25f` | Integrated merge head `4fd2783
 - `M03A` (`W01`, `v2/M03A`): branch `2d1da4f548f001160c20566019c830bc94c1b336` | merge `4fd2783` | `check.mjs M03A` `6/6 pass` | `PASS`
 
 Wave 2 released (`M01B`, `M03B`, `M08B`, `M10A`, `M11A`); batched Yaci L2 execution deferred until S1/S2 gate merges per `12-TEST-AND-ACCEPTANCE.md`.
+
+## Wave 2 partial integration & M02B unlock (2026-12-13T08:20Z)
+
+- `M01B` (`W10`, `v2/M01B`): branch `5ff4ed56953e3b1cf134f3ab477c98ec5b77b747` | merge `adffc980e6c24e5ad0cab432015b4be82bc6dcd` | `check.mjs M01B` `13/13 pass`, `M01A` `9/9 pass`, `tsc` exit `0`, `gitleaks` `0` new leaks | `PASS` (root `LICENSE` + 9 workspace license fields queued for Lead before M14).
+- Lead disposition: `M02B` (`W03`, depends on `M01`) released immediately on `v2/M02B`.
