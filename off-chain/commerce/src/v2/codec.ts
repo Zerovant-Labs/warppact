@@ -12,6 +12,7 @@ import {
   closedObject,
   fail,
   parseJsonStrict,
+  sha256Hex,
 } from './errors.ts';
 import {
   CodecVectorRegistry,
@@ -90,13 +91,21 @@ export type DecodedTransactionInspection = {
   readonly txHash: string;
   readonly networkId?: number;
   readonly ttlSlot?: bigint;
+  readonly validityStartSlot?: bigint;
   readonly inputs: readonly string[];
+  readonly fee?: bigint;
+  readonly sizeBytes?: number;
+  readonly vkeyWitnessCount?: number;
+  readonly scriptWitnessCount?: number;
+  readonly redeemerCount?: number;
+  readonly balanceChangingOperations?: readonly string[];
   readonly isValid: boolean;
   readonly signaturesValid: boolean;
   readonly outputs?: ReadonlyArray<{
     readonly address: string;
     readonly coin: bigint;
     readonly assets: Readonly<Record<string, bigint>>;
+    readonly serializedSize?: number;
   }>;
 };
 
@@ -368,7 +377,14 @@ export async function defaultTransactionInspector(
     txHash: decoded.txHash,
     networkId: decoded.networkId,
     ttlSlot: decoded.ttlSlot,
+    validityStartSlot: decoded.validityStartSlot,
     inputs: decoded.inputs,
+    fee: decoded.fee,
+    sizeBytes: decoded.sizeBytes,
+    vkeyWitnessCount: decoded.vkeyWitnessCount,
+    scriptWitnessCount: decoded.scriptWitnessCount,
+    redeemerCount: decoded.redeemerCount,
+    balanceChangingOperations: decoded.balanceChangingOperations,
     isValid: decoded.isValid,
     signaturesValid: decoded.signaturesValid,
     outputs: decoded.outputs,
@@ -391,6 +407,9 @@ export function assembleSignedTransaction(draft: Draft, witness: Witness): {
   const witnessHex = assertEvenHex(witness.witnessSetHex, MAX_TX_BYTES, 'witness.witnessSetHex');
   const bodyBytes = Buffer.from(bodyHex, 'hex');
   const witnessBytes = Buffer.from(witnessHex, 'hex');
+  if ((bodyBytes[0] & 0xe0) !== 0xa0 || (witnessBytes[0] & 0xe0) !== 0xa0) {
+    fail('INVALID', 'Draft body and witnessSet must be CBOR map encodings');
+  }
   if (blake2bHex(bodyBytes, 32) !== bodyHash) {
     fail('INVALID', 'Draft bodyHex Blake2b-256 digest does not match draft.bodyHash');
   }
@@ -499,7 +518,7 @@ export async function parsePaymentSignature(
     if (!inspection.isValid || !inspection.signaturesValid) {
       fail('POLICY', 'Transaction failed validity or signature inspection');
     }
-    if (!inspection.inputs.includes(nonce)) {
+    if (inspection.inputs.length === 0 || !inspection.inputs.includes(nonce)) {
       fail('POLICY', 'Transaction inputs do not consume the declared payload nonce outref');
     }
     if (inspection.networkId !== undefined && inspection.networkId !== networkVector.cardanoNetworkId) {
@@ -512,6 +531,9 @@ export async function parsePaymentSignature(
       const paid = matching.reduce((acc, out) => {
         if (expectedUnit === 'lovelace') {
           return acc + out.coin;
+        }
+        if ((out.assets[expectedUnit] ?? 0n) > 0n && out.coin <= 0n) {
+          fail('POLICY', 'Native asset output to merchant must carry non-zero min-ADA');
         }
         return acc + (out.assets[expectedUnit] ?? 0n);
       }, 0n);
@@ -636,4 +658,681 @@ export function assertOrderAmounts(q: string, fee: string, networkFee: string, c
   assertAmount(fee, 'fee');
   assertAmount(networkFee, 'networkFee');
   assertAmount(collateral, 'collateral');
+}
+
+export type FacilitatorInputSnapshot = {
+  readonly ref: string;
+  readonly exists: boolean;
+  readonly address?: string;
+  readonly coin?: bigint;
+  readonly assets?: Readonly<Record<string, bigint>>;
+  readonly isScript?: boolean;
+};
+
+export type FacilitatorProtocolParams = {
+  readonly minFeeA: bigint;
+  readonly minFeeB: bigint;
+  readonly maxTxSize?: number;
+  readonly coinsPerUtxoByte?: bigint;
+};
+
+export type FacilitatorPhase1CheckResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: string; readonly detail?: string };
+
+export type FacilitatorLedgerPort = {
+  readonly supportedNetworks?: readonly string[];
+  getUtxo(ref: string, network: string): Promise<FacilitatorInputSnapshot>;
+  getProtocolParameters(network: string): Promise<FacilitatorProtocolParams>;
+  getTip(network: string): Promise<{ readonly slot: bigint; readonly nowMs: bigint }>;
+  validateFullTransaction?(input: {
+    readonly network: string;
+    readonly txBase64: string;
+    readonly txHash: string;
+    readonly inputs: readonly FacilitatorInputSnapshot[];
+    readonly hasScriptInput: boolean;
+  }): Promise<FacilitatorPhase1CheckResult>;
+  submitTransaction(
+    network: string,
+    txBase64: string,
+    txHash: string
+  ): Promise<{
+    readonly submitted: boolean;
+    readonly definitivelyRejected?: boolean;
+    readonly reason?: string;
+    readonly detail?: string;
+  }>;
+  getTxStatus?(
+    network: string,
+    txHash: string
+  ): Promise<{
+    readonly confirmations: number;
+    readonly rejected?: boolean;
+  }>;
+};
+
+export type FacilitatorClaimStorePort = {
+  claimForSettlement(entry: {
+    network: string;
+    txHash: string;
+    txSha256: string;
+    reqDigest: string;
+    payer: string;
+    payTo: string;
+    asset: string;
+    amount: string;
+    nowMs: bigint;
+  }): { readonly kind: 'acquired' | 'already-settled' };
+  markOutcome(input: {
+    network: string;
+    txHash: string;
+    status: 'submitted' | 'confirmed' | 'rejected' | 'failed';
+    errorReason?: string | null;
+    nowMs: bigint;
+  }): unknown;
+  releaseClaim(network: string, txHash: string): void;
+};
+
+export type SelfHostedFacilitatorOptions = {
+  readonly registry: CodecVectorRegistry;
+  readonly genesisHash: string;
+  readonly ledger: FacilitatorLedgerPort;
+  readonly store: FacilitatorClaimStorePort;
+  readonly allowScriptPayer?: boolean;
+  readonly allowLoopbackHttp?: boolean;
+  readonly nowMs?: () => bigint;
+};
+
+export type FacilitatorVerifyResponse = {
+  readonly isValid: boolean;
+  readonly payer: string;
+  readonly invalidReason?: string;
+  readonly invalidMessage?: string;
+};
+
+export type SelfHostedFacilitator = {
+  supported(): {
+    readonly kinds: ReadonlyArray<{
+      readonly x402Version: 2;
+      readonly scheme: 'exact';
+      readonly network: string;
+      readonly extra: {
+        readonly assetTransferMethods: readonly string[];
+        readonly areFeesSponsored: false;
+        readonly l1Confirmations: { readonly minimum: -1; readonly maximum: 20 };
+      };
+    }>;
+    readonly extensions: readonly string[];
+    readonly signers: Readonly<Record<string, unknown>>;
+  };
+  verify(rawBody: unknown): Promise<FacilitatorVerifyResponse>;
+  settle(rawBody: unknown): Promise<X402PaymentResponse>;
+};
+
+export function createSelfHostedFacilitator(options: SelfHostedFacilitatorOptions): SelfHostedFacilitator {
+  const nowFn = options.nowMs ?? (() => BigInt(Date.now()));
+  const allowLoopback = options.allowLoopbackHttp === true;
+  const allowScriptPayer = options.allowScriptPayer === true;
+  const hasFullHook = typeof options.ledger.validateFullTransaction === 'function';
+
+  const resolveContext = async (rawBody: unknown) => {
+    const x402Cardano = await import('@x402/cardano');
+    const top = closedObject(rawBody, ['x402Version', 'paymentPayload', 'paymentRequirements']);
+    if (top.x402Version !== 2) {
+      fail('INVALID', 'Facilitator request requires x402Version=2');
+    }
+    const { requirements, networkVector } = validateRequirements(
+      top.paymentRequirements,
+      options.registry,
+      options.genesisHash
+    );
+    if (
+      options.ledger.supportedNetworks &&
+      !options.ledger.supportedNetworks.includes(requirements.network)
+    ) {
+      return {
+        kind: 'invalid' as const,
+        txHash: '',
+        network: requirements.network,
+        payer: '',
+        reason: x402Cardano.ERR_NETWORK_MISMATCH,
+        detail: `Network ${requirements.network} not supported by facilitator instance`,
+      };
+    }
+
+    const rawPayloadObj = closedObject(
+      top.paymentPayload,
+      ['x402Version', 'accepted', 'payload'],
+      ['resource', 'extensions']
+    );
+    if (rawPayloadObj.x402Version !== 2) {
+      return {
+        kind: 'invalid' as const,
+        txHash: '',
+        network: requirements.network,
+        payer: '',
+        reason: x402Cardano.ERR_INVALID_PAYLOAD,
+        detail: 'PaymentPayload x402Version must equal 2',
+      };
+    }
+
+    let payload: X402PaymentPayload;
+    try {
+      const parsed = await parsePaymentSignature(rawPayloadObj, {
+        expectedTerms: {
+          quoteId: '00000000-0000-4000-8000-000000000000',
+          resource: 'https://facilitator.local/resource',
+          requirements: top.paymentRequirements as Readonly<Record<string, unknown>>,
+          expiresAtMs: String(nowFn() + 60_000n),
+        },
+        registry: options.registry,
+        genesisHash: options.genesisHash,
+        allowLoopbackHttp: allowLoopback,
+      });
+      payload = parsed.payload;
+    } catch (err) {
+      return {
+        kind: 'invalid' as const,
+        txHash: '',
+        network: requirements.network,
+        payer: '',
+        reason: x402Cardano.ERR_INVALID_PAYLOAD,
+        detail: err instanceof Error ? err.message : String(err),
+      };
+    }
+
+    const cardanoPayload = x402Cardano.decodeCardanoPayload(
+      payload.payload as unknown as Record<string, unknown>
+    );
+    let decoded: ReturnType<typeof x402Cardano.decodeCardanoTransaction>;
+    try {
+      decoded = x402Cardano.decodeCardanoTransaction(cardanoPayload.transaction);
+    } catch (err) {
+      return {
+        kind: 'invalid' as const,
+        txHash: '',
+        network: requirements.network,
+        payer: '',
+        reason: x402Cardano.ERR_TRANSACTION_DECODE_FAILED,
+        detail: err instanceof Error ? err.message : String(err),
+      };
+    }
+
+    if (!decoded.isValid) {
+      return {
+        kind: 'invalid' as const,
+        txHash: decoded.txHash,
+        network: requirements.network,
+        payer: '',
+        reason: x402Cardano.ERR_TRANSACTION_PHASE2_INVALID,
+        detail: 'Transaction marks script validation flag isValid=false',
+      };
+    }
+    if (decoded.vkeyWitnessCount + decoded.scriptWitnessCount === 0) {
+      return {
+        kind: 'invalid' as const,
+        txHash: decoded.txHash,
+        network: requirements.network,
+        payer: '',
+        reason: x402Cardano.ERR_TRANSACTION_UNSIGNED,
+        detail: 'Transaction carries no verification or script witnesses',
+      };
+    }
+    if (!decoded.signaturesValid) {
+      return {
+        kind: 'invalid' as const,
+        txHash: decoded.txHash,
+        network: requirements.network,
+        payer: '',
+        reason: x402Cardano.ERR_INVALID_SIGNATURE,
+        detail: 'Ed25519 signature verification failed on transaction body hash',
+      };
+    }
+    if (decoded.networkId !== networkVector.cardanoNetworkId) {
+      return {
+        kind: 'invalid' as const,
+        txHash: decoded.txHash,
+        network: requirements.network,
+        payer: '',
+        reason: x402Cardano.ERR_NETWORK_ID_MISMATCH,
+        detail: `Transaction networkId ${String(decoded.networkId)} disagrees with ${requirements.network}`,
+      };
+    }
+    const nonceLower = cardanoPayload.nonce.toLowerCase();
+    if (decoded.inputs.length === 0 || !decoded.inputs.some((ref) => ref.toLowerCase() === nonceLower)) {
+      return {
+        kind: 'invalid' as const,
+        txHash: decoded.txHash,
+        network: requirements.network,
+        payer: '',
+        reason: x402Cardano.ERR_NONCE_NOT_IN_INPUTS,
+        detail: 'Transaction inputs do not include declared nonce outref',
+      };
+    }
+    if (decoded.balanceChangingOperations.length > 0 && !hasFullHook) {
+      return {
+        kind: 'invalid' as const,
+        txHash: decoded.txHash,
+        network: requirements.network,
+        payer: '',
+        reason: x402Cardano.ERR_TRANSACTION_PHASE1_INVALID,
+        detail: 'Balance-changing ledger operations require fullLedgerValidationHook',
+      };
+    }
+
+    const tip = await options.ledger.getTip(requirements.network);
+    if (decoded.validityStartSlot !== undefined && decoded.validityStartSlot > tip.slot) {
+      return {
+        kind: 'invalid' as const,
+        txHash: decoded.txHash,
+        network: requirements.network,
+        payer: '',
+        reason: x402Cardano.ERR_VALIDITY_NOT_YET_VALID,
+        detail: 'Transaction validity start slot is in the future',
+      };
+    }
+    if (decoded.ttlSlot !== undefined) {
+      if (decoded.ttlSlot <= tip.slot) {
+        return {
+          kind: 'invalid' as const,
+          txHash: decoded.txHash,
+          network: requirements.network,
+          payer: '',
+          reason: x402Cardano.ERR_TTL_EXPIRED,
+          detail: 'Transaction TTL slot has expired',
+        };
+      }
+      const ttlDeltaMs =
+        x402Cardano.slotToPosixMs(requirements.network, decoded.ttlSlot) -
+        x402Cardano.slotToPosixMs(requirements.network, tip.slot);
+      if (ttlDeltaMs > requirements.maxTimeoutSeconds * 1000 + 600_000) {
+        return {
+          kind: 'invalid' as const,
+          txHash: decoded.txHash,
+          network: requirements.network,
+          payer: '',
+          reason: x402Cardano.ERR_TTL_TOO_FAR,
+          detail: 'Transaction TTL exceeds quote maxTimeoutSeconds horizon',
+        };
+      }
+    }
+
+    let inputSnapshots: FacilitatorInputSnapshot[];
+    let protocolParams: FacilitatorProtocolParams;
+    try {
+      inputSnapshots = await Promise.all(
+        decoded.inputs.map((ref) => options.ledger.getUtxo(ref, requirements.network))
+      );
+      protocolParams = await options.ledger.getProtocolParameters(requirements.network);
+    } catch (err) {
+      return {
+        kind: 'invalid' as const,
+        txHash: decoded.txHash,
+        network: requirements.network,
+        payer: '',
+        reason: x402Cardano.ERR_CHAIN_LOOKUP_FAILED,
+        detail: err instanceof Error ? err.message : String(err),
+      };
+    }
+
+    const nonceIdx = decoded.inputs.findIndex((ref) => ref.toLowerCase() === nonceLower);
+    const nonceSnapshot = nonceIdx >= 0 ? inputSnapshots[nonceIdx] : undefined;
+    const payer = nonceSnapshot?.address ?? '';
+    if (!nonceSnapshot?.exists) {
+      return {
+        kind: 'invalid' as const,
+        txHash: decoded.txHash,
+        network: requirements.network,
+        payer,
+        reason: x402Cardano.ERR_NONCE_NOT_ON_CHAIN,
+        detail: 'Nonce UTxO is missing or already spent on ledger',
+      };
+    }
+    if (inputSnapshots.some((snap) => !snap.exists)) {
+      return {
+        kind: 'invalid' as const,
+        txHash: decoded.txHash,
+        network: requirements.network,
+        payer,
+        reason: x402Cardano.ERR_INPUT_NOT_AVAILABLE,
+        detail: 'One or more transaction inputs are not available unspent on ledger',
+      };
+    }
+    if (payer.length === 0) {
+      return {
+        kind: 'invalid' as const,
+        txHash: decoded.txHash,
+        network: requirements.network,
+        payer: '',
+        reason: x402Cardano.ERR_NONCE_NOT_ON_CHAIN,
+        detail: 'Unable to resolve payer address from nonce input snapshot',
+      };
+    }
+
+    const hasScriptInput =
+      inputSnapshots.some((snap) => snap.isScript === true) || decoded.scriptWitnessCount > 0;
+    if (hasScriptInput && (!allowScriptPayer || !hasFullHook)) {
+      return {
+        kind: 'invalid' as const,
+        txHash: decoded.txHash,
+        network: requirements.network,
+        payer,
+        reason: x402Cardano.ERR_TRANSACTION_PHASE1_INVALID,
+        detail: 'Script-funded payer inputs require allowScriptPayer and fullLedgerValidationHook',
+      };
+    }
+
+    if (decoded.balanceChangingOperations.length === 0) {
+      let inCoin = 0n;
+      const inAssets = new Map<string, bigint>();
+      for (const snap of inputSnapshots) {
+        if (snap.coin === undefined) {
+          return {
+            kind: 'invalid' as const,
+            txHash: decoded.txHash,
+            network: requirements.network,
+            payer,
+            reason: x402Cardano.ERR_INPUT_VALUE_UNAVAILABLE,
+            detail: `Missing UTxO value for input ${snap.ref}`,
+          };
+        }
+        inCoin += snap.coin;
+        for (const [unit, qty] of Object.entries(snap.assets ?? {})) {
+          const norm = unit.toLowerCase();
+          inAssets.set(norm, (inAssets.get(norm) ?? 0n) + qty);
+        }
+      }
+      let outCoin = decoded.fee;
+      const outAssets = new Map<string, bigint>();
+      for (const out of decoded.outputs) {
+        outCoin += out.coin;
+        for (const [unit, qty] of Object.entries(out.assets)) {
+          const norm = unit.toLowerCase();
+          outAssets.set(norm, (outAssets.get(norm) ?? 0n) + qty);
+        }
+      }
+      if (inCoin !== outCoin || inAssets.size !== outAssets.size) {
+        return {
+          kind: 'invalid' as const,
+          txHash: decoded.txHash,
+          network: requirements.network,
+          payer,
+          reason: x402Cardano.ERR_VALUE_NOT_CONSERVED,
+          detail: 'Transaction phase-1 value conservation check failed',
+        };
+      }
+      for (const [unit, qty] of inAssets.entries()) {
+        if (outAssets.get(unit) !== qty) {
+          return {
+            kind: 'invalid' as const,
+            txHash: decoded.txHash,
+            network: requirements.network,
+            payer,
+            reason: x402Cardano.ERR_VALUE_NOT_CONSERVED,
+            detail: `Asset ${unit} value conservation failed`,
+          };
+        }
+      }
+    }
+
+    const minFee = protocolParams.minFeeA * BigInt(decoded.sizeBytes) + protocolParams.minFeeB;
+    if (decoded.fee < minFee) {
+      return {
+        kind: 'invalid' as const,
+        txHash: decoded.txHash,
+        network: requirements.network,
+        payer,
+        reason: x402Cardano.ERR_FEE_BELOW_MINIMUM,
+        detail: `Declared fee ${decoded.fee} below protocol minimum ${minFee}`,
+      };
+    }
+    if (protocolParams.maxTxSize !== undefined && decoded.sizeBytes > protocolParams.maxTxSize) {
+      return {
+        kind: 'invalid' as const,
+        txHash: decoded.txHash,
+        network: requirements.network,
+        payer,
+        reason: x402Cardano.ERR_TRANSACTION_PHASE1_INVALID,
+        detail: `Transaction size ${decoded.sizeBytes} exceeds maxTxSize ${protocolParams.maxTxSize}`,
+      };
+    }
+
+    if (options.ledger.validateFullTransaction) {
+      const fullRes = await options.ledger.validateFullTransaction({
+        network: requirements.network,
+        txBase64: cardanoPayload.transaction,
+        txHash: decoded.txHash,
+        inputs: inputSnapshots,
+        hasScriptInput,
+      });
+      if (!fullRes.ok) {
+        return {
+          kind: 'invalid' as const,
+          txHash: decoded.txHash,
+          network: requirements.network,
+          payer,
+          reason: fullRes.reason,
+          detail: fullRes.detail ?? 'Full ledger phase-1 transaction validation rejected transaction',
+        };
+      }
+    }
+
+    const requestedAmount = BigInt(requirements.amount);
+    const assetKey = requirements.asset.toLowerCase();
+    const isLovelace = assetKey === 'lovelace';
+    let recipientFound = false;
+    let assetFound = false;
+    let outputSatisfied = false;
+    for (const out of decoded.outputs) {
+      if (out.address !== requirements.payTo) continue;
+      recipientFound = true;
+      const available = isLovelace ? out.coin : out.assets[assetKey];
+      if (available === undefined) continue;
+      assetFound = true;
+      if (available < requestedAmount) continue;
+      if (protocolParams.coinsPerUtxoByte !== undefined && out.serializedSize !== undefined) {
+        const minUtxo = x402Cardano.minUtxoLovelace(out.serializedSize, protocolParams.coinsPerUtxoByte);
+        if (out.coin < minUtxo) {
+          return {
+            kind: 'invalid' as const,
+            txHash: decoded.txHash,
+            network: requirements.network,
+            payer,
+            reason: x402Cardano.ERR_MIN_UTXO_INSUFFICIENT,
+            detail: `Recipient output lovelace ${out.coin} below min-UTxO ${minUtxo}`,
+          };
+        }
+      }
+      outputSatisfied = true;
+      break;
+    }
+
+    if (!recipientFound) {
+      return {
+        kind: 'invalid' as const,
+        txHash: decoded.txHash,
+        network: requirements.network,
+        payer,
+        reason: x402Cardano.ERR_RECIPIENT_MISMATCH,
+        detail: 'No transaction output pays the required merchant address',
+      };
+    }
+    if (!assetFound) {
+      return {
+        kind: 'invalid' as const,
+        txHash: decoded.txHash,
+        network: requirements.network,
+        payer,
+        reason: x402Cardano.ERR_ASSET_MISMATCH,
+        detail: 'Merchant output does not carry the quoted asset',
+      };
+    }
+    if (!outputSatisfied) {
+      return {
+        kind: 'invalid' as const,
+        txHash: decoded.txHash,
+        network: requirements.network,
+        payer,
+        reason: x402Cardano.ERR_AMOUNT_INSUFFICIENT,
+        detail: 'Merchant output carries less than quoted quantity',
+      };
+    }
+
+    return {
+      kind: 'valid' as const,
+      txHash: decoded.txHash,
+      txBase64: cardanoPayload.transaction,
+      network: requirements.network,
+      payer,
+      requirements,
+    };
+  };
+
+  return {
+    supported() {
+      const vectors = options.registry
+        .approvedVectors()
+        .filter((v) => !options.ledger.supportedNetworks || options.ledger.supportedNetworks.includes(v.x402Network));
+      return {
+        kinds: vectors.map((vec) => ({
+          x402Version: 2 as const,
+          scheme: 'exact' as const,
+          network: vec.x402Network,
+          extra: {
+            assetTransferMethods: hasFullHook && allowScriptPayer ? ['default', 'script'] : ['default'],
+            areFeesSponsored: false as const,
+            l1Confirmations: { minimum: -1 as const, maximum: 20 as const },
+          },
+        })),
+        extensions: [],
+        signers: {},
+      };
+    },
+
+    async verify(rawBody) {
+      const res = await resolveContext(rawBody);
+      if (res.kind === 'invalid') {
+        return {
+          isValid: false,
+          payer: res.payer,
+          invalidReason: res.reason,
+          invalidMessage: res.detail,
+        };
+      }
+      return { isValid: true, payer: res.payer };
+    },
+
+    async settle(rawBody) {
+      const x402Cardano = await import('@x402/cardano');
+      const res = await resolveContext(rawBody);
+      if (res.kind === 'invalid') {
+        return {
+          success: false,
+          transaction: res.txHash,
+          network: res.network,
+          payer: res.payer,
+          errorReason: res.reason,
+          errorMessage: res.detail,
+        };
+      }
+      const txSha256 = sha256Hex(Buffer.from(res.txBase64, 'base64'));
+      const reqDigest = sha256Hex(canonicalJson(res.requirements));
+
+      let claimResult: { kind: 'acquired' | 'already-settled' };
+      try {
+        claimResult = options.store.claimForSettlement({
+          network: res.network,
+          txHash: res.txHash,
+          txSha256,
+          reqDigest,
+          payer: res.payer,
+          payTo: res.requirements.payTo,
+          asset: res.requirements.asset,
+          amount: res.requirements.amount,
+          nowMs: nowFn(),
+        });
+      } catch (err) {
+        return {
+          success: false,
+          transaction: res.txHash,
+          network: res.network,
+          payer: res.payer,
+          errorReason: x402Cardano.ERR_DUPLICATE_SETTLEMENT,
+          errorMessage: err instanceof Error ? err.message : String(err),
+        };
+      }
+
+      if (claimResult.kind === 'already-settled') {
+        return {
+          success: true,
+          transaction: res.txHash,
+          network: res.network,
+          payer: res.payer,
+          extra: {
+            status: 'submitted',
+            transactionId: res.txHash,
+          },
+        };
+      }
+
+      try {
+        const sub = await options.ledger.submitTransaction(res.network, res.txBase64, res.txHash);
+        if (sub.submitted) {
+          options.store.markOutcome({
+            network: res.network,
+            txHash: res.txHash,
+            status: 'submitted',
+            nowMs: nowFn(),
+          });
+          return {
+            success: true,
+            transaction: res.txHash,
+            network: res.network,
+            payer: res.payer,
+            extra: {
+              status: 'submitted',
+              transactionId: res.txHash,
+              confirmations: -1,
+            },
+          };
+        }
+        const status = sub.definitivelyRejected ? 'rejected' : 'failed';
+        options.store.markOutcome({
+          network: res.network,
+          txHash: res.txHash,
+          status,
+          errorReason: sub.reason ?? null,
+          nowMs: nowFn(),
+        });
+        return {
+          success: false,
+          transaction: res.txHash,
+          network: res.network,
+          payer: res.payer,
+          errorReason:
+            sub.reason ??
+            (sub.definitivelyRejected
+              ? x402Cardano.ERR_SETTLEMENT_DEFINITIVELY_REJECTED
+              : x402Cardano.ERR_SETTLEMENT_FAILED),
+          errorMessage: sub.detail,
+        };
+      } catch (err) {
+        options.store.markOutcome({
+          network: res.network,
+          txHash: res.txHash,
+          status: 'failed',
+          errorReason: x402Cardano.ERR_SETTLEMENT_FAILED,
+          nowMs: nowFn(),
+        });
+        return {
+          success: false,
+          transaction: res.txHash,
+          network: res.network,
+          payer: res.payer,
+          errorReason: x402Cardano.ERR_SETTLEMENT_FAILED,
+          errorMessage: err instanceof Error ? err.message : String(err),
+        };
+      }
+    },
+  };
 }

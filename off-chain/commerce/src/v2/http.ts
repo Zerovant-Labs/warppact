@@ -8,9 +8,11 @@ import {
   encodePaymentResponse,
   inspectFacilitatorSupport,
   MAX_SIGNATURE_HEADER,
+  MAX_TX_BASE64,
   parsePaymentRequired,
   parsePaymentResponse,
   type FacilitatorSupportAssessment,
+  type SelfHostedFacilitator,
   type X402PaymentPayload,
   type X402PaymentRequirements,
 } from './codec.ts';
@@ -31,7 +33,12 @@ import {
 } from './errors.ts';
 import { requiredCanonicalBlocks, type CodecVectorRegistry } from './mapping.ts';
 import type { ChainObserver, CommerceMerchant, FacilitatorPort } from './merchant.ts';
-import type { OwnerChallengeProof, OwnerReceiptResponse } from './owner-auth.ts';
+import {
+  verifySignedReceipt,
+  type OwnerChallengeProof,
+  type OwnerReceiptResponse,
+  type SignedReceiptArtifact,
+} from './owner-auth.ts';
 import { validateResourceBlob, type ResourceBlob } from './store.ts';
 
 export async function requestBounded(
@@ -244,12 +251,82 @@ export function createFacilitatorHttpClient(options: {
       if (reason === 'settlement_pending') {
         return { status: 'pending', txId: raw.transaction || null, reason };
       }
-      if (reason === 'exact_cardano_settlement_definitively_rejected') {
+      if (
+        reason === 'exact_cardano_settlement_definitively_rejected' ||
+        reason === 'duplicate_settlement' ||
+        (reason !== undefined && DETERMINISTIC_VERIFY_REFUSAL_RE.test(reason))
+      ) {
         return { status: 'rejected', txId: raw.transaction || null, reason };
       }
       return { status: 'unknown', txId: raw.transaction || null, reason };
     },
   };
+}
+
+export function createFacilitatorHttpServer(
+  facilitator: SelfHostedFacilitator,
+  options?: { readonly allowLoopbackHttp?: boolean }
+): Server {
+  const allowLoopback = options?.allowLoopbackHttp === true;
+  const server = createServer(
+    { maxHeaderSize: 98304, headersTimeout: 5000, requestTimeout: 10000 },
+    async (req, res) => {
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Security-Policy', "default-src 'none'");
+      res.setHeader('Connection', 'close');
+
+      const sendJson = (status: number, body: unknown): void => {
+        const bytes = Buffer.from(JSON.stringify(body), 'utf8');
+        res.writeHead(status, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Content-Length': bytes.length,
+        });
+        res.end(bytes);
+      };
+
+      try {
+        const addr = server.address();
+        const host = addr && typeof addr !== 'string' ? `127.0.0.1:${addr.port}` : '';
+        if (!host || req.headers.host !== host) {
+          fail('SCOPE', 'Host header mismatch on facilitator server');
+        }
+        if (req.headers.origin !== undefined) {
+          fail('SCOPE', 'Browser Origin refused on facilitator endpoint');
+        }
+        if (!allowLoopback) {
+          fail('POLICY', 'Loopback HTTP facilitator requires allowLoopbackHttp=true');
+        }
+        const urlPath = (req.url ?? '/').split('?')[0];
+        if (urlPath === '/supported' && req.method === 'GET') {
+          sendJson(200, facilitator.supported());
+          return;
+        }
+        if (urlPath === '/verify' && req.method === 'POST') {
+          const body = decodeUtf8Json(await readIncomingBody(req, 98304), 98304);
+          sendJson(200, await facilitator.verify(body));
+          return;
+        }
+        if (urlPath === '/settle' && req.method === 'POST') {
+          const body = decodeUtf8Json(await readIncomingBody(req, 98304), 98304);
+          sendJson(200, await facilitator.settle(body));
+          return;
+        }
+        fail('ABSENT', 'Unknown facilitator endpoint');
+      } catch (err) {
+        const ce =
+          err instanceof CommerceError
+            ? err
+            : new CommerceError('UNKNOWN', 'Facilitator HTTP request failed', null, true);
+        if (!res.headersSent) {
+          sendJson(FAILURE_HTTP_STATUS[ce.code], { error: ce.toJSON() });
+        } else {
+          res.destroy();
+        }
+      }
+    }
+  );
+  return server;
 }
 
 async function readIncomingBody(req: IncomingMessage, maxBytes = 65536): Promise<Buffer> {
@@ -283,6 +360,8 @@ function checkNoDuplicateHeaders(req: IncomingMessage, names: readonly string[])
 
 export type MerchantServerOptions = {
   readonly resourcePath: string;
+  readonly resourcePaths?: readonly string[];
+  readonly allowedOwnerOrigins?: readonly string[];
   readonly accessToken?: string;
   readonly defaultScope?: Scope;
   readonly allowLoopbackHttp?: boolean;
@@ -292,8 +371,14 @@ export function createMerchantHttpServer(
   merchant: CommerceMerchant,
   options: MerchantServerOptions
 ): Server {
-  const resourcePath = options.resourcePath.startsWith('/') ? options.resourcePath : `/${options.resourcePath}`;
+  const configuredPaths = Array.from(
+    new Set(
+      [options.resourcePath, ...(options.resourcePaths ?? [])].map((p) => (p.startsWith('/') ? p : `/${p}`))
+    )
+  );
+  const resourcePathSet = new Set(configuredPaths);
   const allowLoopback = options.allowLoopbackHttp === true;
+  const allowedOwnerOrigins = (options.allowedOwnerOrigins ?? []).map((o) => assertOrigin(o, allowLoopback));
   if (options.accessToken !== undefined) {
     if (
       typeof options.accessToken !== 'string' ||
@@ -314,11 +399,12 @@ export function createMerchantHttpServer(
       res.setHeader('Content-Security-Policy', "default-src 'none'");
       res.setHeader('Connection', 'close');
 
-      const sendJson = (status: number, body: unknown): void => {
+      const sendJson = (status: number, body: unknown, extraHeaders?: Record<string, string>): void => {
         const bytes = Buffer.from(JSON.stringify(body), 'utf8');
         res.writeHead(status, {
           'Content-Type': 'application/json; charset=utf-8',
           'Content-Length': bytes.length,
+          ...(extraHeaders ?? {}),
         });
         res.end(bytes);
       };
@@ -342,21 +428,48 @@ export function createMerchantHttpServer(
         ]);
 
         const urlPath = (req.url ?? '/').split('?')[0];
+        const isOwnerRoute = urlPath === '/owner/receipts/challenge' || urlPath === '/owner/receipts' || /^\/owner\/receipts\/([0-9a-f-]{36})(?:\/download)?$/.test(urlPath);
+        const resolveOwnerOrigin = (bodyOrigin?: unknown): string => {
+          const headerOrigin =
+            req.headers.origin !== undefined ? assertOrigin(req.headers.origin, allowLoopback) : undefined;
+          const allowed = (val: string): boolean => val === serverOrigin || allowedOwnerOrigins.includes(val);
+          if (headerOrigin !== undefined) {
+            if (!allowed(headerOrigin)) {
+              fail('SCOPE', 'Origin mismatch on owner endpoint');
+            }
+            res.setHeader('Access-Control-Allow-Origin', headerOrigin);
+            res.setHeader('Vary', 'Origin');
+          }
+          const resolved =
+            bodyOrigin !== undefined ? assertOrigin(bodyOrigin, allowLoopback) : headerOrigin ?? serverOrigin;
+          if (!allowed(resolved)) {
+            fail('SCOPE', 'Requested origin is not permitted on owner endpoint');
+          }
+          if (headerOrigin !== undefined && resolved !== headerOrigin) {
+            fail('SCOPE', 'Requested origin differs from HTTP Origin header');
+          }
+          return resolved;
+        };
+
+        if (isOwnerRoute && req.method === 'OPTIONS') {
+          resolveOwnerOrigin();
+          res.writeHead(204, {
+            'Access-Control-Allow-Methods': 'POST, OPTIONS',
+            'Access-Control-Allow-Headers': 'Content-Type',
+          });
+          res.end();
+          return;
+        }
 
         // Owner receipt challenge & lookup routes: strictly isolated from agent credentials.
         if (urlPath === '/owner/receipts/challenge' && req.method === 'POST') {
-          if (req.headers.origin !== undefined && req.headers.origin !== serverOrigin) {
-            fail('SCOPE', 'Origin mismatch on owner challenge endpoint');
-          }
+          const preliminaryOrigin = resolveOwnerOrigin();
           const body = closedObject(
             decodeUtf8Json(await readIncomingBody(req)),
             ['scope', 'ownerKeyHash'],
             ['origin']
           );
-          const reqOrigin = body.origin !== undefined ? assertOrigin(body.origin, allowLoopback) : serverOrigin;
-          if (reqOrigin !== serverOrigin) {
-            fail('SCOPE', 'Requested origin differs from server origin');
-          }
+          const reqOrigin = body.origin !== undefined ? resolveOwnerOrigin(body.origin) : preliminaryOrigin;
           const issued = merchant.issueOwnerReceiptChallenge({
             origin: reqOrigin,
             scope: assertScope(body.scope),
@@ -367,20 +480,68 @@ export function createMerchantHttpServer(
           return;
         }
 
-        const ownerReceiptMatch = /^\/owner\/receipts\/([0-9a-f-]{36})$/.exec(urlPath);
-        if (ownerReceiptMatch && req.method === 'POST') {
-          if (req.headers.origin !== undefined && req.headers.origin !== serverOrigin) {
-            fail('SCOPE', 'Origin mismatch on owner receipt endpoint');
+        if (urlPath === '/owner/receipts' && req.method === 'POST') {
+          const preliminaryOrigin = resolveOwnerOrigin();
+          const body = closedObject(
+            decodeUtf8Json(await readIncomingBody(req)),
+            ['scope', 'proof'],
+            ['origin', 'limit']
+          );
+          const reqOrigin = body.origin !== undefined ? resolveOwnerOrigin(body.origin) : preliminaryOrigin;
+          let limit: number | undefined;
+          if (body.limit !== undefined) {
+            if (typeof body.limit !== 'number' || !Number.isSafeInteger(body.limit) || body.limit < 1 || body.limit > 200) {
+              fail('INVALID', 'Owner receipt list limit must be integer 1..200');
+            }
+            limit = body.limit;
           }
+          const receipts = await merchant.listOwnerReceipts({
+            origin: reqOrigin,
+            scope: assertScope(body.scope),
+            proof: body.proof as OwnerChallengeProof,
+            limit,
+            headers: req.headers,
+          });
+          sendJson(200, { receipts });
+          return;
+        }
+
+        const ownerDownloadMatch = /^\/owner\/receipts\/([0-9a-f-]{36})\/download$/.exec(urlPath);
+        if (ownerDownloadMatch && req.method === 'POST') {
+          const preliminaryOrigin = resolveOwnerOrigin();
           const body = closedObject(
             decodeUtf8Json(await readIncomingBody(req)),
             ['network', 'proof'],
             ['origin']
           );
-          const reqOrigin = body.origin !== undefined ? assertOrigin(body.origin, allowLoopback) : serverOrigin;
-          if (reqOrigin !== serverOrigin) {
-            fail('SCOPE', 'Requested origin differs from server origin');
+          const reqOrigin = body.origin !== undefined ? resolveOwnerOrigin(body.origin) : preliminaryOrigin;
+          const result = await merchant.lookupOwnerReceipt({
+            origin: reqOrigin,
+            network: assertHex64(body.network, 'network'),
+            quoteId: assertUuid4(ownerDownloadMatch[1], 'quoteId'),
+            proof: body.proof as OwnerChallengeProof,
+            headers: req.headers,
+          });
+          if (!result.signedReceipt) {
+            fail('POLICY', 'Merchant signed receipt key is not configured');
           }
+          sendJson(200, result.signedReceipt, {
+            'Content-Disposition': `attachment; filename="warppact-receipt-${result.receipt.id}.json"`,
+            'X-WarpPact-Receipt-Signature': result.signedReceipt.signatureHex,
+            'X-WarpPact-Receipt-Key-Id': result.signedReceipt.keyId,
+          });
+          return;
+        }
+
+        const ownerReceiptMatch = /^\/owner\/receipts\/([0-9a-f-]{36})$/.exec(urlPath);
+        if (ownerReceiptMatch && req.method === 'POST') {
+          const preliminaryOrigin = resolveOwnerOrigin();
+          const body = closedObject(
+            decodeUtf8Json(await readIncomingBody(req)),
+            ['network', 'proof'],
+            ['origin']
+          );
+          const reqOrigin = body.origin !== undefined ? resolveOwnerOrigin(body.origin) : preliminaryOrigin;
           const result = await merchant.lookupOwnerReceipt({
             origin: reqOrigin,
             network: assertHex64(body.network, 'network'),
@@ -413,9 +574,14 @@ export function createMerchantHttpServer(
           if (req.method === 'POST') {
             const body = closedObject(decodeUtf8Json(await readIncomingBody(req)), ['tx'], ['signedTxBase64']);
             const tx = assertHex64(body.tx, 'tx');
-            const signedB64 =
-              body.signedTxBase64 !== undefined ? String(body.signedTxBase64) : undefined;
-            const { operation, order } = await merchant.submitMerchantOrder(quoteId, tx, signedB64);
+            let signedB64: string | undefined;
+            if (body.signedTxBase64 !== undefined) {
+              if (typeof body.signedTxBase64 !== 'string' || body.signedTxBase64.length > MAX_TX_BASE64) {
+                fail('INVALID', 'signedTxBase64 must be a bounded base64 string');
+              }
+              signedB64 = body.signedTxBase64;
+            }
+            const { operation } = await merchant.submitMerchantOrder(quoteId, tx, signedB64);
             const status =
               operation.status === 'confirmed'
                 ? 200
@@ -454,9 +620,9 @@ export function createMerchantHttpServer(
           fail('INVALID', 'Unsupported method on /merchant/orders');
         }
 
-        if (urlPath === resourcePath && req.method === 'GET') {
+        if (resourcePathSet.has(urlPath) && req.method === 'GET') {
           const sigHeader = req.headers['payment-signature'];
-          const fullResourceUrl = `${serverOrigin}${resourcePath}`;
+          const fullResourceUrl = `${serverOrigin}${urlPath}`;
 
           if (sigHeader === undefined) {
             const intentKey = assertUuid4(req.headers['idempotency-key'], 'Idempotency-Key');
@@ -483,7 +649,9 @@ export function createMerchantHttpServer(
           }
 
           const quoteId = assertUuid4(req.headers['x-warppact-quote-id'], 'X-WarpPact-Quote-Id');
-          const { operation, order } = await merchant.payFromPaymentSignature(quoteId, sigHeader);
+          const { operation, order } = await merchant.payFromPaymentSignature(quoteId, sigHeader, {
+            expectedResourceUrl: fullResourceUrl,
+          });
           if (operation.status === 'confirmed' && operation.delivery === 'delivered') {
             const delivered = merchant.getDeliveredResource(quoteId);
             if (!delivered.resource || !delivered.receipt.resourceHash) {
@@ -547,6 +715,55 @@ export function createCommerceHttpClient(options: CommerceHttpClientOptions) {
   const timeoutMs = options.timeoutMs ?? 10000;
   const authHeaders = (): Record<string, string> =>
     options.accessToken ? { Authorization: `Bearer ${options.accessToken}` } : {};
+
+  const requestOwnerProof = async (input: {
+    readonly origin: string;
+    readonly callerOrigin?: string;
+    readonly scope: Scope;
+    readonly ownerKeyHash: string;
+    readonly signChallenge: (messageHex: string, nonce: string) => Promise<OwnerChallengeProof>;
+    readonly extraHeaders?: Readonly<Record<string, string>>;
+  }): Promise<{
+    readonly base: string;
+    readonly callerOrigin: string;
+    readonly checkedScope: Scope;
+    readonly proof: OwnerChallengeProof;
+  }> => {
+    const base = assertOrigin(input.origin, allowLoopback);
+    const callerOrigin = assertOrigin(input.callerOrigin ?? input.origin, allowLoopback);
+    const checkedScope = assertScope(input.scope);
+
+    const challengeRes = await requestBounded(
+      new URL('/owner/receipts/challenge', base).href,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: callerOrigin,
+          ...(input.extraHeaders ?? {}),
+        },
+        body: JSON.stringify({
+          origin: callerOrigin,
+          scope: checkedScope,
+          ownerKeyHash: assertHex56(input.ownerKeyHash, 'ownerKeyHash'),
+        }),
+      },
+      { maxBytes: 65536, timeoutMs, allowLoopbackHttp: allowLoopback }
+    );
+    if (challengeRes.status !== 200) {
+      const errBody = decodeUtf8Json(challengeRes.body) as { error?: { code?: CommerceError['code'] } };
+      fail(errBody.error?.code ?? 'AUTH', `Owner challenge refused (${challengeRes.status})`);
+    }
+    const challengeObj = closedObject(
+      decodeUtf8Json(challengeRes.body),
+      ['challenge', 'messageText', 'messageHex', 'nonce', 'expiresAtMs']
+    );
+    const proof = await input.signChallenge(
+      String(challengeObj.messageHex),
+      String(challengeObj.nonce)
+    );
+    return { base, callerOrigin, checkedScope, proof };
+  };
 
   return {
     async requestQuote(
@@ -679,8 +896,13 @@ export function createCommerceHttpClient(options: CommerceHttpClientOptions) {
         };
       }
 
-      if (res.status === 202 || res.status === 403 || res.status === 422) {
-        const body = closedObject(decodeUtf8Json(res.body), ['operation']);
+      if (res.status === 202 || res.status === 403 || res.status === 409 || res.status === 422) {
+        const parsedBody = decodeUtf8Json(res.body) as Record<string, unknown>;
+        if ('error' in parsedBody && parsedBody.error && typeof parsedBody.error === 'object') {
+          const errObj = parsedBody.error as { code?: CommerceError['code']; message?: string };
+          fail(errObj.code ?? 'POLICY', String(errObj.message ?? `HTTP ${res.status} on x402 payment retry`));
+        }
+        const body = closedObject(parsedBody, ['operation']);
         const op = body.operation as Operation;
         return {
           status: res.status === 202 ? 'pending' : 'rejected',
@@ -742,45 +964,16 @@ export function createCommerceHttpClient(options: CommerceHttpClientOptions) {
 
     async fetchOwnerReceiptHttp(input: {
       readonly origin: string;
+      readonly callerOrigin?: string;
       readonly scope: Scope;
       readonly ownerKeyHash: string;
       readonly quoteId: string;
       readonly signChallenge: (messageHex: string, nonce: string) => Promise<OwnerChallengeProof>;
+      readonly expectedMerchantPublicKeyHex?: string;
       readonly extraHeaders?: Readonly<Record<string, string>>;
     }): Promise<OwnerReceiptResponse> {
-      const base = assertOrigin(input.origin, allowLoopback);
-      const checkedScope = assertScope(input.scope);
+      const { base, callerOrigin, checkedScope, proof } = await requestOwnerProof(input);
       const quoteId = assertUuid4(input.quoteId, 'quoteId');
-
-      const challengeRes = await requestBounded(
-        new URL('/owner/receipts/challenge', base).href,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Origin: base,
-            ...(input.extraHeaders ?? {}),
-          },
-          body: JSON.stringify({
-            origin: base,
-            scope: checkedScope,
-            ownerKeyHash: assertHex56(input.ownerKeyHash, 'ownerKeyHash'),
-          }),
-        },
-        { maxBytes: 65536, timeoutMs, allowLoopbackHttp: allowLoopback }
-      );
-      if (challengeRes.status !== 200) {
-        const errBody = decodeUtf8Json(challengeRes.body) as { error?: { code?: CommerceError['code'] } };
-        fail(errBody.error?.code ?? 'AUTH', `Owner challenge refused (${challengeRes.status})`);
-      }
-      const challengeObj = closedObject(
-        decodeUtf8Json(challengeRes.body),
-        ['challenge', 'messageText', 'messageHex', 'nonce', 'expiresAtMs']
-      );
-      const proof = await input.signChallenge(
-        String(challengeObj.messageHex),
-        String(challengeObj.nonce)
-      );
 
       const receiptRes = await requestBounded(
         new URL(`/owner/receipts/${quoteId}`, base).href,
@@ -788,11 +981,11 @@ export function createCommerceHttpClient(options: CommerceHttpClientOptions) {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Origin: base,
+            Origin: callerOrigin,
             ...(input.extraHeaders ?? {}),
           },
           body: JSON.stringify({
-            origin: base,
+            origin: callerOrigin,
             network: checkedScope.network,
             proof,
           }),
@@ -803,7 +996,125 @@ export function createCommerceHttpClient(options: CommerceHttpClientOptions) {
         const errBody = decodeUtf8Json(receiptRes.body) as { error?: { code?: CommerceError['code'] } };
         fail(errBody.error?.code ?? 'AUTH', `Owner receipt retrieval refused (${receiptRes.status})`);
       }
-      return decodeUtf8Json(receiptRes.body) as OwnerReceiptResponse;
+      const parsed = decodeUtf8Json(receiptRes.body) as OwnerReceiptResponse;
+      if (parsed.signedReceipt !== undefined && input.expectedMerchantPublicKeyHex !== undefined) {
+        const verified = verifySignedReceipt(parsed.signedReceipt, input.expectedMerchantPublicKeyHex);
+        if (!verified.valid) {
+          fail('POLICY', 'Merchant signed receipt signature verification failed');
+        }
+      }
+      return parsed;
+    },
+
+    async listOwnerReceiptsHttp(input: {
+      readonly origin: string;
+      readonly callerOrigin?: string;
+      readonly scope: Scope;
+      readonly ownerKeyHash: string;
+      readonly limit?: number;
+      readonly signChallenge: (messageHex: string, nonce: string) => Promise<OwnerChallengeProof>;
+      readonly expectedMerchantPublicKeyHex?: string;
+      readonly extraHeaders?: Readonly<Record<string, string>>;
+    }): Promise<readonly OwnerReceiptResponse[]> {
+      const { base, callerOrigin, checkedScope, proof } = await requestOwnerProof(input);
+
+      const listRes = await requestBounded(
+        new URL('/owner/receipts', base).href,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Origin: callerOrigin,
+            ...(input.extraHeaders ?? {}),
+          },
+          body: JSON.stringify({
+            origin: callerOrigin,
+            scope: checkedScope,
+            proof,
+            ...(input.limit !== undefined ? { limit: input.limit } : {}),
+          }),
+        },
+        { maxBytes: 65536, timeoutMs, allowLoopbackHttp: allowLoopback }
+      );
+      if (listRes.status !== 200) {
+        const errBody = decodeUtf8Json(listRes.body) as { error?: { code?: CommerceError['code'] } };
+        fail(errBody.error?.code ?? 'AUTH', `Owner receipt listing refused (${listRes.status})`);
+      }
+      const bodyObj = closedObject(decodeUtf8Json(listRes.body), ['receipts']);
+      if (!Array.isArray(bodyObj.receipts)) {
+        fail('INVALID', 'Malformed owner receipt list response');
+      }
+      const list = bodyObj.receipts as OwnerReceiptResponse[];
+      for (const item of list) {
+        if (item.signedReceipt !== undefined && input.expectedMerchantPublicKeyHex !== undefined) {
+          const verified = verifySignedReceipt(item.signedReceipt, input.expectedMerchantPublicKeyHex);
+          if (!verified.valid) {
+            fail('POLICY', 'Listed signed receipt failed signature verification');
+          }
+        }
+      }
+      return list;
+    },
+
+    async downloadOwnerReceiptHttp(input: {
+      readonly origin: string;
+      readonly callerOrigin?: string;
+      readonly scope: Scope;
+      readonly ownerKeyHash: string;
+      readonly quoteId: string;
+      readonly signChallenge: (messageHex: string, nonce: string) => Promise<OwnerChallengeProof>;
+      readonly expectedMerchantPublicKeyHex?: string;
+      readonly extraHeaders?: Readonly<Record<string, string>>;
+    }): Promise<{
+      readonly artifact: SignedReceiptArtifact;
+      readonly filename: string;
+      readonly rawJson: string;
+    }> {
+      const { base, callerOrigin, checkedScope, proof } = await requestOwnerProof(input);
+      const quoteId = assertUuid4(input.quoteId, 'quoteId');
+
+      const dlRes = await requestBounded(
+        new URL(`/owner/receipts/${quoteId}/download`, base).href,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Origin: callerOrigin,
+            ...(input.extraHeaders ?? {}),
+          },
+          body: JSON.stringify({
+            origin: callerOrigin,
+            network: checkedScope.network,
+            proof,
+          }),
+        },
+        { maxBytes: 65536, timeoutMs, allowLoopbackHttp: allowLoopback }
+      );
+      if (dlRes.status !== 200) {
+        const errBody = decodeUtf8Json(dlRes.body) as { error?: { code?: CommerceError['code'] } };
+        fail(errBody.error?.code ?? 'AUTH', `Owner receipt download refused (${dlRes.status})`);
+      }
+      const disp = dlRes.headers.get('content-disposition') ?? '';
+      const fnMatch = /filename="([^"]+)"/.exec(disp);
+      if (!fnMatch) {
+        fail('INVALID', 'Downloaded receipt missing Content-Disposition filename');
+      }
+      const rawJson = new TextDecoder('utf-8', { fatal: true }).decode(dlRes.body);
+      const parsed = decodeUtf8Json(dlRes.body);
+      const verified = verifySignedReceipt(parsed, input.expectedMerchantPublicKeyHex);
+      if (!verified.valid) {
+        fail('POLICY', 'Downloaded merchant receipt failed Ed25519 signature check');
+      }
+      const sigHdr = dlRes.headers.get('x-warppact-receipt-signature');
+      const keyHdr = dlRes.headers.get('x-warppact-receipt-key-id');
+      if (sigHdr !== verified.artifact.signatureHex || keyHdr !== verified.artifact.keyId) {
+        fail('POLICY', 'Downloaded receipt headers disagree with verified artifact');
+      }
+      return {
+        artifact: verified.artifact,
+        filename: fnMatch[1],
+        rawJson,
+      };
     },
   };
 }

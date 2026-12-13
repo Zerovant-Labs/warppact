@@ -6,6 +6,7 @@ import {
   preview,
   receipt,
   type Draft,
+  type Engine,
   type Intent,
   type Merchant,
   type Operation,
@@ -18,8 +19,10 @@ import {
 import {
   assembleSignedTransaction,
   buildPaymentSignaturePayload,
+  defaultTransactionInspector,
   MAX_QUOTE_TTL_MS,
   parsePaymentSignature,
+  type SelfHostedFacilitator,
   validateRequirements,
   validateTermsExpiry,
   type TransactionInspector,
@@ -49,8 +52,10 @@ import {
   type V2Asset,
 } from './mapping.ts';
 import {
+  authorizeOwnerReceiptList,
   authorizeOwnerReceiptLookup,
   issueOwnerReceiptChallenge,
+  type MerchantReceiptSigner,
   type OwnerCoseVerifier,
   type OwnerReceiptResponse,
 } from './owner-auth.ts';
@@ -146,8 +151,16 @@ export type CommerceMerchantOptions = {
   readonly inspectTransaction?: TransactionInspector;
   readonly resolveVaultOwners?: (org: string, network: string, account: string) => readonly string[];
   readonly verifyCose?: OwnerCoseVerifier;
+  readonly merchantSigner?: MerchantReceiptSigner;
   readonly allowLoopbackHttp?: boolean;
   readonly clock?: () => bigint;
+};
+
+export type PaymentSignatureSettlementFees = {
+  readonly fee?: string;
+  readonly networkFee?: string;
+  readonly collateralAtRisk?: string;
+  readonly expectedResourceUrl?: string;
 };
 
 export type CommerceMerchant = Merchant & {
@@ -155,7 +168,7 @@ export type CommerceMerchant = Merchant & {
   payFromPaymentSignature(
     quoteId: string,
     paymentSignatureHeaderOrObj: unknown,
-    fees?: { readonly fee?: string; readonly networkFee?: string; readonly collateralAtRisk?: string }
+    fees?: PaymentSignatureSettlementFees
   ): Promise<{ readonly operation: Operation; readonly order: StoredOrder }>;
   submitMerchantOrder(
     quoteId: string,
@@ -171,6 +184,7 @@ export type CommerceMerchant = Merchant & {
   ): Promise<Operation>;
   reconcile(quoteId: string): Promise<StoredOrder>;
   getOrderStatus(quoteId: string): StoredOrder;
+  lookupOrderByOpId(opId: string): StoredOrder;
   getDeliveredResource(quoteId: string): {
     readonly receipt: Receipt;
     readonly resource: ResourceBlob | null;
@@ -189,6 +203,13 @@ export type CommerceMerchant = Merchant & {
     readonly proof: unknown;
     readonly headers?: Readonly<Record<string, string | string[] | undefined>>;
   }): Promise<OwnerReceiptResponse>;
+  listOwnerReceipts(input: {
+    readonly origin: string;
+    readonly scope: Scope;
+    readonly proof: unknown;
+    readonly limit?: number;
+    readonly headers?: Readonly<Record<string, string | string[] | undefined>>;
+  }): Promise<readonly OwnerReceiptResponse[]>;
 };
 
 function freezeTerms(terms: Terms): Terms {
@@ -246,16 +267,33 @@ function toReceipt(order: StoredOrder): Receipt {
 function matchesPaidOutputs(order: StoredOrder, outputs: readonly ChainObservedOutput[]): boolean {
   const req = order.terms.requirements as unknown as X402PaymentRequirements;
   const matching = outputs.filter((out) => out.address === req.payTo);
-  if (matching.length !== 1) {
+  if (matching.length === 0) {
     return false;
   }
-  const out = matching[0];
+  const expected = BigInt(order.q);
   const assetUnit = formatX402Asset(order.asset);
   if (assetUnit === 'lovelace') {
-    return out.lovelace === order.q && Object.keys(out.assets).length === 0;
+    let totalCoin = 0n;
+    for (const out of matching) {
+      if (Object.keys(out.assets).length > 0) {
+        return false;
+      }
+      totalCoin += BigInt(assertAmount(out.lovelace, 'observation.output.lovelace'));
+    }
+    return totalCoin >= expected;
   }
-  const keys = Object.keys(out.assets);
-  return keys.length === 1 && keys[0] === assetUnit && out.assets[assetUnit] === order.q;
+  let totalAsset = 0n;
+  for (const out of matching) {
+    const keys = Object.keys(out.assets);
+    if (keys.length === 0) continue;
+    const qty = out.assets[assetUnit];
+    if (qty === undefined) continue;
+    if (BigInt(assertAmount(out.lovelace, 'observation.output.lovelace')) <= 0n) {
+      return false;
+    }
+    totalAsset += BigInt(assertAmount(qty, 'observation.output.asset'));
+  }
+  return totalAsset >= expected;
 }
 
 export function createCommerceMerchant(options: CommerceMerchantOptions): CommerceMerchant {
@@ -309,9 +347,10 @@ export function createCommerceMerchant(options: CommerceMerchantOptions): Commer
     if (!order) {
       fail('ABSENT', 'Unknown merchant order');
     }
-    if (!order.tx || !order.inputRef) {
+    if (!order.tx || !order.inputRef || (order.status === 'rejected' && !order.settlementStarted)) {
       return order;
     }
+    const hadConfirmedOrProvisional = order.confirmed || order.firstConfirmedAtMs !== null;
 
     const req = order.terms.requirements as unknown as X402PaymentRequirements;
     const requiredBlocks =
@@ -414,7 +453,7 @@ export function createCommerceMerchant(options: CommerceMerchantOptions): Commer
       } else {
         next = options.merchantStore.applyReconciliation({
           id: quoteId,
-          status: 'pending',
+          status: hadConfirmedOrProvisional ? 'reconciliation-required' : 'pending',
           confirmed: false,
           point: null,
           delivery: order.deliveredOnce ? 'disputed' : 'waiting',
@@ -425,7 +464,7 @@ export function createCommerceMerchant(options: CommerceMerchantOptions): Commer
     } else if (obs.kind === 'inMempool') {
       next = options.merchantStore.applyReconciliation({
         id: quoteId,
-        status: 'pending',
+        status: hadConfirmedOrProvisional ? 'reconciliation-required' : 'pending',
         confirmed: false,
         point: null,
         delivery: order.deliveredOnce ? 'disputed' : 'waiting',
@@ -433,6 +472,9 @@ export function createCommerceMerchant(options: CommerceMerchantOptions): Commer
         nowMs: clock(),
       });
     } else if (obs.kind === 'conflicting' || obs.kind === 'expiredUnspent') {
+      if (order.status === 'rejected' && !hadConfirmedOrProvisional) {
+        return order;
+      }
       next = options.merchantStore.applyReconciliation({
         id: quoteId,
         status: depth >= LOCAL_MIN_CANONICAL_BLOCKS ? 'failed' : 'reconciliation-required',
@@ -449,6 +491,9 @@ export function createCommerceMerchant(options: CommerceMerchantOptions): Commer
         nowMs: clock(),
       });
     } else {
+      if (order.status === 'rejected' && !hadConfirmedOrProvisional && obs.kind === 'unseen') {
+        return order;
+      }
       next = options.merchantStore.applyReconciliation({
         id: quoteId,
         status: 'reconciliation-required',
@@ -913,6 +958,9 @@ export function createCommerceMerchant(options: CommerceMerchantOptions): Commer
       if (order.profile !== options.profile) {
         fail('POLICY', 'Order profile mismatch');
       }
+      if (fees?.expectedResourceUrl !== undefined && order.url !== fees.expectedResourceUrl) {
+        fail('POLICY', 'Quote resource URL does not match requested resource', order.opId);
+      }
       if (order.confirmed && order.delivery === 'delivered') {
         return { operation: toOperation(order), order };
       }
@@ -921,12 +969,9 @@ export function createCommerceMerchant(options: CommerceMerchantOptions): Commer
         expectedTerms: order.terms,
         registry: options.registry,
         genesisHash: order.network,
-        expectedResourceUrl: order.url,
+        expectedResourceUrl: fees?.expectedResourceUrl ?? order.url,
         allowLoopbackHttp: allowLoopback,
-        inspectTransaction: options.inspectTransaction ?? (async (b64, h) => {
-          const { defaultTransactionInspector } = await import('./codec.ts');
-          return defaultTransactionInspector(b64, h);
-        }),
+        inspectTransaction: options.inspectTransaction ?? defaultTransactionInspector,
       });
 
       const txHash = inspection
@@ -1044,25 +1089,32 @@ export function createCommerceMerchant(options: CommerceMerchantOptions): Commer
       options.registry.encodeAsset(checkedIntent.asset);
       decodeCardanoAddress(payTo, netVec.addressPrefix);
       const assembled = assembleSignedTransaction(draft, witness);
-      if (options.inspectTransaction) {
-        const inspected = await options.inspectTransaction(assembled.signedTxBase64, assembled.txHash);
-        if (!inspected.isValid || !inspected.signaturesValid) {
-          fail('POLICY', 'Direct transaction failed signature or validity inspection');
-        }
-        if (inspected.inputs.length > 0 && !inspected.inputs.includes(checkedPreview.ref)) {
-          fail('POLICY', 'Direct transaction does not consume preview ref');
-        }
-        if (inspected.outputs) {
-          const unit = formatX402Asset(checkedIntent.asset);
-          const expectedQty = BigInt(checkedIntent.q);
-          const matching = inspected.outputs.filter((out) => out.address === payTo);
-          const paid = matching.reduce(
-            (acc, out) => acc + (unit === 'lovelace' ? out.coin : (out.assets[unit] ?? 0n)),
-            0n
-          );
-          if (paid < expectedQty) {
-            fail('POLICY', 'Direct transaction outputs do not satisfy required payment amount');
+      const inspect = options.inspectTransaction ?? defaultTransactionInspector;
+      const inspected = await inspect(assembled.signedTxBase64, assembled.txHash);
+      if (!inspected.isValid || !inspected.signaturesValid) {
+        fail('POLICY', 'Direct transaction failed signature or validity inspection');
+      }
+      if (inspected.inputs.length === 0 || !inspected.inputs.includes(checkedPreview.ref)) {
+        fail('POLICY', 'Direct transaction does not consume preview ref');
+      }
+      if (inspected.networkId !== undefined && inspected.networkId !== netVec.cardanoNetworkId) {
+        fail('POLICY', 'Direct transaction networkId disagrees with approved network vector');
+      }
+      if (inspected.outputs) {
+        const unit = formatX402Asset(checkedIntent.asset);
+        const expectedQty = BigInt(checkedIntent.q);
+        const matching = inspected.outputs.filter((out) => out.address === payTo);
+        const paid = matching.reduce((acc, out) => {
+          if (unit === 'lovelace') {
+            return acc + out.coin;
           }
+          if ((out.assets[unit] ?? 0n) > 0n && out.coin <= 0n) {
+            fail('POLICY', 'Direct asset output to merchant must carry non-zero min-ADA');
+          }
+          return acc + (out.assets[unit] ?? 0n);
+        }, 0n);
+        if (paid < expectedQty) {
+          fail('POLICY', 'Direct transaction outputs do not satisfy required payment amount');
         }
       }
 
@@ -1176,6 +1228,12 @@ export function createCommerceMerchant(options: CommerceMerchantOptions): Commer
       return order;
     },
 
+    lookupOrderByOpId(opId) {
+      const order = options.merchantStore.getOrderByOpId(assertUuid4(opId, 'opId'));
+      if (!order) fail('ABSENT', 'Unknown merchant operation');
+      return order;
+    },
+
     getDeliveredResource(quoteId) {
       const order = options.merchantStore.getOrder(assertUuid4(quoteId, 'quoteId'));
       if (!order) fail('ABSENT', 'Unknown merchant order');
@@ -1217,11 +1275,176 @@ export function createCommerceMerchant(options: CommerceMerchantOptions): Commer
         resolveVaultOwners: resolveOwners,
         toReceipt,
         reconcile,
+        merchantSigner: options.merchantSigner,
         allowLoopbackHttp: allowLoopback,
         headers: input.headers,
         clock,
         verifyCose: options.verifyCose,
       });
     },
+
+    listOwnerReceipts(input) {
+      const resolveOwners = options.resolveVaultOwners
+        ? options.resolveVaultOwners
+        : () => fail('POLICY', 'Owner registry not configured');
+      return authorizeOwnerReceiptList({
+        store: options.merchantStore,
+        origin: input.origin,
+        scope: input.scope,
+        proof: input.proof,
+        resolveVaultOwners: resolveOwners,
+        toReceipt,
+        reconcile,
+        merchantSigner: options.merchantSigner,
+        limit: input.limit,
+        allowLoopbackHttp: allowLoopback,
+        headers: input.headers,
+        clock,
+        verifyCose: options.verifyCose,
+      });
+    },
+  };
+}
+
+export function facilitatorToPort(facilitator: SelfHostedFacilitator): FacilitatorPort {
+  return {
+    async verify(payload, requirements) {
+      const res = await facilitator.verify({
+        x402Version: 2,
+        paymentPayload: payload,
+        paymentRequirements: requirements,
+      });
+      if (res.isValid) {
+        return { status: 'valid' };
+      }
+      if (
+        res.invalidReason === 'exact_cardano_facilitator_chain_lookup_failed' ||
+        res.invalidReason === 'exact_cardano_facilitator_input_value_unavailable' ||
+        res.invalidReason === 'exact_cardano_facilitator_evidence_unavailable'
+      ) {
+        return { status: 'unknown', invalidReason: res.invalidReason };
+      }
+      return { status: 'rejected', invalidReason: res.invalidReason };
+    },
+    async settle(payload, requirements) {
+      const res = await facilitator.settle({
+        x402Version: 2,
+        paymentPayload: payload,
+        paymentRequirements: requirements,
+      });
+      if (res.success) {
+        return {
+          status: 'submitted',
+          txId: res.transaction || null,
+        };
+      }
+      if (res.errorReason === 'settlement_pending') {
+        return {
+          status: 'pending',
+          txId: res.transaction || null,
+          reason: res.errorReason,
+        };
+      }
+      if (
+        res.errorReason === 'exact_cardano_facilitator_chain_lookup_failed' ||
+        res.errorReason === 'exact_cardano_settlement_failed'
+      ) {
+        return {
+          status: 'unknown',
+          txId: res.transaction || null,
+          reason: res.errorReason,
+        };
+      }
+      return {
+        status: 'rejected',
+        txId: res.transaction || null,
+        reason: res.errorReason ?? res.errorMessage,
+      };
+    },
+  };
+}
+
+export function createEngineSubmitter(engine: Pick<Engine, 'submit'>): DirectSubmissionPort {
+  return {
+    submitDirect(draft, witness) {
+      return engine.submit(draft, witness);
+    },
+  };
+}
+
+export function createEngineObserver(input: {
+  readonly engine: Pick<Engine, 'observe'>;
+  readonly minConfirmations?: bigint;
+  readonly resolveOutputs?: (
+    txHash: string,
+    inputRef: string,
+    point: Point
+  ) => Promise<readonly ChainObservedOutput[]>;
+}): ChainObserver {
+  const seenPoints = new Map<string, Point>();
+  const confirmedDepth = input.minConfirmations ?? LOCAL_MIN_CANONICAL_BLOCKS;
+  return async (txHash, inputRef) => {
+    const point = await input.engine.observe(txHash);
+    if (point === null) {
+      if (seenPoints.has(txHash)) {
+        seenPoints.delete(txHash);
+        return {
+          kind: 'rolledBack',
+          point: null,
+          depth: '0',
+          success: null,
+          outputs: [],
+        };
+      }
+      return {
+        kind: 'unseen',
+        point: null,
+        depth: '0',
+        success: null,
+        outputs: [],
+      };
+    }
+    const previous = seenPoints.get(txHash);
+    if (previous && (previous.block !== point.block || previous.slot !== point.slot)) {
+      seenPoints.delete(txHash);
+      return {
+        kind: 'rolledBack',
+        point: null,
+        depth: '0',
+        success: null,
+        outputs: [],
+      };
+    }
+    seenPoints.set(txHash, point);
+    const outputs = input.resolveOutputs ? await input.resolveOutputs(txHash, inputRef, point) : [];
+    return {
+      kind: 'included',
+      point,
+      depth: String(confirmedDepth),
+      success: true,
+      outputs,
+    };
+  };
+}
+
+export function createEngineCommerceBridge(input: {
+  readonly engine: Engine;
+  readonly minConfirmations?: bigint;
+  readonly resolveOutputs?: (
+    txHash: string,
+    inputRef: string,
+    point: Point
+  ) => Promise<readonly ChainObservedOutput[]>;
+}): {
+  readonly directSubmitter: DirectSubmissionPort;
+  readonly observe: ChainObserver;
+} {
+  return {
+    directSubmitter: createEngineSubmitter(input.engine),
+    observe: createEngineObserver({
+      engine: input.engine,
+      minConfirmations: input.minConfirmations,
+      resolveOutputs: input.resolveOutputs,
+    }),
   };
 }
