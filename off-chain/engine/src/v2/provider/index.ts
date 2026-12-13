@@ -214,7 +214,10 @@ export const PREPROD_GENESIS_HASH =
 export const PREPROD_BYRON_GENESIS_HASH =
   'd4b8de7a11d929a323373cbab6c1a9bdc931beffff11db111cf9d57356ee1937';
 export const LEGACY_BLOCKFROST_PREPROD_URL = 'https://cardano-preprod.blockfrost.io/api/v0';
+export const DEMETER_BLOCKFROST_PREPROD_URL = 'https://cardano-preprod.blockfrost-m1.dmtr.host/api/v0';
 export const DEFAULT_KOIOS_PREPROD_URL = 'https://preprod.koios.rest/api/v1';
+export const BLOCKFROST_PREPROD_SUNSET_ISO = '2026-12-30T00:00:00.000Z';
+export const BLOCKFROST_PREPROD_SUNSET_AT_MS = '1798588800000';
 
 export const PREPROD_GENESIS_PARAMS: GenesisParameters = Object.freeze({
   networkMagic: 1,
@@ -429,6 +432,18 @@ function bytesToHex(bytes: Uint8Array): string {
   return out;
 }
 
+export function computeGenesisDigest(genesis: GenesisParameters): string {
+  const canonical = JSON.stringify({
+    epochLength: genesis.epochLength,
+    networkMagic: genesis.networkMagic,
+    slotLengthMs: genesis.slotLengthMs,
+    systemStartMs: genesis.systemStartMs,
+  });
+  return bytesToHex(blake2b(new TextEncoder().encode(canonical), undefined, 32));
+}
+
+export const PREPROD_GENESIS_DIGEST = computeGenesisDigest(PREPROD_GENESIS_PARAMS);
+
 export function hashDatumCborHex(cborHex: string): string {
   const normalized = parseInlineHex(cborHex, 'datumCborHex');
   if (!normalized) {
@@ -495,12 +510,30 @@ function parseTimestampMs(raw: unknown, field: string): string {
     if (INTEGER_STR_RE.test(raw)) {
       return (BigInt(raw) * 1000n).toString();
     }
-    const parsed = Date.parse(raw);
+    const normalizedIso = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(raw)
+      ? `${raw.replace(' ', 'T')}Z`
+      : raw;
+    const parsed = Date.parse(normalizedIso);
     if (Number.isFinite(parsed) && parsed >= 0) {
       return String(Math.trunc(parsed));
     }
   }
   throw new ProviderV2Error('UNKNOWN', 'MALFORMED_RESPONSE', `Invalid timestamp for ${field}`, true);
+}
+
+function parseFreshnessBounds(
+  maxStaleMs?: number,
+  maxFutureSkewMs?: number
+): { readonly maxStaleMs: bigint; readonly maxFutureSkewMs: bigint } {
+  const stale = maxStaleMs ?? DEFAULT_MAX_STALE_MS;
+  const skew = maxFutureSkewMs ?? DEFAULT_MAX_FUTURE_SKEW_MS;
+  if (!Number.isSafeInteger(stale) || stale <= 0) {
+    throw new ProviderV2Error('INVALID', 'INVALID_CONFIG', 'maxStaleMs must be a positive integer');
+  }
+  if (!Number.isSafeInteger(skew) || skew < 0) {
+    throw new ProviderV2Error('INVALID', 'INVALID_CONFIG', 'maxFutureSkewMs must be a non-negative integer');
+  }
+  return { maxStaleMs: BigInt(stale), maxFutureSkewMs: BigInt(skew) };
 }
 
 type BaseProfileConfig = {
@@ -631,9 +664,11 @@ export function evaluateProviderMigration(
     };
   }
   const sunsetAtMs =
-    input.sunsetAtMs !== undefined && input.sunsetAtMs !== null
-      ? parseInt64String(input.sunsetAtMs, 'sunsetAtMs')
-      : null;
+    input.sunsetAtMs === undefined
+      ? BLOCKFROST_PREPROD_SUNSET_AT_MS
+      : input.sunsetAtMs !== null
+        ? parseInt64String(input.sunsetAtMs, 'sunsetAtMs')
+        : null;
   const expired =
     input.allowLegacyEndpoint === false ||
     (sunsetAtMs !== null && nowMs >= BigInt(sunsetAtMs));
@@ -893,6 +928,8 @@ export type BlockfrostV2Config = BaseProfileConfig & {
   readonly genesisEndpoint?: boolean;
   readonly allowLegacyEndpoint?: boolean;
   readonly sunsetAtMs?: string | null;
+  readonly maxStaleMs?: number;
+  readonly maxFutureSkewMs?: number;
   readonly timeoutMs?: number;
   readonly retry?: RetryPolicy;
   readonly fetch?: typeof globalThis.fetch;
@@ -904,6 +941,7 @@ export function createBlockfrostV2Adapter(config: BlockfrostV2Config): ProviderA
   const role: ProviderRole = config.role ?? 'primary';
   const profile = validateProfileConfig(config);
   const baseUrl = validateEndpointUrl(config.baseUrl, profile.network);
+  const freshness = parseFreshnessBounds(config.maxStaleMs, config.maxFutureSkewMs);
 
   if (
     config.projectId !== undefined &&
@@ -1122,6 +1160,7 @@ export function createBlockfrostV2Adapter(config: BlockfrostV2Config): ProviderA
   }
 
   async function getUtxosAtAddress(address: string, asset?: string): Promise<readonly ProviderUtxo[]> {
+    assertNotSunset(migrationStatus(), name);
     validateAddress(address);
     const filter = normalizeAssetFilter(asset);
     const items: ProviderUtxo[] = [];
@@ -1433,6 +1472,7 @@ export function createBlockfrostV2Adapter(config: BlockfrostV2Config): ProviderA
   }
 
   async function evaluateTx(txCborHex: string): Promise<readonly ExUnitEvaluation[]> {
+    assertNotSunset(migrationStatus(), name);
     if (txCborHex.length === 0 || txCborHex.length > 131072 || !EVEN_HEX_RE.test(txCborHex)) {
       throw new ProviderV2Error('INVALID', 'INVALID_INPUT', 'Invalid CBOR transaction hex');
     }
@@ -1567,7 +1607,19 @@ export function createBlockfrostV2Adapter(config: BlockfrostV2Config): ProviderA
     }
     try {
       const tip = await getTip(nowMs);
-      const ageMs = (nowMs - BigInt(tip.blockTimeMs)).toString();
+      const age = nowMs - BigInt(tip.blockTimeMs);
+      const ageMs = age.toString();
+      if (age > freshness.maxStaleMs || age < -freshness.maxFutureSkewMs) {
+        return {
+          ready: false,
+          provider: name,
+          genesisHash: profile.genesisHash,
+          tip,
+          ageMs,
+          reasonCode: 'TIP_STALE',
+          migration,
+        };
+      }
       return {
         ready: true,
         provider: name,
@@ -1618,6 +1670,8 @@ export type KoiosV2Config = BaseProfileConfig & {
   readonly role?: ProviderRole;
   readonly baseUrl: string;
   readonly bearerToken?: string;
+  readonly maxStaleMs?: number;
+  readonly maxFutureSkewMs?: number;
   readonly timeoutMs?: number;
   readonly retry?: RetryPolicy;
   readonly fetch?: typeof globalThis.fetch;
@@ -1629,6 +1683,7 @@ export function createKoiosV2Adapter(config: KoiosV2Config): ProviderAdapter {
   const role: ProviderRole = config.role ?? 'observer';
   const profile = validateProfileConfig(config);
   const baseUrl = validateEndpointUrl(config.baseUrl, profile.network);
+  const freshness = parseFreshnessBounds(config.maxStaleMs, config.maxFutureSkewMs);
 
   if (
     config.bearerToken !== undefined &&
@@ -1710,7 +1765,13 @@ export function createKoiosV2Adapter(config: KoiosV2Config): ProviderAdapter {
         if (typeof a.policy_id !== 'string' || !HEX_56_RE.test(a.policy_id)) {
           throw new ProviderV2Error('UNKNOWN', 'MALFORMED_RESPONSE', 'Invalid Koios asset policy_id', true);
         }
-        const assetName = typeof a.asset_name === 'string' ? a.asset_name : '';
+        let assetName = '';
+        if (a.asset_name !== null && a.asset_name !== undefined) {
+          if (typeof a.asset_name !== 'string') {
+            throw new ProviderV2Error('UNKNOWN', 'MALFORMED_RESPONSE', 'Invalid Koios asset_name type', true);
+          }
+          assetName = a.asset_name;
+        }
         if (!EVEN_HEX_RE.test(assetName) || assetName.length > 64) {
           throw new ProviderV2Error('UNKNOWN', 'MALFORMED_RESPONSE', 'Invalid Koios asset_name hex', true);
         }
@@ -1817,7 +1878,8 @@ export function createKoiosV2Adapter(config: KoiosV2Config): ProviderAdapter {
     const row = parseRecord(rawTip[0], 'koiosTip');
     const hash = parseHex64(row.hash, 'koiosTip.hash');
     const slot = parseInt64String(row.abs_slot, 'koiosTip.abs_slot');
-    const height = parseInt64String(row.block_no, 'koiosTip.block_no');
+    const rawHeight = row.block_no !== undefined && row.block_no !== null ? row.block_no : row.block_height;
+    const height = parseInt64String(rawHeight, 'koiosTip.block_no');
     const epoch = parseSafeWholeNumber(row.epoch_no, 'koiosTip.epoch_no');
     if (profile.checkpoint && BigInt(height) < BigInt(profile.checkpoint.height)) {
       throw new ProviderV2Error(
@@ -1848,27 +1910,33 @@ export function createKoiosV2Adapter(config: KoiosV2Config): ProviderAdapter {
   async function getUtxosAtAddress(address: string, asset?: string): Promise<readonly ProviderUtxo[]> {
     validateAddress(address);
     const filter = normalizeAssetFilter(asset);
-    const raw = await transport.requestJson('/address_utxos', {
-      method: 'POST',
-      contentType: 'application/json',
-      body: JSON.stringify({ _addresses: [address], _extended: true }),
-      stage: 'utxo',
-    });
-    if (!Array.isArray(raw) || raw.length > 4096) {
-      throw new ProviderV2Error('UNKNOWN', 'MALFORMED_RESPONSE', 'Invalid Koios address_utxos response', true);
-    }
     const seen = new Set<string>();
     const result: ProviderUtxo[] = [];
-    for (const item of raw) {
-      const parsed = parseKoiosUtxo(item);
-      if (parsed.address !== address || seen.has(parsed.ref)) {
-        throw new ProviderV2Error('UNKNOWN', 'MALFORMED_RESPONSE', 'Inconsistent Koios UTxO row', true);
+    for (let offset = 0; offset < 4096; offset += 1000) {
+      const path = offset === 0 ? '/address_utxos' : `/address_utxos?offset=${offset}&limit=1000`;
+      const raw = await transport.requestJson(path, {
+        method: 'POST',
+        contentType: 'application/json',
+        body: JSON.stringify({ _addresses: [address], _extended: true }),
+        stage: 'utxo',
+      });
+      if (!Array.isArray(raw) || raw.length > 1000 || result.length + raw.length > 4096) {
+        throw new ProviderV2Error('UNKNOWN', 'MALFORMED_RESPONSE', 'Invalid Koios address_utxos response', true);
       }
-      seen.add(parsed.ref);
-      if (filter && !Object.hasOwn(parsed.assets, filter.dotted)) {
-        continue;
+      for (const item of raw) {
+        const parsed = parseKoiosUtxo(item);
+        if (parsed.address !== address || seen.has(parsed.ref)) {
+          throw new ProviderV2Error('UNKNOWN', 'MALFORMED_RESPONSE', 'Inconsistent Koios UTxO row', true);
+        }
+        seen.add(parsed.ref);
+        if (filter && !Object.hasOwn(parsed.assets, filter.dotted)) {
+          continue;
+        }
+        result.push(parsed);
       }
-      result.push(parsed);
+      if (raw.length < 1000) {
+        break;
+      }
     }
     return sortUtxos(result);
   }
@@ -2143,12 +2211,25 @@ export function createKoiosV2Adapter(config: KoiosV2Config): ProviderAdapter {
     const migration = migrationStatus();
     try {
       const tip = await getTip(nowMs);
+      const age = nowMs - BigInt(tip.blockTimeMs);
+      const ageMs = age.toString();
+      if (age > freshness.maxStaleMs || age < -freshness.maxFutureSkewMs) {
+        return {
+          ready: false,
+          provider: name,
+          genesisHash: profile.genesisHash,
+          tip,
+          ageMs,
+          reasonCode: 'TIP_STALE',
+          migration,
+        };
+      }
       return {
         ready: true,
         provider: name,
         genesisHash: profile.genesisHash,
         tip,
-        ageMs: (nowMs - BigInt(tip.blockTimeMs)).toString(),
+        ageMs,
         reasonCode: null,
         migration,
       };
@@ -2191,6 +2272,8 @@ export type OgmiosKupoV2Config = BaseProfileConfig & {
   readonly ogmiosUrl: string;
   readonly kupoUrl: string;
   readonly maxIndexerLagSlots?: string;
+  readonly maxStaleMs?: number;
+  readonly maxFutureSkewMs?: number;
   readonly timeoutMs?: number;
   readonly retry?: RetryPolicy;
   readonly fetch?: typeof globalThis.fetch;
@@ -2204,6 +2287,7 @@ export function createOgmiosKupoV2Adapter(config: OgmiosKupoV2Config): ProviderA
   const ogmiosUrl = validateEndpointUrl(config.ogmiosUrl, profile.network);
   const kupoUrl = validateEndpointUrl(config.kupoUrl, profile.network);
   const maxIndexerLagSlots = BigInt(parseInt64String(config.maxIndexerLagSlots ?? '2', 'maxIndexerLagSlots'));
+  const freshness = parseFreshnessBounds(config.maxStaleMs, config.maxFutureSkewMs);
   const clock = config.clock ?? (() => BigInt(Date.now()));
   const timeoutMs = config.timeoutMs ?? DEFAULT_READINESS_TIMEOUT_MS;
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) {
@@ -2784,12 +2868,25 @@ export function createOgmiosKupoV2Adapter(config: OgmiosKupoV2Config): ProviderA
     };
     try {
       const tip = await getTip(nowMs);
+      const age = nowMs - BigInt(tip.blockTimeMs);
+      const ageMs = age.toString();
+      if (age > freshness.maxStaleMs || age < -freshness.maxFutureSkewMs) {
+        return {
+          ready: false,
+          provider: name,
+          genesisHash: profile.genesisHash,
+          tip,
+          ageMs,
+          reasonCode: 'TIP_STALE',
+          migration,
+        };
+      }
       return {
         ready: true,
         provider: name,
         genesisHash: profile.genesisHash,
         tip,
-        ageMs: (nowMs - BigInt(tip.blockTimeMs)).toString(),
+        ageMs,
         reasonCode: null,
         migration,
       };
@@ -2936,12 +3033,31 @@ function normalizedOutputsEqual(a: readonly NormalizedOutput[], b: readonly Norm
   return true;
 }
 
+export type DualProviderHealth = {
+  readonly ready: boolean;
+  readonly genesisHash: string;
+  readonly ageMs: string | null;
+  readonly reasonCode: ProviderReasonCode | null;
+  readonly agreement: TipAgreementResult | null;
+};
+
+function endpointKeysOf(adapter: ProviderAdapter): readonly string[] {
+  const raw = (adapter as ProviderAdapter & { readonly memberEndpointKeys?: readonly string[] }).memberEndpointKeys;
+  return Array.isArray(raw) && raw.length > 0 ? raw : [adapter.endpointKey];
+}
+
 export function createDualObserverProvider(config: DualObserverConfig) {
   const { primary, observer, expectedNetwork, expectedGenesisHash } = config;
   if (!HEX_64_RE.test(expectedGenesisHash)) {
     throw new ProviderV2Error('INVALID', 'INVALID_CONFIG', 'expectedGenesisHash must be 32-byte hex');
   }
-  if (primary === observer || primary.endpointKey === observer.endpointKey) {
+  const primaryEndpoints = new Set(endpointKeysOf(primary));
+  const observerEndpoints = endpointKeysOf(observer);
+  if (
+    primary === observer ||
+    primary.endpointKey === observer.endpointKey ||
+    observerEndpoints.some(ep => primaryEndpoints.has(ep))
+  ) {
     throw new ProviderV2Error(
       'INVALID',
       'INVALID_CONFIG',
@@ -2985,6 +3101,15 @@ export function createDualObserverProvider(config: DualObserverConfig) {
       pId.genesis.slotLengthMs !== oId.genesis.slotLengthMs
     ) {
       throw new ProviderV2Error('SCOPE', 'GENESIS_MISMATCH', 'Genesis parameters differ between primary and observer');
+    }
+    if (
+      pId.checkpoint &&
+      oId.checkpoint &&
+      (pId.checkpoint.height !== oId.checkpoint.height ||
+        pId.checkpoint.hash !== oId.checkpoint.hash ||
+        pId.checkpoint.slot !== oId.checkpoint.slot)
+    ) {
+      throw new ProviderV2Error('SCOPE', 'CHECKPOINT_MISMATCH', 'Checkpoint differs between primary and observer');
     }
 
     const [primaryTip, observerTip] = await Promise.all([primary.getTip(nowMs), observer.getTip(nowMs)]);
@@ -3234,6 +3359,51 @@ export function createDualObserverProvider(config: DualObserverConfig) {
     return primary.submitTx(signedCborHex, expectedTxId);
   }
 
+  async function health(nowMs: bigint = clock()): Promise<DualProviderHealth> {
+    try {
+      const agreement = await verifyAgreement(nowMs);
+      return {
+        ready: agreement.agreed && !agreement.stale,
+        genesisHash: expectedGenesisHash,
+        ageMs: agreement.maxTipAgeMs,
+        reasonCode: agreement.reasonCode,
+        agreement,
+      };
+    } catch (err) {
+      return {
+        ready: false,
+        genesisHash: expectedGenesisHash,
+        ageMs: null,
+        reasonCode: err instanceof ProviderV2Error ? err.reasonCode : 'PROVIDER_UNAVAILABLE',
+        agreement: null,
+      };
+    }
+  }
+
+  async function getProtocolParameters(nowMs: bigint = clock()): Promise<ProviderProtocolParameters> {
+    await assertWriteSafe(nowMs);
+    return primary.getProtocolParameters();
+  }
+
+  async function evaluateTx(
+    txCborHex: string,
+    nowMs: bigint = clock()
+  ): Promise<readonly ExUnitEvaluation[]> {
+    await assertWriteSafe(nowMs);
+    if (primary.evaluateTx) {
+      return primary.evaluateTx(txCborHex);
+    }
+    if (observer.evaluateTx) {
+      return observer.evaluateTx(txCborHex);
+    }
+    throw new ProviderV2Error(
+      'UNKNOWN',
+      'PROVIDER_UNAVAILABLE',
+      'Neither primary nor observer supports script evaluation',
+      false
+    );
+  }
+
   return {
     primary,
     observer,
@@ -3243,6 +3413,9 @@ export function createDualObserverProvider(config: DualObserverConfig) {
     resolveVerifiedUtxos,
     observeConfirmedTx,
     submitVerifiedTx,
+    getProtocolParameters,
+    evaluateTx,
+    health,
   };
 }
 
@@ -3389,7 +3562,12 @@ export function createProviderReadiness(options: ReadinessGuardOptions) {
         Math.min(timeoutMs, 5000),
         () => new ProviderV2Error('STALE', 'SIGNER_UNAVAILABLE', 'Signer status check timed out', true)
       );
-      return status.state === 'READY' ? null : 'SIGNER_BUSY';
+      if (status.state === 'READY') {
+        return null;
+      }
+      return status.state === 'UNAVAILABLE' || status.state === 'OFFLINE'
+        ? 'SIGNER_UNAVAILABLE'
+        : 'SIGNER_BUSY';
     } catch {
       return 'SIGNER_UNAVAILABLE';
     }
@@ -3548,5 +3726,531 @@ export function createProviderReadiness(options: ReadinessGuardOptions) {
     checkReadiness,
     verifyWriteReady,
     clearCache,
+  };
+}
+
+export type FailoverEvent = {
+  readonly atMs: string;
+  readonly fromProvider: string;
+  readonly toProvider: string | null;
+  readonly op: string;
+  readonly reasonCode: ProviderReasonCode;
+  readonly message: string;
+};
+
+export type FailoverAdapterConfig = {
+  readonly name?: string;
+  readonly primary: ProviderAdapter;
+  readonly fallbacks: readonly ProviderAdapter[];
+  readonly cooldownMs?: number;
+  readonly clock?: () => bigint;
+};
+
+export type FailoverProviderAdapter = ProviderAdapter & {
+  readonly memberEndpointKeys: readonly string[];
+  activeAdapter(nowMs?: bigint): ProviderAdapter;
+  failoverHistory(): readonly FailoverEvent[];
+};
+
+const FAILOVER_ELIGIBLE_REASONS = new Set<ProviderReasonCode>([
+  'PROVIDER_SUNSET',
+  'PROVIDER_UNAVAILABLE',
+  'PROVIDER_TIMEOUT',
+  'TIP_STALE',
+  'INDEXER_LAGGING',
+]);
+
+export function createFailoverProviderAdapter(config: FailoverAdapterConfig): FailoverProviderAdapter {
+  const candidates = [config.primary, ...config.fallbacks];
+  if (candidates.length < 2) {
+    throw new ProviderV2Error('INVALID', 'INVALID_CONFIG', 'Failover adapter requires at least one fallback');
+  }
+  const seenKeys = new Set<string>();
+  for (const cand of candidates) {
+    if (cand.network !== config.primary.network) {
+      throw new ProviderV2Error('SCOPE', 'NETWORK_MISMATCH', 'All failover candidates must share the same network');
+    }
+    if (cand.genesisHash !== config.primary.genesisHash) {
+      throw new ProviderV2Error('SCOPE', 'GENESIS_MISMATCH', 'All failover candidates must share the same genesisHash');
+    }
+    for (const ep of endpointKeysOf(cand)) {
+      if (seenKeys.has(ep)) {
+        throw new ProviderV2Error('INVALID', 'INVALID_CONFIG', 'Failover candidates must have distinct endpoints');
+      }
+      seenKeys.add(ep);
+    }
+  }
+
+  const cooldownMs = BigInt(config.cooldownMs ?? 30_000);
+  if (cooldownMs < 0n) {
+    throw new ProviderV2Error('INVALID', 'INVALID_CONFIG', 'cooldownMs must be non-negative');
+  }
+  const clock = config.clock ?? (() => BigInt(Date.now()));
+  const cooldownUntil = new Map<string, bigint>();
+  const events: FailoverEvent[] = [];
+
+  function orderedCandidates(nowMs: bigint): ProviderAdapter[] {
+    const active: ProviderAdapter[] = [];
+    const cooling: ProviderAdapter[] = [];
+    for (const cand of candidates) {
+      if (cand.migrationStatus(nowMs).expired) {
+        continue;
+      }
+      const until = cooldownUntil.get(cand.endpointKey);
+      if (until !== undefined && nowMs < until) {
+        cooling.push(cand);
+      } else {
+        active.push(cand);
+      }
+    }
+    return active.length > 0 ? [...active, ...cooling] : cooling;
+  }
+
+  function activeAdapter(nowMs: bigint = clock()): ProviderAdapter {
+    const list = orderedCandidates(nowMs);
+    return list[0] ?? candidates[candidates.length - 1];
+  }
+
+  function recordFailover(
+    nowMs: bigint,
+    from: ProviderAdapter,
+    to: ProviderAdapter | null,
+    op: string,
+    reasonCode: ProviderReasonCode,
+    message: string
+  ): void {
+    if (events.length >= 128) {
+      events.shift();
+    }
+    events.push({
+      atMs: nowMs.toString(),
+      fromProvider: from.name,
+      toProvider: to?.name ?? null,
+      op,
+      reasonCode,
+      message: scrubProviderSecret(message),
+    });
+  }
+
+  async function withFailover<T>(
+    op: string,
+    fn: (adapter: ProviderAdapter) => Promise<T>,
+    filter: (adapter: ProviderAdapter) => boolean = () => true,
+    nowMs: bigint = clock()
+  ): Promise<T> {
+    const list = orderedCandidates(nowMs).filter(filter);
+    if (list.length === 0) {
+      throw new ProviderV2Error(
+        'STALE',
+        'PROVIDER_SUNSET',
+        'No non-expired provider candidate remains available',
+        false
+      );
+    }
+    let lastErr: unknown;
+    for (let i = 0; i < list.length; i++) {
+      const cand = list[i];
+      const next = list[i + 1] ?? null;
+      try {
+        const res = await fn(cand);
+        cooldownUntil.delete(cand.endpointKey);
+        return res;
+      } catch (err) {
+        lastErr = err;
+        const pErr = err instanceof ProviderV2Error ? err : null;
+        if (pErr && !FAILOVER_ELIGIBLE_REASONS.has(pErr.reasonCode)) {
+          throw pErr;
+        }
+        const reason: ProviderReasonCode = pErr?.reasonCode ?? 'PROVIDER_UNAVAILABLE';
+        if (reason !== 'PROVIDER_SUNSET') {
+          cooldownUntil.set(cand.endpointKey, nowMs + cooldownMs);
+        }
+        recordFailover(
+          nowMs,
+          cand,
+          next,
+          op,
+          reason,
+          err instanceof Error ? err.message : 'Provider call failed'
+        );
+      }
+    }
+    if (lastErr instanceof ProviderV2Error) {
+      throw lastErr;
+    }
+    throw new ProviderV2Error('UNKNOWN', 'PROVIDER_UNAVAILABLE', 'All failover providers failed', true);
+  }
+
+  const canEvaluate = candidates.some(c => Boolean(c.evaluateTx));
+  const canSubmit = candidates.some(c => Boolean(c.submitTx));
+
+  return {
+    name: config.name ?? `${config.primary.name}-failover`,
+    kind: config.primary.kind,
+    role: config.primary.role,
+    network: config.primary.network,
+    genesisHash: config.primary.genesisHash,
+    endpointKey: `failover:${candidates.map(c => c.endpointKey).join('>')}`,
+    memberEndpointKeys: Array.from(seenKeys),
+    capabilities: {
+      submit: canSubmit,
+      evaluate: canEvaluate,
+      utxos: candidates.some(c => c.capabilities.utxos),
+      txObservation: candidates.some(c => c.capabilities.txObservation),
+    },
+    activeAdapter,
+    failoverHistory: () => [...events],
+    migrationStatus: (nowMs: bigint = clock()) => activeAdapter(nowMs).migrationStatus(nowMs),
+    verifyIdentity: (nowMs: bigint = clock()) =>
+      withFailover('verifyIdentity', a => a.verifyIdentity(nowMs), () => true, nowMs),
+    getTip: (nowMs: bigint = clock()) =>
+      withFailover('getTip', a => a.getTip(nowMs), () => true, nowMs),
+    getUtxosAtAddress: (address: string, asset?: string) =>
+      withFailover('getUtxosAtAddress', a => a.getUtxosAtAddress(address, asset)),
+    resolveUtxos: (refs: readonly string[]) =>
+      withFailover('resolveUtxos', a => a.resolveUtxos(refs)),
+    getProtocolParameters: () =>
+      withFailover('getProtocolParameters', a => a.getProtocolParameters()),
+    observeTx: (txId: string, stateRef?: string, validToSlot?: string | null) =>
+      withFailover('observeTx', a => a.observeTx(txId, stateRef, validToSlot)),
+    ...(canEvaluate
+      ? {
+          evaluateTx: (txCborHex: string) =>
+            withFailover(
+              'evaluateTx',
+              a => a.evaluateTx!(txCborHex),
+              a => Boolean(a.evaluateTx)
+            ),
+        }
+      : {}),
+    ...(canSubmit
+      ? {
+          // Single-shot submit: never try another provider once a POST attempt returned ACKNOWLEDGED, REJECTED, or AMBIGUOUS.
+          submitTx: async (signedCborHex: string, expectedTxId?: string): Promise<SubmitResult> => {
+            const nowMs = clock();
+            const list = orderedCandidates(nowMs).filter(a => Boolean(a.submitTx));
+            if (list.length === 0) {
+              return {
+                outcome: 'NOT_SUBMITTED',
+                diagnostic: {
+                  provider: config.primary.name,
+                  stage: 'identity',
+                  method: 'GET',
+                  path: '/genesis',
+                  kind: 'sunset',
+                  reason: 'All submit-capable providers are past sunset',
+                  attempts: 0,
+                },
+              };
+            }
+            let lastResult: SubmitResult | null = null;
+            for (let i = 0; i < list.length; i++) {
+              const cand = list[i];
+              const next = list[i + 1] ?? null;
+              const res = await cand.submitTx!(signedCborHex, expectedTxId);
+              if (res.outcome !== 'NOT_SUBMITTED') {
+                return res;
+              }
+              lastResult = res;
+              cooldownUntil.set(cand.endpointKey, nowMs + cooldownMs);
+              recordFailover(
+                nowMs,
+                cand,
+                next,
+                'submitTx',
+                'PROVIDER_UNAVAILABLE',
+                res.diagnostic?.reason ?? 'Pre-submit check failed'
+              );
+            }
+            return (
+              lastResult ?? {
+                outcome: 'NOT_SUBMITTED',
+                diagnostic: {
+                  provider: config.primary.name,
+                  stage: 'submit',
+                  method: 'POST',
+                  path: '/tx/submit',
+                  kind: 'network',
+                  reason: 'No provider accepted pre-submit verification',
+                  attempts: 0,
+                },
+              }
+            );
+          },
+        }
+      : {}),
+    health: async (nowMs: bigint = clock()): Promise<ProviderHealth> => {
+      const list = orderedCandidates(nowMs);
+      if (list.length === 0) {
+        return config.primary.health(nowMs);
+      }
+      let lastHealth: ProviderHealth | null = null;
+      for (const cand of list) {
+        const h = await cand.health(nowMs);
+        lastHealth = h;
+        if (h.ready) {
+          return h;
+        }
+      }
+      return lastHealth!;
+    },
+  };
+}
+
+export type PreprodMigrationProfile =
+  | 'legacy-preprod-window'
+  | 'legacy-with-failover'
+  | 'migrated-blockfrost-koios'
+  | 'migrated-blockfrost-with-failover'
+  | 'ogmios-kupo-koios'
+  | 'ogmios-kupo-with-failover'
+  | 'post-sunset-ogmios-kupo'
+  | 'post-sunset-koios-dual';
+
+export type PreprodProviderProfileConfig = {
+  readonly blockfrost?: {
+    readonly baseUrl?: string;
+    readonly projectId?: string;
+    readonly allowLegacyEndpoint?: boolean;
+    readonly sunsetAtMs?: string | null;
+    readonly checkpoint?: CheckpointAnchor | null;
+    readonly timeoutMs?: number;
+    readonly retry?: RetryPolicy;
+    readonly fetch?: typeof globalThis.fetch;
+  };
+  readonly koios?: {
+    readonly baseUrl?: string;
+    readonly bearerToken?: string;
+    readonly checkpoint?: CheckpointAnchor | null;
+    readonly timeoutMs?: number;
+    readonly retry?: RetryPolicy;
+    readonly fetch?: typeof globalThis.fetch;
+  };
+  readonly ogmiosKupo?: {
+    readonly ogmiosUrl: string;
+    readonly kupoUrl: string;
+    readonly maxIndexerLagSlots?: string;
+    readonly checkpoint?: CheckpointAnchor | null;
+    readonly timeoutMs?: number;
+    readonly retry?: RetryPolicy;
+    readonly fetch?: typeof globalThis.fetch;
+  };
+  readonly secondaryObserver?: ProviderAdapter;
+  readonly preferSupported?: boolean;
+  readonly maxStaleMs?: number;
+  readonly maxFutureSkewMs?: number;
+  readonly maxTipSlotSkew?: string;
+  readonly minConfirmations?: string;
+  readonly readinessTimeoutMs?: number;
+  readonly readinessCacheMaxAgeMs?: number;
+  readonly signerStatus?: (() => Promise<{ readonly state: string }>) | null;
+  readonly clock?: () => bigint;
+  readonly nowMs?: () => number;
+  readonly onReadinessChange?: (snapshot: ReadinessSnapshot) => void;
+};
+
+export function createPreprodProviderRuntime(config: PreprodProviderProfileConfig) {
+  const clock = config.clock ?? (() => BigInt(Date.now()));
+  const nowBig = clock();
+  const maxStaleMs = config.maxStaleMs ?? DEFAULT_MAX_STALE_MS;
+  const maxFutureSkewMs = config.maxFutureSkewMs ?? DEFAULT_MAX_FUTURE_SKEW_MS;
+
+  const koiosAdapter = config.koios
+    ? createKoiosV2Adapter({
+        name: 'koios-preprod',
+        role: 'observer',
+        network: 'preprod',
+        baseUrl: config.koios.baseUrl ?? DEFAULT_KOIOS_PREPROD_URL,
+        bearerToken: config.koios.bearerToken,
+        genesisHash: PREPROD_GENESIS_HASH,
+        genesis: PREPROD_GENESIS_PARAMS,
+        era: PREPROD_ERA_PROFILE,
+        checkpoint: config.koios.checkpoint === null ? undefined : (config.koios.checkpoint ?? PREPROD_CHECKPOINT),
+        maxStaleMs,
+        maxFutureSkewMs,
+        timeoutMs: config.koios.timeoutMs,
+        retry: config.koios.retry,
+        fetch: config.koios.fetch,
+        clock,
+      })
+    : null;
+
+  const ogmiosKupoAdapter = config.ogmiosKupo
+    ? createOgmiosKupoV2Adapter({
+        name: 'ogmios-kupo-preprod',
+        role: 'primary',
+        network: 'preprod',
+        ogmiosUrl: config.ogmiosKupo.ogmiosUrl,
+        kupoUrl: config.ogmiosKupo.kupoUrl,
+        maxIndexerLagSlots: config.ogmiosKupo.maxIndexerLagSlots,
+        genesisHash: PREPROD_GENESIS_HASH,
+        genesis: PREPROD_GENESIS_PARAMS,
+        era: PREPROD_ERA_PROFILE,
+        checkpoint:
+          config.ogmiosKupo.checkpoint === null
+            ? undefined
+            : (config.ogmiosKupo.checkpoint ?? PREPROD_CHECKPOINT),
+        maxStaleMs,
+        maxFutureSkewMs,
+        timeoutMs: config.ogmiosKupo.timeoutMs,
+        retry: config.ogmiosKupo.retry,
+        fetch: config.ogmiosKupo.fetch,
+        clock,
+      })
+    : null;
+
+  const bfUrl = config.blockfrost?.baseUrl ?? LEGACY_BLOCKFROST_PREPROD_URL;
+  const bfMig = config.blockfrost
+    ? evaluateProviderMigration(
+        {
+          kind: 'blockfrost',
+          network: 'preprod',
+          baseUrl: bfUrl,
+          allowLegacyEndpoint: config.blockfrost.allowLegacyEndpoint,
+          sunsetAtMs: config.blockfrost.sunsetAtMs,
+        },
+        nowBig
+      )
+    : null;
+
+  const bfUsable =
+    Boolean(config.blockfrost) &&
+    Boolean(bfMig && !bfMig.expired) &&
+    (bfUrl.replace(/\/$/, '') !== LEGACY_BLOCKFROST_PREPROD_URL || Boolean(config.blockfrost?.projectId));
+
+  const bfAdapter =
+    config.blockfrost && bfUsable
+      ? createBlockfrostV2Adapter({
+          name: bfMig?.legacy ? 'blockfrost-preprod-legacy' : 'blockfrost-preprod',
+          role: 'primary',
+          network: 'preprod',
+          baseUrl: bfUrl,
+          projectId: config.blockfrost.projectId,
+          allowLegacyEndpoint: config.blockfrost.allowLegacyEndpoint,
+          sunsetAtMs: config.blockfrost.sunsetAtMs,
+          genesisHash: PREPROD_GENESIS_HASH,
+          genesis: PREPROD_GENESIS_PARAMS,
+          era: PREPROD_ERA_PROFILE,
+          checkpoint:
+            config.blockfrost.checkpoint === null
+              ? undefined
+              : (config.blockfrost.checkpoint ?? PREPROD_CHECKPOINT),
+          maxStaleMs,
+          maxFutureSkewMs,
+          timeoutMs: config.blockfrost.timeoutMs,
+          retry: config.blockfrost.retry,
+          fetch: config.blockfrost.fetch,
+          clock,
+        })
+      : null;
+
+  let primary: ProviderAdapter;
+  let observer: ProviderAdapter;
+  let migrationProfile: PreprodMigrationProfile;
+
+  const explicitObserver =
+    config.secondaryObserver && koiosAdapter && config.secondaryObserver.endpointKey !== koiosAdapter.endpointKey
+      ? config.secondaryObserver
+      : null;
+
+  if (ogmiosKupoAdapter && (koiosAdapter || config.secondaryObserver)) {
+    observer = koiosAdapter ?? config.secondaryObserver!;
+    if (bfAdapter) {
+      if (config.preferSupported) {
+        primary = createFailoverProviderAdapter({
+          name: 'preprod-supported-primary',
+          primary: ogmiosKupoAdapter,
+          fallbacks: [bfAdapter],
+          clock,
+        });
+        migrationProfile = 'ogmios-kupo-with-failover';
+      } else if (bfMig?.legacy) {
+        primary = createFailoverProviderAdapter({
+          name: 'preprod-legacy-failover',
+          primary: bfAdapter,
+          fallbacks: [ogmiosKupoAdapter],
+          clock,
+        });
+        migrationProfile = 'legacy-with-failover';
+      } else {
+        primary = createFailoverProviderAdapter({
+          name: 'preprod-migrated-failover',
+          primary: bfAdapter,
+          fallbacks: [ogmiosKupoAdapter],
+          clock,
+        });
+        migrationProfile = 'migrated-blockfrost-with-failover';
+      }
+    } else if (config.blockfrost && bfMig?.expired) {
+      primary = ogmiosKupoAdapter;
+      migrationProfile = 'post-sunset-ogmios-kupo';
+    } else {
+      primary = ogmiosKupoAdapter;
+      migrationProfile = 'ogmios-kupo-koios';
+    }
+  } else if (bfAdapter && (koiosAdapter || config.secondaryObserver)) {
+    primary = bfAdapter;
+    observer = koiosAdapter ?? config.secondaryObserver!;
+    migrationProfile = bfMig?.legacy ? 'legacy-preprod-window' : 'migrated-blockfrost-koios';
+  } else if (koiosAdapter && explicitObserver) {
+    primary = koiosAdapter;
+    observer = explicitObserver;
+    migrationProfile = 'post-sunset-koios-dual';
+  } else if (config.blockfrost && bfMig?.expired) {
+    throw new ProviderV2Error(
+      'STALE',
+      'PROVIDER_SUNSET',
+      'Legacy Blockfrost Preprod is past sunset and no supported failover stack (ogmiosKupo, migrated Blockfrost, or dual observer) is configured',
+      false
+    );
+  } else {
+    throw new ProviderV2Error(
+      'INVALID',
+      'INVALID_CONFIG',
+      'Preprod runtime requires at least two independent providers (primary + observer)'
+    );
+  }
+
+  const dual = createDualObserverProvider({
+    primary,
+    observer,
+    expectedNetwork: 'preprod',
+    expectedGenesisHash: PREPROD_GENESIS_HASH,
+    maxStaleMs,
+    maxFutureSkewMs,
+    maxTipSlotSkew: config.maxTipSlotSkew,
+    minConfirmations: config.minConfirmations,
+    clock,
+  });
+
+  const readiness = createProviderReadiness({
+    expectedGenesisHash: PREPROD_GENESIS_HASH,
+    timeoutMs: config.readinessTimeoutMs,
+    maxCacheAgeMs: config.readinessCacheMaxAgeMs,
+    signerStatus: config.signerStatus,
+    nowMs: config.nowMs,
+    wallClockMs: clock,
+    onChange: config.onReadinessChange,
+    probe: async () => {
+      const h = await dual.health(clock());
+      return {
+        ready: h.ready,
+        genesisHash: h.genesisHash,
+        reasonCode: h.reasonCode,
+      };
+    },
+    writeCheck: checkNowMs => dual.assertWriteSafe(checkNowMs),
+  });
+
+  return {
+    network: 'preprod' as const,
+    genesisHash: PREPROD_GENESIS_HASH,
+    genesisDigest: PREPROD_GENESIS_DIGEST,
+    migrationProfile,
+    primary,
+    observer,
+    dual,
+    readiness,
+    migrationStatus: (atMs: bigint = clock()) => primary.migrationStatus(atMs),
   };
 }
