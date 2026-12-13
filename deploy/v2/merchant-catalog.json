@@ -1,0 +1,21 @@
+[
+  {
+    "path": "/paid/resource",
+    "payTo": "addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz",
+    "asset": {
+      "policy": "",
+      "name": ""
+    },
+    "amount": "2000000",
+    "maxTimeoutSeconds": 120,
+    "l1Confirmations": 1,
+    "resource": {
+      "mediaType": "application/json",
+      "bodyJson": {
+        "service": "warppact-v2-reference-resource",
+        "network": "preprod",
+        "status": "ok"
+      }
+    }
+  }
+]

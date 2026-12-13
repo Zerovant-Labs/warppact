@@ -4,8 +4,10 @@ import type {
   Intent,
   Lock,
   Operation,
+  Point,
   Pool,
   Preview,
+  Read,
   Receipt,
   Scope,
 } from '@warppact/contracts-v2';
@@ -357,6 +359,11 @@ export function createOrgConsoleClient(basePrefix = '/v2/api/org', defaults: Req
         readonly ownerSetHash: string;
         readonly marker?: '575032';
         readonly version?: string;
+        readonly label?: string;
+        readonly seedRef?: string;
+        readonly genesis32?: string;
+        readonly initialOwnersHash32?: string;
+        readonly referenceScriptRef?: string | null;
       },
       authToken?: string,
     ) {
@@ -371,6 +378,15 @@ export function createOrgConsoleClient(basePrefix = '/v2/api/org', defaults: Req
             creationTx: payload.creationTx,
             ownerSetHash: payload.ownerSetHash,
             marker: payload.marker ?? '575032',
+            ...(payload.label !== undefined ? { label: payload.label } : {}),
+            ...(payload.seedRef !== undefined ? { seedRef: payload.seedRef } : {}),
+            ...(payload.genesis32 !== undefined ? { genesis32: payload.genesis32 } : {}),
+            ...(payload.initialOwnersHash32 !== undefined
+              ? { initialOwnersHash32: payload.initialOwnersHash32 }
+              : {}),
+            ...(payload.referenceScriptRef !== undefined
+              ? { referenceScriptRef: payload.referenceScriptRef }
+              : {}),
           },
           ...(payload.version !== undefined ? { version: payload.version } : {}),
         },
@@ -550,9 +566,55 @@ export type OwnerTxBuildResponse = {
   readonly payouts: readonly unknown[];
 };
 
+export type OwnerTxPublishResponse = {
+  readonly draft: OwnerTxBuildResponse['draft'];
+  readonly unsignedTxHex: string;
+  readonly txHash: string;
+  readonly fee: string;
+  readonly scriptHash: string;
+  readonly scriptAddress: string;
+  readonly genesis32: string;
+  readonly seedRef: string;
+  readonly initialOwnersHash32: string;
+  readonly referenceOutputIndex: 0;
+  readonly proposedReferenceScriptRef: string;
+};
+
+export type OwnerVaultReadResponse = {
+  readonly found: boolean;
+  readonly read: Read | null;
+  readonly descriptor?: {
+    readonly account: string;
+    readonly scriptHash: string;
+    readonly scriptAddress: string;
+    readonly scriptAddressHex: string;
+    readonly markerAssetNameHex: string;
+    readonly version: 'V3';
+    readonly genesis32: string;
+    readonly seedRef: string;
+    readonly initialOwnersHash32: string;
+  };
+};
+
 export function createOwnerTxClient(basePrefix = '/v2/api/owner/tx', defaults: RequestOptions = {}) {
   const base = basePrefix.replace(/\/+$/, '');
+  const vaultReadUrl = base.endsWith('/tx') ? `${base.slice(0, -3)}/vault/read` : `${base}/vault/read`;
+  const apiRoot = base.startsWith('/v2/api/') ? '/v2/api' : '';
   return {
+    publishScript(payload: Record<string, unknown>) {
+      return requestJsonBounded<OwnerTxPublishResponse>(`${base}/publish-script`, {
+        ...defaults,
+        method: 'POST',
+        body: payload,
+      });
+    },
+    readVault(payload: Record<string, unknown>) {
+      return requestJsonBounded<OwnerVaultReadResponse>(vaultReadUrl, {
+        ...defaults,
+        method: 'POST',
+        body: payload,
+      });
+    },
     build(payload: Record<string, unknown>) {
       return requestJsonBounded<OwnerTxBuildResponse>(`${base}/build`, {
         ...defaults,
@@ -573,6 +635,47 @@ export function createOwnerTxClient(basePrefix = '/v2/api/owner/tx', defaults: R
           body: payload,
         },
       );
+    },
+    submitSignedTx(signedTxCborHex: string, nodeSubmitPath = `${apiRoot}/node/submit`) {
+      return requestJsonBounded<{ readonly outcome: string; readonly txId?: string | null }>(
+        nodeSubmitPath,
+        {
+          ...defaults,
+          method: 'POST',
+          body: { signedTxCborHex },
+        },
+      );
+    },
+    observeTx(txId: string, observerBase = `${apiRoot}/observer`) {
+      return requestJsonBounded<{
+        readonly kind: string;
+        readonly depth?: string;
+        readonly point?: Point | null;
+        readonly success?: boolean | null;
+      }>(`${observerBase.replace(/\/+$/, '')}/tx/${txId}`, {
+        ...defaults,
+        method: 'GET',
+      });
+    },
+    async buildAndSignPublishScript(
+      wallet: ConnectedCip30Wallet,
+      payload: Record<string, unknown>,
+      partialSign = true,
+    ) {
+      const builtRes = await this.publishScript(payload);
+      const built = builtRes.data;
+      const signed = await signTransactionWithCip30(wallet.api, built.unsignedTxHex, partialSign);
+      if (!signed.ok) {
+        throw new WebApiError(signed.code === 'DECLINED' ? 'AUTH' : 'POLICY', signed.reason);
+      }
+      const assembled = await this.assemble({
+        draft: built.draft,
+        witness: {
+          bodyHash: built.draft.bodyHash,
+          witnessSetHex: signed.witnessSetHex,
+        },
+      });
+      return { built, assembled: assembled.data };
     },
     async buildAndSignWithWallet(
       wallet: ConnectedCip30Wallet,

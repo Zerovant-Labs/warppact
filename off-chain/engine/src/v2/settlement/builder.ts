@@ -490,7 +490,95 @@ export interface SettlementEngine extends Engine {
   observeDetailed(tx: string): Promise<DetailedObservation>;
 }
 
-export function createSettlementEngine(config: SettlementEngineConfig): SettlementEngine {
+function compactAssetMap(raw: Readonly<Record<string, string>>): Readonly<Record<string, string>> {
+  let hasDot = false;
+  for (const k of Object.keys(raw)) {
+    if (k.includes('.')) {
+      hasDot = true;
+      break;
+    }
+  }
+  if (!hasDot) return raw;
+  const out: Record<string, string> = {};
+  for (const k of Object.keys(raw)) {
+    const compact = k.includes('.') ? k.replace('.', '') : k;
+    out[compact] = raw[k];
+  }
+  return out;
+}
+
+function normalizeProviderUtxoAssets(utxo: ProviderUtxo): ProviderUtxo {
+  const compact = compactAssetMap(utxo.assets);
+  return compact === utxo.assets ? utxo : { ...utxo, assets: compact };
+}
+
+function wrapSettlementProvider(provider: ProviderAdapter): ProviderAdapter {
+  return {
+    ...provider,
+    async getUtxosAtAddress(address: string, asset?: string) {
+      const list = await provider.getUtxosAtAddress(address, asset);
+      return list.map(normalizeProviderUtxoAssets);
+    },
+    async resolveUtxos(refs: readonly string[]) {
+      const list = await provider.resolveUtxos(refs);
+      return list.map(normalizeProviderUtxoAssets);
+    },
+    async observeTx(txId: string, stateRef?: string, validToSlot?: string | null) {
+      const obs = await provider.observeTx(txId, stateRef, validToSlot);
+      if (obs.kind !== 'included') return obs;
+      return {
+        ...obs,
+        outputs: obs.outputs.map((out) => {
+          const compact = compactAssetMap(out.assets);
+          return compact === out.assets ? out : { ...out, assets: compact };
+        }),
+      };
+    },
+  };
+}
+
+function wrapSettlementDual(
+  dual: ReturnType<typeof createDualObserverProvider>
+): ReturnType<typeof createDualObserverProvider> {
+  return {
+    ...dual,
+    async getVerifiedUtxos(address, asset, opts) {
+      const res = await dual.getVerifiedUtxos(address, asset, opts);
+      return {
+        ...res,
+        utxos: res.utxos.map(normalizeProviderUtxoAssets),
+      };
+    },
+    async resolveVerifiedUtxos(refs, opts) {
+      const list = await dual.resolveVerifiedUtxos(refs, opts);
+      return list.map(normalizeProviderUtxoAssets);
+    },
+    async observeConfirmedTx(txId, stateRef, validToSlot, nowMs) {
+      const res = await dual.observeConfirmedTx(txId, stateRef, validToSlot, nowMs);
+      if (res.observer.outputs.length === 0) return res;
+      return {
+        ...res,
+        observer: {
+          ...res.observer,
+          outputs: res.observer.outputs.map((out) => {
+            const compact = compactAssetMap(out.assets);
+            return compact === out.assets ? out : { ...out, assets: compact };
+          }),
+        },
+      };
+    },
+  };
+}
+
+export function createSettlementEngine(rawConfig: SettlementEngineConfig): SettlementEngine {
+  const config: SettlementEngineConfig = {
+    ...rawConfig,
+    provider: wrapSettlementProvider(rawConfig.provider),
+    dual: rawConfig.dual ? wrapSettlementDual(rawConfig.dual) : rawConfig.dual,
+    referenceScriptUtxo: rawConfig.referenceScriptUtxo
+      ? normalizeProviderUtxoAssets(rawConfig.referenceScriptUtxo)
+      : rawConfig.referenceScriptUtxo,
+  };
   expectedNetworkIdFor(config.network);
   if (!HEX_64_RE.test(config.genesisHash) || !HEX_64_RE.test(config.genesisDigest)) {
     throw new SettlementError('INVALID', 'GENESIS_MISMATCH', 'Invalid genesisHash or genesisDigest in settlement config');
@@ -624,23 +712,27 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
       let confidence: Read['confidence'];
       if (!agreed || stale) {
         confidence = 'stale';
-      } else if (vaultUtxo.block === null || vaultUtxo.slot === null) {
+      } else if (vaultUtxo.block === null) {
         confidence = 'pending';
       } else {
-        confidence = 'confirmed';
+        confidence = vaultUtxo.slot !== null ? 'confirmed' : 'pending';
         try {
           if (config.dual) {
             const txRes = await config.dual.observeConfirmedTx(vaultUtxo.txHash, undefined, null, nowMs);
             if (txRes.status === 'reconciliation-required') {
               confidence = 'stale';
-            } else if (txRes.status === 'pending' || BigInt(txRes.depth) < minConfirmations) {
+            } else if (txRes.status === 'confirmed' && BigInt(txRes.depth) >= minConfirmations) {
+              confidence = 'confirmed';
+            } else {
               confidence = 'pending';
             }
           } else if (config.provider.capabilities.txObservation) {
             const txObs = await config.provider.observeTx(vaultUtxo.txHash, undefined, null);
             if (txObs.kind === 'conflicting') {
               confidence = 'stale';
-            } else if (txObs.kind !== 'included' || BigInt(txObs.depth) < minConfirmations) {
+            } else if (txObs.kind === 'included' && BigInt(txObs.depth) >= minConfirmations) {
+              confidence = 'confirmed';
+            } else {
               confidence = 'pending';
             }
           }
@@ -840,9 +932,16 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
       collateralExcluded.add(guardRefUtxo.ref);
     }
 
+    const feeCandidatesNormalized = params.feeCandidates.map(normalizeProviderUtxoAssets);
+    const collateralNormalized = normalizeProviderUtxoAssets(params.collateralInput);
+    const seedNormalized = params.seedUtxo ? normalizeProviderUtxoAssets(params.seedUtxo) : undefined;
+    const refScriptNormalized = params.referenceScriptUtxo
+      ? normalizeProviderUtxoAssets(params.referenceScriptUtxo)
+      : undefined;
+
     // Pre-check collateral with conservative fee floor (actual collateral check runs again post-build).
     const initialCollateral = evaluateCollateralSelection(
-      params.collateralInput,
+      collateralNormalized,
       params.requiredSignerKeyForFees,
       params.changeAddress,
       BigInt(rawParams.minFeeB),
@@ -852,9 +951,9 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
     );
     const excluded = new Set<string>();
     if (params.vaultInput) excluded.add(params.vaultInput.ref);
-    if (params.referenceScriptUtxo) excluded.add(params.referenceScriptUtxo.ref);
+    if (refScriptNormalized) excluded.add(refScriptNormalized.ref);
     if (guardRefUtxo) excluded.add(guardRefUtxo.ref);
-    excluded.add(params.collateralInput.ref);
+    excluded.add(collateralNormalized.ref);
 
     // 4. Select external inputs according to action type.
     const exBudgetFeeEstimate = BigInt(
@@ -870,10 +969,10 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
 
     const selectForFee = (feeEst: bigint) => {
       if (isCreate) {
-        if (!params.seedUtxo || !params.nextState) {
+        if (!seedNormalized || !params.nextState) {
           throw new SettlementError('INVALID', 'SCRIPT_IDENTITY_MISMATCH', 'Create requires seedUtxo and initial state');
         }
-        validateExternalPlainInputs([params.seedUtxo], params.requiredSignerKeyForFees, excluded);
+        validateExternalPlainInputs([seedNormalized], params.requiredSignerKeyForFees, excluded);
         const expectedNext = expectedVaultAssets(
           params.descriptor.scriptHash,
           params.nextState,
@@ -884,9 +983,9 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
           throw new SettlementError('POLICY', 'POLICY_VIOLATION', 'Create supports at most one initial native asset');
         }
         const createExtraAda = expectedNext.lovelace + feeEst + totalAttachment;
-        const candidates = params.feeCandidates.some(u => u.ref === params.seedUtxo!.ref)
-          ? params.feeCandidates
-          : [params.seedUtxo, ...params.feeCandidates];
+        const candidates = feeCandidatesNormalized.some(u => u.ref === seedNormalized.ref)
+          ? feeCandidatesNormalized
+          : [seedNormalized, ...feeCandidatesNormalized];
         let sel =
           nonAdaBalances.length === 1
             ? selectFundingInputs({
@@ -907,11 +1006,11 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
                 coinsPerUtxoSize,
                 excludedRefs: excluded,
               });
-        if (!sel.selected.some(u => u.ref === params.seedUtxo!.ref)) {
+        if (!sel.selected.some(u => u.ref === seedNormalized.ref)) {
           sel = {
             ...sel,
-            selected: [params.seedUtxo, ...sel.selected],
-            meshUtxos: [toSettlementMeshUtxo(params.seedUtxo), ...sel.meshUtxos],
+            selected: [seedNormalized, ...sel.selected],
+            meshUtxos: [toSettlementMeshUtxo(seedNormalized), ...sel.meshUtxos],
           };
         }
         return sel;
@@ -919,7 +1018,7 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
       if (isFund) {
         const fundExtraAda = params.reserveIncrease + feeEst + totalAttachment;
         return selectFundingInputs({
-          candidates: params.feeCandidates,
+          candidates: feeCandidatesNormalized,
           signerKeyHash: params.requiredSignerKeyForFees,
           changeAddress: params.changeAddress,
           asset: params.action.asset,
@@ -930,10 +1029,10 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
         });
       }
       if (params.action.name === 'Pay') {
-        validateExternalPlainInputs(params.feeCandidates, params.requiredSignerKeyForFees, excluded);
+        validateExternalPlainInputs(feeCandidatesNormalized, params.requiredSignerKeyForFees, excluded);
       }
       return selectPlainAdaInputs({
-        candidates: params.feeCandidates,
+        candidates: feeCandidatesNormalized,
         signerKeyHash: params.requiredSignerKeyForFees,
         changeAddress: params.changeAddress,
         requiredLovelace: feeEst + totalAttachment,
@@ -962,8 +1061,8 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
     const parts: TxPart[] = [];
     const knownUtxos: Utxo[] = [...externalSelection.meshUtxos, initialCollateral.meshUtxo];
     let refMeshUtxo: Utxo | undefined;
-    if (params.referenceScriptUtxo) {
-      const baseRef = toSettlementMeshUtxo(params.referenceScriptUtxo);
+    if (refScriptNormalized) {
+      const baseRef = toSettlementMeshUtxo(refScriptNormalized);
       refMeshUtxo = {
         ...baseRef,
         script: {

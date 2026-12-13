@@ -426,7 +426,7 @@ export type VerifyOwnerReceiptOptions = {
   readonly network: string;
   readonly quoteId: string;
   readonly proof: unknown;
-  readonly resolveVaultOwners: (org: string, network: string, account: string) => readonly string[];
+  readonly resolveVaultOwners: (org: string, network: string, account: string) => readonly string[] | Promise<readonly string[]>;
   readonly toReceipt: (order: StoredOrder) => Receipt;
   readonly reconcile?: (quoteId: string) => Promise<StoredOrder>;
   readonly merchantSigner?: MerchantReceiptSigner;
@@ -504,7 +504,7 @@ export async function authorizeOwnerReceiptLookup(
   if (BigInt(consumed.expiresAtMs) - BigInt(consumed.issuedAtMs) !== OWNER_CHALLENGE_TTL_MS) {
     fail('POLICY', 'Stored challenge lifetime violates 5-minute owner policy');
   }
-  const owners = options.resolveVaultOwners(order.org, order.network, order.account);
+  const owners = await options.resolveVaultOwners(order.org, order.network, order.account);
   if (!owners.includes(consumed.ownerKeyHash)) {
     fail('SCOPE', 'Challenge key hash is no longer an authorized vault owner');
   }
@@ -571,7 +571,7 @@ export type ListOwnerReceiptsOptions = {
   readonly origin: string;
   readonly scope: Scope;
   readonly proof: unknown;
-  readonly resolveVaultOwners: (org: string, network: string, account: string) => readonly string[];
+  readonly resolveVaultOwners: (org: string, network: string, account: string) => readonly string[] | Promise<readonly string[]>;
   readonly toReceipt: (order: StoredOrder) => Receipt;
   readonly reconcile?: (quoteId: string) => Promise<StoredOrder>;
   readonly merchantSigner?: MerchantReceiptSigner;
@@ -603,7 +603,7 @@ export async function authorizeOwnerReceiptList(
   if (BigInt(consumed.expiresAtMs) - BigInt(consumed.issuedAtMs) !== OWNER_CHALLENGE_TTL_MS) {
     fail('POLICY', 'Stored challenge lifetime violates 5-minute owner policy');
   }
-  const owners = options.resolveVaultOwners(checkedScope.org, checkedScope.network, checkedScope.account);
+  const owners = await options.resolveVaultOwners(checkedScope.org, checkedScope.network, checkedScope.account);
   if (!owners.includes(consumed.ownerKeyHash)) {
     fail('SCOPE', 'Challenge key hash is no longer an authorized vault owner');
   }

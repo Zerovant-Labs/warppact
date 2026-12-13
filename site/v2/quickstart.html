@@ -32,17 +32,18 @@
 
     <section class="panel" aria-labelledby="qs-stack">
       <h2 id="qs-stack">1. Clean checkout and reproducible container startup</h2>
-      <p>Prepare local secret files under <code>deploy/v2/secrets/</code> and copy <code>deploy/v2/.env.example</code> to <code>deploy/v2/.env</code> (defaults to <code>NETWORK=preprod</code>). Validate syntax first with <code>docker compose -f deploy/v2/compose.yaml config --quiet</code>:</p>
-      <pre>npm ci
+      <p>Prepare local secret files under <code>deploy/v2/secrets/</code> and copy <code>deploy/v2/.env.example</code> to <code>deploy/v2/.env</code> (defaults to <code>NETWORK=preprod</code> with Preprod genesis hash <code>162d29c4e1cf6b8a84f2d692e67a3ac6bc7851bc3e6e4afe64d15778bed8bd86</code>). Publish and register <code>v2/guard</code> once on Preprod and set <code>WARPPACT_GUARD_REF=&lt;txHash&gt;#0</code> before running <code>Create</code> or <code>Configure</code>. Validate syntax first with <code>docker compose -f deploy/v2/compose.yaml config --quiet</code>:</p>
+      <pre>npm ci --ignore-scripts
+(cd on-chain &amp;&amp; aiken build)
 npm run build:v2
 docker compose -f deploy/v2/compose.yaml up -d --wait</pre>
-      <p>Services started as non-root read-only containers: <code>postgres</code> (UID 70), <code>observer</code> (UID 1000, read-only with zero signing keys), <code>api</code> (UID 1000), <code>gateway</code> (UID 1000), <code>merchant</code> (UID 1000), <code>web</code> (UID 1000), and static <code>site</code> (nginx UID 101).</p>
+      <p>Services started as non-root read-only containers: <code>postgres</code> (UID 70, reserved for future PostgreSQL deployment; live <code>api</code> and <code>gateway</code> persistence uses SQLite today), <code>observer</code> (UID 1000, read-only with zero signing keys), <code>api</code> (UID 1000), <code>gateway</code> (UID 1000), <code>merchant</code> (UID 1000, reports <code>x402Available: false</code> without <code>WARPPACT_FACILITATOR_URL</code>), <code>web</code> (UID 1000), and static <code>site</code> (nginx UID 101).</p>
       <p class="muted">Offline verification checks in this repo: <code>npm run check:v2</code> and <code>node --test --test-reporter=tap site/v2/checks/M13-site-prep.test.mjs</code>.</p>
     </section>
 
     <section class="panel" aria-labelledby="qs-sdk">
       <h2 id="qs-sdk">2. Agent workflow: immutable base + 7 parity verbs</h2>
-      <p>Every SDK method, CLI verb, stdio MCP tool (<code>wallet_*</code>), and remote TLS <code>/v2/mcp</code> OAuth 2.0 S256 PKCE tool binds the same immutable base scope <code>(network, org, account)</code>. Secret-bearing flags (<code>--token</code>, <code>--secret</code>, <code>--private-key</code>, <code>--mnemonic</code>, <code>--skey</code>) are explicitly rejected by the CLI parser:</p>
+      <p>Every SDK method, CLI verb (invoked via <code>node off-chain/sdk/src/v2/cli.ts</code> under Node <code>22.22.0</code>; equivalent <code>warppact-v2</code> command forms below), stdio MCP tool (<code>wallet_*</code>), and remote TLS <code>/v2/mcp</code> OAuth 2.0 S256 PKCE tool binds the same immutable base scope <code>(network, org, account)</code>. Secret-bearing flags (<code>--token</code>, <code>--secret</code>, <code>--private-key</code>, <code>--mnemonic</code>, <code>--skey</code>) are explicitly rejected by the CLI parser:</p>
       <pre>warppact-v2 select      --network &lt;genesis64&gt; --org &lt;org-uuid&gt;
 warppact-v2 balance     --network &lt;genesis64&gt; --org &lt;org-uuid&gt; --account &lt;key56&gt;
 warppact-v2 permissions --network &lt;genesis64&gt; --org &lt;org-uuid&gt; --account &lt;key56&gt;
@@ -54,7 +55,7 @@ warppact-v2 receipt     --network &lt;genesis64&gt; --org &lt;org-uuid&gt; --acc
 
     <section class="panel" aria-labelledby="qs-recovery">
       <h2 id="qs-recovery">3. Independent gateway-off owner recovery</h2>
-      <p>If the gateway or delegate goes offline, owners verify the deployment manifest against an independent read-only Cardano node and construct an unsigned <code>Close</code>, <code>Withdraw</code>, or 7-day delayed recovery envelope directly for CIP-30 or offline CLI signing:</p>
+      <p>If the gateway or delegate goes offline, owners verify the deployment manifest against an independent read-only Cardano node and construct an unsigned <code>Close</code>, <code>Withdraw</code>, or 7-day delayed recovery envelope directly for CIP-30 or offline CLI signing (run <code>node off-chain/sdk/src/v2/cli.ts recovery-plan --input ./recovery-input.json</code>):</p>
       <pre>warppact-v2 recovery-plan --input ./recovery-input.json</pre>
     </section>
 

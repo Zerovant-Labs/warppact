@@ -128,6 +128,7 @@ export type DirectSubmissionPort = {
 
 export type ResourceCatalogEntry = {
   readonly url: string;
+  readonly matchByPath?: boolean;
   readonly payTo: string;
   readonly merchantHash?: string;
   readonly asset: V2Asset;
@@ -145,11 +146,13 @@ export type CommerceMerchantOptions = {
   readonly observe: ChainObserver;
   readonly catalog?: readonly ResourceCatalogEntry[];
   readonly facilitator?: FacilitatorPort;
+  readonly x402Available?: boolean;
+  readonly x402Reason?: string | null;
   readonly fullLedgerValidationHook?: boolean;
   readonly merchantOrderPort?: MerchantOrderPort;
   readonly directSubmitter?: DirectSubmissionPort;
   readonly inspectTransaction?: TransactionInspector;
-  readonly resolveVaultOwners?: (org: string, network: string, account: string) => readonly string[];
+  readonly resolveVaultOwners?: (org: string, network: string, account: string) => readonly string[] | Promise<readonly string[]>;
   readonly verifyCose?: OwnerCoseVerifier;
   readonly merchantSigner?: MerchantReceiptSigner;
   readonly allowLoopbackHttp?: boolean;
@@ -165,6 +168,8 @@ export type PaymentSignatureSettlementFees = {
 
 export type CommerceMerchant = Merchant & {
   readonly profile: CommerceProfile;
+  readonly x402Available: boolean;
+  readonly x402Reason: string | null;
   payFromPaymentSignature(
     quoteId: string,
     paymentSignatureHeaderOrObj: unknown,
@@ -196,6 +201,12 @@ export type CommerceMerchant = Merchant & {
     readonly ownerKeyHash: string;
     readonly headers?: Readonly<Record<string, string | string[] | undefined>>;
   }): ReturnType<typeof issueOwnerReceiptChallenge>;
+  issueOwnerReceiptChallengeAsync?(input: {
+    readonly origin: string;
+    readonly scope: Scope;
+    readonly ownerKeyHash: string;
+    readonly headers?: Readonly<Record<string, string | string[] | undefined>>;
+  }): Promise<ReturnType<typeof issueOwnerReceiptChallenge>>;
   lookupOwnerReceipt(input: {
     readonly origin: string;
     readonly network: string;
@@ -310,10 +321,25 @@ export function createCommerceMerchant(options: CommerceMerchantOptions): Commer
     fail('INVALID', 'Profile merchant-operated requires a merchantOrderPort adapter');
   }
 
+  const x402Profile = options.profile === 'x402-hosted' || options.profile === 'x402-self-hosted';
+  const x402Available = x402Profile ? (options.x402Available ?? Boolean(options.facilitator)) : false;
+  const x402Reason =
+    options.x402Reason ??
+    (x402Available
+      ? null
+      : x402Profile
+        ? 'x402 facilitator is unavailable or not configured'
+        : null);
+
   const catalogByUrl = new Map<string, ResourceCatalogEntry>();
+  const catalogByPath = new Map<string, ResourceCatalogEntry>();
   for (const item of options.catalog ?? []) {
     const normalizedUrl = assertResourceUrl(item.url, allowLoopback);
-    catalogByUrl.set(normalizedUrl, { ...item, url: normalizedUrl });
+    const entry = { ...item, url: normalizedUrl };
+    catalogByUrl.set(normalizedUrl, entry);
+    if (item.matchByPath === true) {
+      catalogByPath.set(new URL(normalizedUrl).pathname, entry);
+    }
   }
 
   const inflight = new Map<string, Promise<StoredOrder>>();
@@ -743,15 +769,20 @@ export function createCommerceMerchant(options: CommerceMerchantOptions): Commer
 
   return {
     profile: options.profile,
+    x402Available,
+    x402Reason,
 
     async quote(s, resource, key) {
       if (options.profile === 'direct') {
         fail('POLICY', 'Direct profile does not issue payment challenges or quotes');
       }
+      if (x402Profile && !x402Available) {
+        fail('UNKNOWN', x402Reason ?? 'x402 facilitator is unavailable or not configured');
+      }
       const checkedScope = assertScope(s);
       const intentKey = assertUuid4(key, 'key');
       const normalizedUrl = assertResourceUrl(resource, allowLoopback);
-      const entry = catalogByUrl.get(normalizedUrl);
+      const entry = catalogByUrl.get(normalizedUrl) ?? catalogByPath.get(new URL(normalizedUrl).pathname);
       if (!entry) {
         fail('ABSENT', 'Unregistered commerce resource');
       }
@@ -1247,8 +1278,27 @@ export function createCommerceMerchant(options: CommerceMerchantOptions): Commer
     },
 
     issueOwnerReceiptChallenge(input) {
-      const owners = options.resolveVaultOwners
+      const ownersOrPromise = options.resolveVaultOwners
         ? options.resolveVaultOwners(input.scope.org, input.scope.network, input.scope.account)
+        : fail('POLICY', 'Owner registry not configured');
+      if (!Array.isArray(ownersOrPromise)) {
+        fail('INVALID', 'Use issueOwnerReceiptChallengeAsync for async vault owner resolver');
+      }
+      return issueOwnerReceiptChallenge({
+        store: options.merchantStore,
+        origin: input.origin,
+        scope: input.scope,
+        ownerKeyHash: input.ownerKeyHash,
+        registeredOwners: ownersOrPromise,
+        allowLoopbackHttp: allowLoopback,
+        headers: input.headers,
+        clock,
+      });
+    },
+
+    async issueOwnerReceiptChallengeAsync(input) {
+      const owners = options.resolveVaultOwners
+        ? await options.resolveVaultOwners(input.scope.org, input.scope.network, input.scope.account)
         : fail('POLICY', 'Owner registry not configured');
       return issueOwnerReceiptChallenge({
         store: options.merchantStore,

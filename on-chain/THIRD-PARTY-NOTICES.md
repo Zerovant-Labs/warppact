@@ -27,6 +27,6 @@ ContractsLibrary call sites in V2 validators (`validators/v2/*.ak`, `lib/v2/core
 - `contracts_library/smart_wallet/withdrawal_scripts/asset_list_logic.only_allowed_assets_moved` - native asset movement guard (`check_allowed_assets_moved`), `lib/v2/core/composition.ak`.
 - `contracts_library/settings/utils.get_settings_datum` - external reference Settings UTxO reader (`read_external_settings` with `contracts_library/settings/types.SettingsDatum`), `lib/v2/core/composition.ak`.
 
-V2 validators (`validators/v2/core.ak`, `validators/v2/governance.ak`, `validators/v2/payroll.ak`, `validators/v2/rewards.ak`) and their supporting modules in `lib/v2/` are team-authored and tested in `lib/v2/**/*.test.ak`.
+V2 validators (`validators/v2/core.ak`, `validators/v2/guard.ak`, `validators/v2/governance.ak`, `validators/v2/payroll.ak`, `validators/v2/rewards.ak`) and their supporting modules in `lib/v2/` (`lib/v2/core/guard.ak`) are team-authored and tested in `lib/v2/**/*.test.ak`.
 
 Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0. The full license text ships with each upstream package (`LICENSE`).

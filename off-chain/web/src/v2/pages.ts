@@ -109,7 +109,9 @@ export type PageContext = {
   readonly wizardErrors?: readonly string[];
   readonly signedConfirmation?: SignedConfirmationSummary | null;
   readonly error?: Failure | null;
+  readonly errorMessage?: string | null;
   readonly errorOpKind?: 'read' | 'write' | null;
+  readonly vaultActionMessage?: string | null;
   readonly nowMs: string;
   readonly activeWalletStatus?: 'idle' | 'connecting' | 'connected' | 'refused' | 'wrongNetwork' | 'unsupported' | 'disconnected';
   readonly walletActionMessage?: string | null;
@@ -172,7 +174,7 @@ function renderConfidenceBanner(ctx: PageContext): string {
   }
   const slot = ctx.point?.slot ?? '0';
   const block = ctx.point?.block ?? '0'.repeat(64);
-  if (!ctx.state && slot === '0' && block === '0'.repeat(64)) {
+  if (ctx.confidence === 'unobserved' || (!ctx.state && slot === '0' && block === '0'.repeat(64))) {
     return `<div class="notice warn" id="wp-v2-unobserved-banner"><p class="notice-title">Ledger state unobserved</p><p>No vault loaded yet. Connect or select a vault to query confirmed ledger state.</p></div>`;
   }
   return `<div class="notice ok" id="wp-v2-confirmed-banner"><p class="notice-title">Confirmed ledger state</p><p>Point: slot ${escapeHtml(slot)}, block <code class="hash">${escapeHtml(block)}</code>.</p></div>`;
@@ -227,7 +229,7 @@ function renderErrorRegion(ctx: PageContext): string {
   return [
     `<div class="notice error" role="alert" id="wp-v2-error-region">`,
     `<p class="notice-title">Error ${escapeHtml(ctx.error.code)}</p>`,
-    `<p>${ctx.error.code === 'UNKNOWN' ? 'Outcome is unknown. Reconcile operation status before issuing a new intent.' : 'Operation could not complete.'}</p>`,
+    `<p>${ctx.errorMessage ? escapeHtml(ctx.errorMessage) : ctx.error.code === 'UNKNOWN' ? 'Outcome is unknown. Reconcile operation status before issuing a new intent.' : 'Operation could not complete.'}</p>`,
     canRetryRead
       ? `<div class="actions"><button type="button" id="wp-v2-retry-read" class="secondary">Retry read</button></div>`
       : '',
@@ -385,10 +387,14 @@ function renderVaultsPage(ctx: PageContext, target: string | null): string {
       ? `<div class="notice error" role="alert" id="wp-v2-wizard-errors"><p class="notice-title">Check wizard inputs</p><ul>${ctx.wizardErrors.map((e) => `<li>${escapeHtml(e)}</li>`).join('')}</ul></div>`
       : '';
 
+  const vaultActionNotice = ctx.vaultActionMessage
+    ? `<div class="notice info" id="wp-v2-vault-action-notice"><p>${escapeHtml(ctx.vaultActionMessage)}</p></div>`
+    : '';
   const wizardHtml = canShowWriteControls(ctx, 'vaults')
     ? [
         `<section class="panel" id="wp-v2-multi-vault-wizard" aria-labelledby="wp-v2-wiz-h">`,
         `<h2 id="wp-v2-wiz-h">Multi-vault wizard${target ? ` (${escapeHtml(target)})` : ''}</h2>`,
+        vaultActionNotice,
         `<ol class="wizard-steps">`,
         `<li class="wizard-step${wizardStep === 1 ? ' current' : ''}">1. Network &amp; Label</li>`,
         `<li class="wizard-step${wizardStep === 2 ? ' current' : ''}">2. Owners &amp; Threshold</li>`,
@@ -401,6 +407,8 @@ function renderVaultsPage(ctx: PageContext, target: string | null): string {
         `<div class="form-field"><label for="wp-v2-wiz-type">Vault kind</label><select id="wp-v2-wiz-type"><option value="dedicated"${ctx.wizard?.vaultType === 'dedicated' || !ctx.wizard ? ' selected' : ''}>Dedicated agent</option><option value="shared"${ctx.wizard?.vaultType === 'shared' ? ' selected' : ''}>Shared</option><option value="treasury"${ctx.wizard?.vaultType === 'treasury' ? ' selected' : ''}>Treasury</option></select></div>`,
         `<div class="form-field"><label for="wp-v2-wiz-principal">Initial principal (lovelace)</label><input id="wp-v2-wiz-principal" type="text" inputmode="numeric" value="${escapeHtml(ctx.wizard?.initialPrincipalLovelace ?? '100000000')}"></div>`,
         `<div class="form-field"><label for="wp-v2-wiz-reserve">Reserve floor (lovelace, min 2000000)</label><input id="wp-v2-wiz-reserve" type="text" inputmode="numeric" value="${escapeHtml(ctx.wizard?.reserveLovelace ?? '5000000')}"></div>`,
+        `<div class="form-field"><label for="wp-v2-vault-amount">Fund / Withdraw amount (lovelace)</label><input id="wp-v2-vault-amount" type="text" inputmode="numeric" value="10000000"></div>`,
+        `<div class="form-field"><label for="wp-v2-vault-dest">Owner payout address (optional, hex/bech32)</label><input id="wp-v2-vault-dest" type="text" value="" placeholder="Defaults to connected CIP-30 wallet"></div>`,
         `</div>`,
         `<div class="actions">`,
         `<button type="button" id="wp-v2-wiz-prev" class="secondary">Previous step</button>`,
@@ -634,7 +642,7 @@ function renderDeveloperPage(ctx: PageContext): string {
         `<tr><td><code>${v}</code></td><td><code>wallet_${v}</code></td><td><code>wallet.${v}</code></td></tr>`,
     )
     .join('');
-  return `<section class="panel" aria-labelledby="wp-v2-dev-h"><h2 id="wp-v2-dev-h">SDK, CLI, stdio &amp; remote OAuth PKCE parity</h2><p class="muted">No raw signing endpoints are exposed to SDK or MCP callers. Remote /v2/mcp enforces HTTPS TLS, OAuth 2.0 Authorization Code with S256 PKCE, resource audience, and short-lived scoped tokens.</p><table class="data-table"><thead><tr><th scope="col">SDK / CLI verb</th><th scope="col">MCP tool</th><th scope="col">OAuth Scope</th></tr></thead><tbody>${rows}</tbody></table><p>Example CLI: <code>warppact-v2 balance --network ${escapeHtml(ctx.genesis)} --org ${escapeHtml(ctx.org)} --account ${escapeHtml(ctx.selectedVaultAccount ?? '<56hex>')}</code></p></section>`;
+  return `<section class="panel" aria-labelledby="wp-v2-dev-h"><h2 id="wp-v2-dev-h">SDK, CLI, stdio &amp; remote OAuth PKCE parity</h2><p class="muted">No raw signing endpoints are exposed to SDK or MCP callers. Remote /v2/mcp enforces HTTPS TLS, OAuth 2.0 Authorization Code with S256 PKCE, resource audience, and short-lived scoped tokens.</p><table class="data-table"><thead><tr><th scope="col">SDK / CLI verb</th><th scope="col">MCP tool</th><th scope="col">OAuth Scope</th></tr></thead><tbody>${rows}</tbody></table><p>Example CLI (via <code>node off-chain/sdk/src/v2/cli.ts</code>): <code>warppact-v2 balance --network ${escapeHtml(ctx.genesis)} --org ${escapeHtml(ctx.org)} --account ${escapeHtml(ctx.selectedVaultAccount ?? '<56hex>')}</code></p></section>`;
 }
 
 function renderReportsPage(ctx: PageContext): string {
@@ -676,7 +684,10 @@ function renderSecurityPage(ctx: PageContext): string {
     `<div class="actions"><button type="button" id="wp-v2-recovery-build" class="secondary">Verify node &amp; build recovery plan (Gateway-Off)</button>${showWrite ? writeButton('wp-v2-recovery-execute', 'Sign & submit recovery via CIP-30', ctx, 'security') : ''}</div>`,
     `</form>`,
   ].join('');
-  return `<section class="panel" aria-labelledby="wp-v2-sec-h"><h2 id="wp-v2-sec-h">Independent gateway-off owner recovery &amp; emergency pause</h2><p>Owner exit never requires cooperation from an agent delegate or a hosted gateway. The local owner recovery workflow verifies deployment manifests against an independent read-only node and builds an unsigned Close, Withdraw, or Delayed Recovery envelope for CIP-30 or offline CLI approval.</p><pre class="hash">warppact-v2 recovery-plan --input ./recovery-input.json</pre><p><a id="wp-v2-local-recovery-link" href="${hrefV2({ version: 'v2', page: 'security', target: 'recovery-builder' })}" data-link="true">Open local recovery builder specification</a> ${policyLink}</p>${recoveryForm}${planHtml}${showWrite ? `<div class="actions">${writeButton('wp-v2-sec-pause', ctx.state?.paused ? 'Unpause vault' : 'Emergency pause vault', ctx, 'security')}${writeButton('wp-v2-sec-recover', 'Start 7-day recovery', ctx, 'security', true)}</div>` : ''}</section>`;
+  const securityActionNotice = ctx.vaultActionMessage
+    ? `<div class="notice info" id="wp-v2-vault-action-notice"><p>${escapeHtml(ctx.vaultActionMessage)}</p></div>`
+    : '';
+  return `<section class="panel" aria-labelledby="wp-v2-sec-h"><h2 id="wp-v2-sec-h">Independent gateway-off owner recovery &amp; emergency pause</h2><p>Owner exit never requires cooperation from an agent delegate or a hosted gateway. The local owner recovery workflow verifies deployment manifests against an independent read-only node and builds an unsigned Close, Withdraw, or Delayed Recovery envelope for CIP-30 or offline CLI approval.</p><pre class="hash">warppact-v2 recovery-plan --input ./recovery-input.json</pre><p class="muted">Source entrypoint: <code>node off-chain/sdk/src/v2/cli.ts recovery-plan --input ./recovery-input.json</code>.</p><p><a id="wp-v2-local-recovery-link" href="${hrefV2({ version: 'v2', page: 'security', target: 'recovery-builder' })}" data-link="true">Open local recovery builder specification</a> ${policyLink}</p>${securityActionNotice}${recoveryForm}${planHtml}${showWrite ? `<div class="actions">${writeButton('wp-v2-sec-pause', ctx.state?.paused ? 'Unpause vault' : 'Emergency pause vault', ctx, 'security')}${writeButton('wp-v2-sec-recover', 'Start 7-day recovery', ctx, 'security', true)}</div>` : ''}</section>${renderPendingZone(ctx)}`;
 }
 
 function renderSettingsPage(ctx: PageContext): string {

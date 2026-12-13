@@ -9,8 +9,12 @@ import { escapeHtml, type NetworkKind } from './explorer.ts';
 import {
   assembleOwnerSignedTxV2,
   buildOwnerUnsignedTxV2,
+  publishOwnerCoreScriptV2,
+  readOwnerVaultV2,
   type OwnerTxEngineRuntimeOptions,
+  type VaultManifestFields,
 } from './owner-tx.ts';
+import type { Scope } from '@warppact/contracts-v2';
 import { renderShellHtml, type PageContext } from './pages.ts';
 import { buildWebRecoveryPlan, WebRecoveryError, type WebRecoveryPlanInput } from './recovery.ts';
 import { hrefV2, parseRouteV2, titleV2, type AppRoute, type RouteV2Page } from './routes.ts';
@@ -33,6 +37,7 @@ export type WebServerV2Options = {
   readonly getInitialContext?: (route: RouteV2Page, req: IncomingMessage) => PageContext | Promise<PageContext>;
   readonly getBootstrapState?: (route: RouteV2Page) => {
     readonly initialContext?: Partial<PageContext>;
+    readonly initialRead?: unknown;
     readonly deploymentManifest?: unknown;
     readonly accountManifest?: unknown;
   } | null;
@@ -131,7 +136,7 @@ function defaultPageContext(opts: {
     role: 'owner',
     access: 'allowed',
     loadingState: 'ready',
-    confidence: 'confirmed',
+    confidence: 'unobserved',
     point: { slot: '0', block: '0'.repeat(64) },
     state: null,
     vaults: [],
@@ -579,8 +584,9 @@ export async function createWebConsoleServerV2(options: WebServerV2Options = {})
           apiConfigured: apiUrl !== null,
           gatewayConfigured: gatewayUrl !== null,
           merchantConfigured: merchantUrl !== null,
-          observerConfigured: observerUrl !== null,
-          nodeSubmitConfigured: nodeSubmitUrl !== null,
+          observerConfigured: observerUrl !== null || options.ownerTxRuntime?.provider !== undefined,
+          nodeSubmitConfigured:
+            nodeSubmitUrl !== null || typeof options.ownerTxRuntime?.provider?.submitTx === 'function',
         });
         return;
       }
@@ -622,13 +628,70 @@ export async function createWebConsoleServerV2(options: WebServerV2Options = {})
         return;
       }
 
+      const extractAuthHeader = (): string | undefined => {
+        if (typeof req.headers.authorization === 'string' && req.headers.authorization.trim()) {
+          return req.headers.authorization;
+        }
+        const cookieToken = parseCookie(req.headers.cookie, 'wp_v2_human');
+        return cookieToken ? `Bearer ${cookieToken}` : undefined;
+      };
+
+      const resolveVaultManifestFromApi = async (params: {
+        readonly scope: Scope;
+        readonly genesisHash: string;
+        readonly authorizationHeader?: string;
+      }): Promise<VaultManifestFields | null> => {
+        if (!apiUrl) return null;
+        const headers: Record<string, string> = { accept: 'application/json' };
+        if (params.authorizationHeader) {
+          headers.authorization = params.authorizationHeader;
+        }
+        try {
+          const upstreamPath = `/v2/${params.genesisHash}/orgs/${params.scope.org}/vaults?account=${encodeURIComponent(params.scope.account)}`;
+          const out = await forwardUpstream(apiUrl, upstreamPath, 'GET', headers);
+          if (out.status < 200 || out.status >= 300) {
+            return null;
+          }
+          const parsed = JSON.parse(Buffer.from(out.bytes).toString('utf8')) as {
+            readonly items?: ReadonlyArray<{ readonly account?: string; readonly manifest?: unknown }>;
+          };
+          const match = (parsed.items ?? []).find(
+            (item) => typeof item.account === 'string' && item.account.toLowerCase() === params.scope.account.toLowerCase(),
+          );
+          if (!match || !match.manifest || typeof match.manifest !== 'object') {
+            return null;
+          }
+          return match.manifest as VaultManifestFields;
+        } catch {
+          return null;
+        }
+      };
+
+      const mergedOwnerRuntime = (): OwnerTxEngineRuntimeOptions => ({
+        ...(options.ownerTxRuntime ?? {}),
+        network,
+        genesisHash: options.ownerTxRuntime?.genesisHash ?? genesis,
+        resolveVaultManifest:
+          options.ownerTxRuntime?.resolveVaultManifest ??
+          (apiUrl ? resolveVaultManifestFromApi : undefined),
+      });
+
+      if (method === 'POST' && path === '/v2/api/owner/tx/publish-script') {
+        const raw = await readBoundedRequestBody(req);
+        const body = parseJsonSafe(raw);
+        const published = await publishOwnerCoreScriptV2(body, mergedOwnerRuntime());
+        const serializable = JSON.parse(
+          JSON.stringify(published, (_k, v) => (typeof v === 'bigint' ? v.toString() : v)),
+        );
+        sendJson(res, 200, serializable);
+        return;
+      }
+
       if (method === 'POST' && path === '/v2/api/owner/tx/build') {
         const raw = await readBoundedRequestBody(req);
         const body = parseJsonSafe(raw);
-        const built = await buildOwnerUnsignedTxV2(body, {
-          ...(options.ownerTxRuntime ?? {}),
-          network,
-          genesisHash: options.ownerTxRuntime?.genesisHash ?? genesis,
+        const built = await buildOwnerUnsignedTxV2(body, mergedOwnerRuntime(), {
+          authorizationHeader: extractAuthHeader(),
         });
         const serializable = JSON.parse(
           JSON.stringify(built, (_k, v) => (typeof v === 'bigint' ? v.toString() : v)),
@@ -640,12 +703,18 @@ export async function createWebConsoleServerV2(options: WebServerV2Options = {})
       if (method === 'POST' && path === '/v2/api/owner/tx/assemble') {
         const raw = await readBoundedRequestBody(req);
         const body = parseJsonSafe(raw);
-        const assembled = await assembleOwnerSignedTxV2(body, {
-          ...(options.ownerTxRuntime ?? {}),
-          network,
-          genesisHash: options.ownerTxRuntime?.genesisHash ?? genesis,
-        });
+        const assembled = await assembleOwnerSignedTxV2(body, mergedOwnerRuntime());
         sendJson(res, 200, assembled);
+        return;
+      }
+
+      if (method === 'POST' && path === '/v2/api/owner/vault/read') {
+        const raw = await readBoundedRequestBody(req);
+        const body = parseJsonSafe(raw);
+        const vaultRead = await readOwnerVaultV2(body, mergedOwnerRuntime(), {
+          authorizationHeader: extractAuthHeader(),
+        });
+        sendJson(res, 200, vaultRead);
         return;
       }
 
@@ -754,19 +823,87 @@ export async function createWebConsoleServerV2(options: WebServerV2Options = {})
             'Observer interface is strictly read-only (C-INV-16)',
           );
         }
-        const out = await forwardUpstream(
-          observerUrl,
-          `${subPath}${url.search}`,
-          'GET',
-          { accept: 'application/json' },
-        );
-        sendBytes(
-          res,
-          out.status,
-          out.headers.get('content-type') ?? 'application/json; charset=utf-8',
-          out.bytes,
-        );
-        return;
+        if (observerUrl) {
+          const out = await forwardUpstream(
+            observerUrl,
+            `${subPath}${url.search}`,
+            'GET',
+            { accept: 'application/json' },
+          );
+          if (out.status !== 404 || !options.ownerTxRuntime?.provider) {
+            sendBytes(
+              res,
+              out.status,
+              out.headers.get('content-type') ?? 'application/json; charset=utf-8',
+              out.bytes,
+            );
+            return;
+          }
+        }
+        const provider = options.ownerTxRuntime?.provider;
+        if (!provider) {
+          const out = await forwardUpstream(
+            observerUrl,
+            `${subPath}${url.search}`,
+            'GET',
+            { accept: 'application/json' },
+          );
+          sendBytes(
+            res,
+            out.status,
+            out.headers.get('content-type') ?? 'application/json; charset=utf-8',
+            out.bytes,
+          );
+          return;
+        }
+        if (subPath === '/read') {
+          const netParam = (url.searchParams.get('network') ?? genesis).trim().toLowerCase();
+          const accountParam = (url.searchParams.get('account') ?? '').trim().toLowerCase();
+          const orgParam = (url.searchParams.get('org') ?? org).trim().toLowerCase();
+          if (!/^[a-f0-9]{56}$/.test(accountParam)) {
+            throw new HttpApiFailure('INVALID', false, null, 'account query parameter must be 56-hex script hash');
+          }
+          const result = await readOwnerVaultV2(
+            {
+              scope: {
+                network: netParam,
+                org: orgParam,
+                account: accountParam,
+                principal: orgParam,
+              },
+            },
+            mergedOwnerRuntime(),
+            { authorizationHeader: extractAuthHeader() },
+          );
+          if (!result.found || !result.read) {
+            throw new HttpApiFailure('ABSENT', false, null, 'Vault UTxO not found on ledger');
+          }
+          sendJson(res, 200, result.read);
+          return;
+        }
+        if (subPath === '/tip') {
+          const tip = await provider.getTip();
+          sendJson(res, 200, tip);
+          return;
+        }
+        const txObsMatch = /^\/tx\/([a-f0-9]{64})$/.exec(subPath);
+        if (txObsMatch) {
+          const obs = await provider.observeTx(txObsMatch[1]);
+          sendJson(res, 200, {
+            kind: obs.kind,
+            point: obs.point,
+            depth: obs.depth,
+            success: obs.validContract,
+            outputs: obs.outputs,
+          });
+          return;
+        }
+        if (subPath === '/health' || subPath === '/readiness') {
+          const h = await provider.health();
+          sendJson(res, h.ready ? 200 : 503, h);
+          return;
+        }
+        throw new HttpApiFailure('ABSENT', false, null, 'Observer route requires explicit query');
       }
 
       if (method === 'POST' && path === '/v2/api/node/submit') {
@@ -778,12 +915,27 @@ export async function createWebConsoleServerV2(options: WebServerV2Options = {})
         ) {
           throw new HttpApiFailure('INVALID', false, null, 'signedTxCborHex must be canonical hex');
         }
+        const cleanHex = body.signedTxCborHex.toLowerCase();
+        if (!nodeSubmitUrl && options.ownerTxRuntime?.provider?.submitTx) {
+          const subRes = await options.ownerTxRuntime.provider.submitTx(cleanHex);
+          if (subRes.outcome === 'ACKNOWLEDGED') {
+            sendJson(res, 200, { outcome: subRes.outcome, txId: subRes.txId ?? null });
+            return;
+          }
+          const code = subRes.outcome === 'REJECTED' ? 'POLICY' : 'UNKNOWN';
+          throw new HttpApiFailure(
+            code,
+            subRes.outcome !== 'REJECTED',
+            null,
+            subRes.diagnostic?.reason ?? `Node submit outcome: ${subRes.outcome}`,
+          );
+        }
         const out = await forwardUpstream(
           nodeSubmitUrl,
           '/submit',
           'POST',
           { accept: 'application/json', 'content-type': 'application/json' },
-          JSON.stringify({ signedTxCborHex: body.signedTxCborHex.toLowerCase() }),
+          JSON.stringify({ signedTxCborHex: cleanHex }),
         );
         sendBytes(
           res,
@@ -841,7 +993,11 @@ export async function createWebConsoleServerV2(options: WebServerV2Options = {})
         org,
         orgName,
         role: ctx.role,
+        gatewayConfigured: gatewayUrl !== null,
+        observerConfigured: observerUrl !== null || options.ownerTxRuntime?.provider !== undefined,
+        ownerTxConfigured: options.ownerTxRuntime !== undefined,
         ...(bootExtra?.initialContext ? { initialContext: bootExtra.initialContext } : {}),
+        ...(bootExtra?.initialRead ? { initialRead: bootExtra.initialRead } : {}),
         ...(bootExtra?.deploymentManifest
           ? { deploymentManifest: bootExtra.deploymentManifest }
           : {}),

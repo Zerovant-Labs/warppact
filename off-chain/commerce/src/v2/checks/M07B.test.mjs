@@ -1383,11 +1383,71 @@ test('C-BIZ-11, C-WP-16 & C-INV-15: direct M06B ADA/USDM + merchant-operated + c
   assert.deepEqual(holder.merchant.getDeliveredResource(moTerms.quoteId).resource, RESOURCE_BLOB);
 });
 
-test('C-V2-08: merchant-main.ts compose entrypoint boot, /health, secret loading, and graceful SIGTERM shutdown', async (t) => {
+test('C-V2-08: merchant-main.ts CLI entrypoint requires valid catalog, honest x402 availability, live quote, and real COSE auth', async (t) => {
   const h = createHarness(t);
   const secretPath = h.path('merchant_hmac_key.txt');
   writeFileSync(secretPath, 'ab'.repeat(32), { mode: 0o600 });
 
+  const payToActor = makeEphemeralKey();
+  const ownerActor = makeEphemeralKey();
+  const wrongOwnerActor = makeEphemeralKey();
+  const catalogPath = h.path('merchant-catalog.json');
+  writeFileSync(
+    catalogPath,
+    JSON.stringify([
+      {
+        path: '/paid/resource',
+        payTo: payToActor.address,
+        asset: ADA_ASSET,
+        amount: '2000000',
+        maxTimeoutSeconds: 120,
+        l1Confirmations: 1,
+        resource: {
+          mediaType: 'application/json',
+          bodyJson: { service: 'warppact-live-catalog-test', ok: true },
+        },
+      },
+    ]),
+  );
+
+  const vaultAccount = 'aa'.repeat(28);
+  const ownersPath = h.path('vault-owners.json');
+  writeFileSync(ownersPath, JSON.stringify({ [vaultAccount]: [ownerActor.keyHash] }));
+
+  // Negative: missing WARPPACT_CATALOG_FILE fails closed with INVALID.
+  await assert.rejects(
+    startMerchantMain({
+      env: {
+        NETWORK: 'preprod',
+        WARPPACT_GENESIS_HASH: PREPROD_GENESIS_HASH,
+        WARPPACT_MERCHANT_PORT: '0',
+        WARPPACT_MERCHANT_DATA_DIR: h.path('merchant-data-no-cat'),
+        WARPPACT_MERCHANT_HMAC_FILE: secretPath,
+        WARPPACT_ALLOW_LOOPBACK_HTTP: 'true',
+      },
+    }),
+    { code: 'INVALID' },
+  );
+
+  // Negative: malformed WARPPACT_CATALOG_FILE fails closed with INVALID.
+  const badCatalogPath = h.path('bad-catalog.json');
+  writeFileSync(badCatalogPath, '{not-json');
+  await assert.rejects(
+    startMerchantMain({
+      env: {
+        NETWORK: 'preprod',
+        WARPPACT_GENESIS_HASH: PREPROD_GENESIS_HASH,
+        WARPPACT_MERCHANT_PORT: '0',
+        WARPPACT_MERCHANT_DATA_DIR: h.path('merchant-data-bad-cat'),
+        WARPPACT_MERCHANT_HMAC_FILE: secretPath,
+        WARPPACT_CATALOG_FILE: badCatalogPath,
+        WARPPACT_ALLOW_LOOPBACK_HTTP: 'true',
+      },
+    }),
+    { code: 'INVALID' },
+  );
+
+  // Without facilitator configured, /health reports x402Available: false and quotes refuse cleanly.
   const dataDir = h.path('merchant-data');
   const runtime = await startMerchantMain({
     env: {
@@ -1397,6 +1457,7 @@ test('C-V2-08: merchant-main.ts compose entrypoint boot, /health, secret loading
       WARPPACT_MERCHANT_HOST: '127.0.0.1',
       WARPPACT_MERCHANT_DATA_DIR: dataDir,
       WARPPACT_MERCHANT_HMAC_FILE: secretPath,
+      WARPPACT_CATALOG_FILE: catalogPath,
       WARPPACT_ALLOW_LOOPBACK_HTTP: 'true',
     },
   });
@@ -1407,6 +1468,23 @@ test('C-V2-08: merchant-main.ts compose entrypoint boot, /health, secret loading
   const healthJson = await healthRes.json();
   assert.equal(healthJson.ok, true);
   assert.equal(healthJson.profile, 'x402-self-hosted');
+  assert.equal(healthJson.x402Available, false);
+  assert.match(healthJson.x402Reason ?? '', /unavailable|WARPPACT_FACILITATOR_URL/i);
+
+  const scopeVal = {
+    network: PREPROD_GENESIS_HASH,
+    org: '22222222-2222-4222-8222-222222222222',
+    account: vaultAccount,
+    principal: '77777777-7777-4777-8777-777777777777',
+  };
+  const x402UnavailableRes = await fetch(`${runtime.origin}/paid/resource`, {
+    method: 'GET',
+    headers: {
+      'idempotency-key': randomUUID(),
+      'x-warppact-scope': JSON.stringify(scopeVal),
+    },
+  });
+  assert.equal(x402UnavailableRes.status, 503);
 
   // Negative: missing secret file fails closed with AUTH.
   await assert.rejects(
@@ -1415,12 +1493,13 @@ test('C-V2-08: merchant-main.ts compose entrypoint boot, /health, secret loading
         NETWORK: 'preprod',
         WARPPACT_MERCHANT_PORT: '0',
         WARPPACT_MERCHANT_DATA_DIR: h.path('merchant-data-fail'),
+        WARPPACT_CATALOG_FILE: catalogPath,
       },
     }),
-    { code: 'AUTH' }
+    { code: 'AUTH' },
   );
 
-  // Spawn real merchant-main.ts process matching deploy/v2/compose.yaml.
+  // Spawn real merchant-main.ts subprocess matching deploy/v2/compose.yaml with ZERO injected JS objects.
   const subDataDir = h.path('merchant-sub-data');
   const child = spawn(
     process.execPath,
@@ -1433,12 +1512,15 @@ test('C-V2-08: merchant-main.ts compose entrypoint boot, /health, secret loading
         WARPPACT_GENESIS_HASH: PREPROD_GENESIS_HASH,
         WARPPACT_MERCHANT_PORT: '18084',
         WARPPACT_MERCHANT_HOST: '127.0.0.1',
+        WARPPACT_MERCHANT_PROFILE: 'merchant-operated',
         WARPPACT_MERCHANT_DATA_DIR: subDataDir,
         WARPPACT_MERCHANT_HMAC_FILE: secretPath,
+        WARPPACT_CATALOG_FILE: catalogPath,
+        WARPPACT_VAULT_OWNERS_FILE: ownersPath,
         WARPPACT_ALLOW_LOOPBACK_HTTP: 'true',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
-    }
+    },
   );
   h.track(() => {
     if (!child.killed && child.exitCode === null) {
@@ -1452,6 +1534,10 @@ test('C-V2-08: merchant-main.ts compose entrypoint boot, /health, secret loading
     try {
       const r = await fetch('http://127.0.0.1:18084/health');
       if (r.status === 200) {
+        const j = await r.json();
+        assert.equal(j.ok, true);
+        assert.equal(j.profile, 'merchant-operated');
+        assert.equal(j.x402Available, false);
         booted = true;
         break;
       }
@@ -1461,6 +1547,61 @@ test('C-V2-08: merchant-main.ts compose entrypoint boot, /health, secret loading
     await new Promise((r) => setTimeout(r, 150));
   }
   assert.equal(booted, true, 'merchant-main.ts should respond 200 on /health');
+
+  // Verify live quote loaded from WARPPACT_CATALOG_FILE works without injected catalog!
+  const quoteRes = await fetch('http://127.0.0.1:18084/paid/resource', {
+    method: 'GET',
+    headers: {
+      'idempotency-key': randomUUID(),
+      'x-warppact-scope': JSON.stringify(scopeVal),
+    },
+  });
+  assert.equal(quoteRes.status, 402);
+  const quoteBody = await quoteRes.json();
+  assert.equal(quoteBody.quote.requirements.amount, '2000000');
+  assert.equal(quoteBody.quote.requirements.payTo, payToActor.address);
+
+  // Verify real CIP-30 COSE signature check + vault owner resolution on spawned subprocess.
+  const cst = require('@meshsdk/core-cst');
+  await cst.Crypto.ready?.();
+  const pkcs8Owner = ownerActor.privateKey.export({ format: 'der', type: 'pkcs8' });
+  const rawSeedOwner = Buffer.from(pkcs8Owner.subarray(pkcs8Owner.length - 32)).toString('hex');
+  const cstSk = cst.Ed25519PrivateKey.fromNormalHex(rawSeedOwner);
+  const cstAddr = cst.Cardano.Address.fromBech32(ownerActor.address);
+
+  const chRes = await fetch('http://127.0.0.1:18084/owner/receipts/challenge', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ scope: scopeVal, ownerKeyHash: ownerActor.keyHash }),
+  });
+  assert.equal(chRes.status, 200);
+  const chData = await chRes.json();
+  const coseSig = cst.signData(chData.messageHex, { address: cstAddr, key: cstSk });
+
+  const listRes = await fetch('http://127.0.0.1:18084/owner/receipts', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      scope: scopeVal,
+      proof: {
+        scheme: 'cip30-cose',
+        nonce: chData.nonce,
+        coseKeyHex: coseSig.key,
+        coseSign1Hex: coseSig.signature,
+      },
+    }),
+  });
+  assert.equal(listRes.status, 200);
+  const listJson = await listRes.json();
+  assert.deepEqual(listJson.receipts, []);
+
+  // Negative: unauthorized key hash is rejected by owner resolver.
+  const badOwnerCh = await fetch('http://127.0.0.1:18084/owner/receipts/challenge', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ scope: scopeVal, ownerKeyHash: wrongOwnerActor.keyHash }),
+  });
+  assert.equal(badOwnerCh.status, 403);
 
   const exitPromise = new Promise((resolveExit) => {
     child.once('exit', (code, signal) => resolveExit({ code, signal }));

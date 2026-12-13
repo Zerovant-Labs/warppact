@@ -1,6 +1,6 @@
 import type { Read, Receipt } from '@warppact/contracts-v2';
 
-export type Confidence = Read['confidence'];
+export type Confidence = Read['confidence'] | 'unobserved';
 
 export type ReportProvenance = {
   readonly network: string;

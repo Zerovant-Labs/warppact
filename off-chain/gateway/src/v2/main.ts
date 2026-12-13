@@ -1,7 +1,7 @@
 // V2 Gateway live wiring and CLI entrypoint matching deploy/v2/compose.yaml.
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Engine, Organization, Policy, Point, Read, Scope } from '@warppact/contracts-v2';
 import {
@@ -13,6 +13,7 @@ import {
   DEFAULT_KOIOS_PREPROD_URL,
   DEMETER_BLOCKFROST_PREPROD_URL,
   PREPROD_ERA_PROFILE,
+  PREPROD_GENESIS_DIGEST,
   PREPROD_GENESIS_HASH,
   PREPROD_GENESIS_PARAMS,
   ProviderV2Error,
@@ -25,22 +26,29 @@ import {
   type ProviderAdapter,
   type ProviderNetwork,
 } from '../../../engine/src/v2/provider/index.ts';
-import { createLiveSettlementEngine } from '../../../engine/src/v2/settlement/index.ts';
+import {
+  createEd25519DigestSigner,
+  createLiveSettlementEngine,
+} from '../../../engine/src/v2/settlement/index.ts';
 import {
   OrgError,
   createOrganizationPort,
   createSqlitePgDriver,
   deriveAgentScope,
+  deriveHmacKeys,
   listVaults,
   type DbAdapter,
   type OrgPortOptions,
 } from '../../../org/src/base/index.ts';
+import { createLiveDelegatePool } from './delegate-pool.ts';
+import { decryptAndRegisterDelegateKeystore } from './keystore.ts';
+import { deriveSealingKeyFromSecretMaterial } from './seal-keystore.ts';
+import { createDbVaultScriptRegistry } from './vault-scripts.ts';
 import {
   GatewayFailure,
   createGatewayRuntimeV2,
   createIsolatedSignerAdapter,
   createSealedKeyCustody,
-  redactSecrets,
   type AuthenticatedCaller,
   type CallerAuthPort,
   type GatewayRuntimeV2,
@@ -480,13 +488,6 @@ export function loadSecretFile(filePath: string): string {
   }
 }
 
-function deriveSealingKeyFromSecret(secret: string): Buffer {
-  if (/^[a-f0-9]{64}$/i.test(secret)) {
-    return Buffer.from(secret, 'hex');
-  }
-  return createHash('sha256').update(secret, 'utf8').digest();
-}
-
 export type GatewayLiveRuntimeOptions = {
   readonly env?: NodeJS.ProcessEnv;
   readonly engine: Engine;
@@ -509,7 +510,7 @@ export async function startGatewayMain(options: GatewayLiveRuntimeOptions): Prom
   let sealingKey = options.sealingKey;
   if (!sealingKey) {
     if (cfg.sealingKeyFile) {
-      sealingKey = deriveSealingKeyFromSecret(loadSecretFile(cfg.sealingKeyFile));
+      sealingKey = deriveSealingKeyFromSecretMaterial(loadSecretFile(cfg.sealingKeyFile));
     } else if (options.allowEphemeralSealingKey) {
       sealingKey = randomBytes(32);
     } else {
@@ -585,155 +586,237 @@ export async function startGatewayCli(options: {
   mkdirSync(cfg.sqliteDir, { recursive: true });
 
   const sealingKey = cfg.sealingKeyFile
-    ? deriveSealingKeyFromSecret(loadSecretFile(cfg.sealingKeyFile))
+    ? deriveSealingKeyFromSecretMaterial(loadSecretFile(cfg.sealingKeyFile))
     : cfg.allowEphemeralSealingKey
       ? randomBytes(32)
       : (() => {
           throw new GatewayFailure('AUTH', null, false);
         })();
 
-  const orgMaterial = cfg.authHmacFile
-    ? Buffer.from(loadSecretFile(cfg.authHmacFile), 'utf8')
-    : sealingKey;
-  const pepper = new Uint8Array(
-    createHash('sha256').update(orgMaterial).update(':gateway-credential-pepper-v2').digest()
-  );
-  const cursorKey = new Uint8Array(
-    createHash('sha256').update(orgMaterial).update(':gateway-cursor-key-v2').digest()
-  );
-
-  const orgDb = createSqlitePgDriver({
-    path: cfg.apiSqlitePath ?? join(cfg.sqliteDir, 'organization.sqlite'),
-  });
-  const orgPorts = createM08BOrgPorts({
-    db: orgDb,
-    pepper,
-    cursorKey,
-    requireProvisionedCredential: true,
-  });
-
-  let providerKey: string | undefined = env.BLOCKFROST_PROJECT_ID?.trim() || undefined;
-  if (!providerKey && cfg.providerKeyFile) {
-    providerKey = loadSecretFile(cfg.providerKeyFile);
+  if (!cfg.authHmacFile) {
+    sealingKey.fill(0);
+    throw new GatewayFailure('AUTH', null, false);
+  }
+  if (!cfg.apiSqlitePath) {
+    sealingKey.fill(0);
+    throw new GatewayFailure('INVALID', null, false);
+  }
+  if (!cfg.delegateKeyFile) {
+    sealingKey.fill(0);
+    throw new GatewayFailure('AUTH', null, false);
   }
 
-  let engine: Engine;
-  let independentObserver: Pick<Engine, 'read' | 'observe'> | null = null;
-  let readinessCheck: () => Promise<{ readonly ready: boolean; readonly reason?: string }>;
+  let derivedKeys: ReturnType<typeof deriveHmacKeys>;
+  try {
+    derivedKeys = deriveHmacKeys(loadSecretFile(cfg.authHmacFile));
+  } catch (err) {
+    sealingKey.fill(0);
+    throw err;
+  }
+  const { credentialPepper: pepper, cursorKey } = derivedKeys;
+  const expectedScopeNetwork =
+    cfg.network === 'preprod' ? PREPROD_GENESIS_DIGEST : '11'.repeat(32);
 
-  if (cfg.network === 'preprod') {
-    const hasOgmiosKupo = Boolean(cfg.ogmiosUrl && cfg.kupoUrl);
-    const hasBlockfrost = Boolean(
-      providerKey && (cfg.providerProfile.includes('blockfrost') || cfg.blockfrostUrl)
-    );
-    const hasDualSource = hasOgmiosKupo || hasBlockfrost;
+  const custody = createSealedKeyCustody(sealingKey);
+  const orgDb = createSqlitePgDriver({ path: cfg.apiSqlitePath });
 
-    if (hasDualSource) {
-      const profileCfg: PreprodProviderProfileConfig = {
-        koios: {
+  try {
+    decryptAndRegisterDelegateKeystore({
+      filePath: cfg.delegateKeyFile,
+      sealingKey,
+      custody,
+      expectedNetwork: expectedScopeNetwork,
+    });
+
+    const orgPorts = createM08BOrgPorts({
+      db: orgDb,
+      pepper,
+      cursorKey,
+      requireProvisionedCredential: true,
+    });
+
+    let providerKey: string | undefined = env.BLOCKFROST_PROJECT_ID?.trim() || undefined;
+    if (!providerKey && cfg.providerKeyFile) {
+      providerKey = loadSecretFile(cfg.providerKeyFile);
+    }
+    const koiosTokenFile = env.WARPPACT_KOIOS_TOKEN_FILE?.trim();
+    const koiosToken =
+      (koiosTokenFile ? loadSecretFile(koiosTokenFile) : env.WARPPACT_KOIOS_TOKEN?.trim()) || undefined;
+
+    let engine: Engine;
+    let signer: SignerPort;
+    let independentObserver: Pick<Engine, 'read' | 'observe'> | null = null;
+    let readinessCheck: () => Promise<{ readonly ready: boolean; readonly reason?: string }>;
+
+    if (cfg.network === 'preprod') {
+      const hasOgmiosKupo = Boolean(cfg.ogmiosUrl && cfg.kupoUrl);
+      const wantsBlockfrost = cfg.providerProfile.includes('blockfrost') || Boolean(cfg.blockfrostUrl);
+      const hasBlockfrost = Boolean(providerKey && wantsBlockfrost);
+      const hasDualSource = hasOgmiosKupo || hasBlockfrost;
+
+      if (cfg.providerProfile.includes('blockfrost') && !hasBlockfrost && !hasOgmiosKupo) {
+        throw new GatewayFailure('AUTH', null, false);
+      }
+
+      if (hasDualSource) {
+        const profileCfg: PreprodProviderProfileConfig = {
+          koios: {
+            baseUrl: cfg.koiosUrl ?? DEFAULT_KOIOS_PREPROD_URL,
+            bearerToken: koiosToken,
+          },
+          ...(hasBlockfrost
+            ? {
+                blockfrost: {
+                  baseUrl: cfg.blockfrostUrl ?? DEMETER_BLOCKFROST_PREPROD_URL,
+                  projectId: providerKey,
+                },
+              }
+            : {}),
+          ...(hasOgmiosKupo
+            ? {
+                ogmiosKupo: {
+                  ogmiosUrl: cfg.ogmiosUrl!,
+                  kupoUrl: cfg.kupoUrl!,
+                },
+              }
+            : {}),
+          minConfirmations: String(cfg.minConfirmBlocks),
+        };
+        const runtime = createPreprodProviderRuntime(profileCfg);
+        const vaultScripts = createDbVaultScriptRegistry({
+          db: orgDb,
+          network: 'preprod',
+          expectedGenesisHash: cfg.genesisHash,
+          expectedGenesisDigest: expectedScopeNetwork,
+          dual: runtime.dual,
+        });
+        const delegatePool = createLiveDelegatePool({
+          network: 'preprod',
+          dual: runtime.dual,
+        });
+        const settlement = createLiveSettlementEngine({
+          network: 'preprod',
+          genesisHash: cfg.genesisHash,
+          genesisDigest: expectedScopeNetwork,
+          genesis: PREPROD_GENESIS_PARAMS,
+          era: PREPROD_ERA_PROFILE,
+          provider: runtime.primary,
+          dual: runtime.dual,
+          scripts: vaultScripts,
+          delegatePool,
+        });
+        engine = settlement.engine;
+        signer = createIsolatedSignerAdapter({
+          custody,
+          expectedNetwork: expectedScopeNetwork,
+          signWithKey: (_scope, keyBytes, draft) =>
+            settlement.engine.signDraft(draft, {
+              role: 'delegate',
+              signer: createEd25519DigestSigner(keyBytes),
+            }),
+        });
+        const obsPort = attachObserverPorts(
+          runtime.dual,
+          runtime.readiness,
+          (s) => engine.read(s),
+          () => BigInt(Date.now()),
+        );
+        independentObserver = obsPort.independentObserver;
+        readinessCheck = obsPort.readinessCheck;
+      } else {
+        const koiosAdapter = createKoiosV2Adapter({
+          name: 'koios-preprod',
+          role: 'observer',
+          network: 'preprod',
           baseUrl: cfg.koiosUrl ?? DEFAULT_KOIOS_PREPROD_URL,
-          bearerToken: cfg.providerProfile === 'koios-preprod' ? providerKey : undefined,
-        },
-        ...(hasBlockfrost
-          ? {
-              blockfrost: {
-                baseUrl: cfg.blockfrostUrl ?? DEMETER_BLOCKFROST_PREPROD_URL,
-                projectId: providerKey,
-              },
-            }
-          : {}),
-        ...(hasOgmiosKupo
-          ? {
-              ogmiosKupo: {
-                ogmiosUrl: cfg.ogmiosUrl!,
-                kupoUrl: cfg.kupoUrl!,
-              },
-            }
-          : {}),
-        minConfirmations: String(cfg.minConfirmBlocks),
-      };
-      const runtime = createPreprodProviderRuntime(profileCfg);
-      const settlement = createLiveSettlementEngine({
-        network: 'preprod',
-        genesisHash: cfg.genesisHash,
-        genesis: PREPROD_GENESIS_PARAMS,
-        era: PREPROD_ERA_PROFILE,
-        provider: runtime.primary,
-        dual: runtime.dual,
-      });
-      engine = settlement.engine;
-      const obsPort = attachObserverPorts(
-        runtime.dual,
-        runtime.readiness,
-        (s) => engine.read(s),
-        () => BigInt(Date.now())
-      );
-      independentObserver = obsPort.independentObserver;
-      readinessCheck = obsPort.readinessCheck;
+          bearerToken: koiosToken,
+          genesisHash: PREPROD_GENESIS_HASH,
+          genesis: PREPROD_GENESIS_PARAMS,
+          era: PREPROD_ERA_PROFILE,
+        });
+        const vaultScripts = createDbVaultScriptRegistry({
+          db: orgDb,
+          network: 'preprod',
+          expectedGenesisHash: cfg.genesisHash,
+          expectedGenesisDigest: expectedScopeNetwork,
+          provider: koiosAdapter,
+        });
+        const settlement = createLiveSettlementEngine({
+          network: 'preprod',
+          genesisHash: cfg.genesisHash,
+          genesisDigest: expectedScopeNetwork,
+          genesis: PREPROD_GENESIS_PARAMS,
+          era: PREPROD_ERA_PROFILE,
+          provider: koiosAdapter,
+          scripts: vaultScripts,
+        });
+        const refuseSingleSourceWrite = () => {
+          throw new GatewayFailure('STALE', null, true);
+        };
+        engine = {
+          read: (s) => settlement.engine.read(s),
+          observe: (tx) => settlement.engine.observe(tx),
+          async build() {
+            return refuseSingleSourceWrite();
+          },
+          async submit() {
+            return refuseSingleSourceWrite();
+          },
+        };
+        signer = createIsolatedSignerAdapter({
+          custody,
+          expectedNetwork: expectedScopeNetwork,
+          signWithKey: () => refuseSingleSourceWrite(),
+        });
+        readinessCheck = async () => ({
+          ready: false,
+          reason: 'SINGLE_SOURCE_READ_ONLY',
+        });
+      }
     } else {
-      const koiosAdapter = createKoiosV2Adapter({
-        name: 'koios-preprod',
-        role: 'observer',
-        network: 'preprod',
-        baseUrl: cfg.koiosUrl ?? DEFAULT_KOIOS_PREPROD_URL,
-        bearerToken: cfg.providerProfile === 'koios-preprod' ? providerKey : undefined,
-        genesisHash: PREPROD_GENESIS_HASH,
-        genesis: PREPROD_GENESIS_PARAMS,
-        era: PREPROD_ERA_PROFILE,
+      const devnetUnavailable = () => {
+        throw new GatewayFailure('UNKNOWN', null, true);
+      };
+      engine = {
+        async read() {
+          return devnetUnavailable();
+        },
+        async build() {
+          return devnetUnavailable();
+        },
+        async submit() {
+          return devnetUnavailable();
+        },
+        async observe() {
+          return devnetUnavailable();
+        },
+      };
+      signer = createIsolatedSignerAdapter({
+        custody,
+        expectedNetwork: expectedScopeNetwork,
+        signWithKey: () => devnetUnavailable(),
       });
-      const settlement = createLiveSettlementEngine({
-        network: 'preprod',
-        genesisHash: cfg.genesisHash,
-        genesis: PREPROD_GENESIS_PARAMS,
-        era: PREPROD_ERA_PROFILE,
-        provider: koiosAdapter,
-      });
-      engine = settlement.engine;
       readinessCheck = async () => ({
-        ready: true,
-        reason: 'SINGLE_OBSERVER_READ_ONLY',
+        ready: false,
+        reason: 'DEVNET_PROVIDER_UNCONFIGURED',
       });
     }
-  } else {
-    const devnetUnavailable = () => {
-      throw new GatewayFailure('UNKNOWN', null, true);
-    };
-    engine = {
-      async read() {
-        return devnetUnavailable();
-      },
-      async build() {
-        return devnetUnavailable();
-      },
-      async submit() {
-        return devnetUnavailable();
-      },
-      async observe() {
-        return devnetUnavailable();
-      },
-    };
-    readinessCheck = async () => ({
-      ready: true,
-      reason: 'DEVNET_PROVIDER_UNCONFIGURED',
-    });
-  }
 
-  const allowedHosts = Array.from(
-    new Set([
-      '127.0.0.1',
-      'localhost',
-      'gateway',
-      ...(cfg.port > 0 ? [`127.0.0.1:${cfg.port}`, `localhost:${cfg.port}`, `gateway:${cfg.port}`] : []),
-      ...cfg.allowedHosts,
-    ])
-  );
+    const allowedHosts = Array.from(
+      new Set([
+        '127.0.0.1',
+        'localhost',
+        'gateway',
+        ...(cfg.port > 0 ? [`127.0.0.1:${cfg.port}`, `localhost:${cfg.port}`, `gateway:${cfg.port}`] : []),
+        ...cfg.allowedHosts,
+      ]),
+    );
 
-  let runtime: GatewayRuntimeV2;
-  try {
-    runtime = await startGatewayMain({
+    const runtime = await startGatewayMain({
       env,
       sealingKey,
       engine,
+      signer,
       organization: orgPorts.organization,
       independentObserver,
       readinessCheck,
@@ -744,7 +827,29 @@ export async function startGatewayCli(options: {
       },
       onSignalShutdown: options.onSignalShutdown,
     });
+
+    const closeRuntime = runtime.close.bind(runtime);
+    return {
+      gateway: runtime.gateway,
+      http: runtime.http,
+      config: cfg,
+      async close() {
+        try {
+          await closeRuntime();
+        } finally {
+          custody.close();
+          sealingKey.fill(0);
+          try {
+            (orgDb as { raw?: { close(): void } }).raw?.close();
+          } catch {
+            // Ignore close error on cleanup.
+          }
+        }
+      },
+    };
   } catch (err) {
+    custody.close();
+    sealingKey.fill(0);
     try {
       (orgDb as { raw?: { close(): void } }).raw?.close();
     } catch {
@@ -752,24 +857,6 @@ export async function startGatewayCli(options: {
     }
     throw err;
   }
-
-  const closeRuntime = runtime.close.bind(runtime);
-  return {
-    gateway: runtime.gateway,
-    http: runtime.http,
-    config: cfg,
-    async close() {
-      try {
-        await closeRuntime();
-      } finally {
-        try {
-          (orgDb as { raw?: { close(): void } }).raw?.close();
-        } catch {
-          // Ignore close error on cleanup.
-        }
-      }
-    },
-  };
 }
 
 function isMainEntrypoint(): boolean {

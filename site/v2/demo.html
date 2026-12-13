@@ -63,7 +63,7 @@
 
     <section class="panel" aria-labelledby="demo-timeline-h">
       <h2 id="demo-timeline-h">Recorded Lifecycle Sequence &amp; V1 Isolation</h2>
-      <p class="muted">Synthetic V2 trace demonstrates V2 marker <code>575032</code> and 3-parameter initialization (<code>genesis32</code>, <code>seed</code>, <code>initialOwnersHash32</code>), kept strictly separate from legacy V1 accounts (<code>E07-D</code> and <code>E02-P</code>, marker <code>5750</code>). Full fixture file: <a href="assets/replay-trace.json">assets/replay-trace.json</a>.</p>
+      <p class="muted">Synthetic V2 trace demonstrates V2 marker <code>575032</code> and 3-parameter initialization (<code>genesis32</code>, <code>seed</code>, <code>initialOwnersHash32</code>), kept strictly separate from legacy V1 accounts (<code>E07-D</code> and <code>E02-P</code>, marker <code>5750</code>). Full fixture file: <a href="assets/replay-trace.json">assets/replay-trace.json</a>. Live Preprod x402 facilitator settlement currently reports <code>INCOMPLETE</code> (<code>x402Available: false</code>) when <code>WARPPACT_FACILITATOR_URL</code> is unset, falling back to direct ADA settlement.</p>
       <ol>
         <li><strong>Create &amp; Fund Vault:</strong> Owner establishes marker 575032 script UTxO with 100.000000 ADA principal and 5.000000 ADA reserve.</li>
         <li><strong>Grant Restricted Policy:</strong> 25.000000 ADA lifetime budget, 5.000000 ADA single cap, 25 bps opt-in settlement fee.</li>

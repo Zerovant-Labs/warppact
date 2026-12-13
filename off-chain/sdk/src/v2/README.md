@@ -2,7 +2,7 @@
 
 Typed client, CLI and MCP server for the V2 gateway. All three expose the same seven wallet verbs and hold one scoped agent token. None of them holds a signing key: an agent can ask for a payment, the gateway signs with the delegate key, and the vault contract decides.
 
-Needs Node 22.22.0 (pinned in the root `package.json`), which runs the TypeScript sources directly. There is no build step: run `npm ci` in the repository root.
+Needs Node 22.22.0 (pinned in the root `package.json`), which runs the TypeScript sources directly. Install workspace packages with `npm ci --ignore-scripts` in the repository root; if invoking off-chain builders or validators (for example `recovery-plan` against `v2/core`), run `(cd on-chain && aiken build)` and `npm run build` first so `on-chain/plutus.json` and workspace builds exist.
 
 ## Connection
 
