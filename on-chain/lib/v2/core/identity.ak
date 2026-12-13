@@ -16,6 +16,7 @@ use cardano/transaction.{
 }
 use aiken/primitive/bytearray
 use v2/core/composition
+use v2/core/policy_bridge
 use v2/core/types.{
   Close, SpendEnvelope, VaultState, ada_asset, is_hash32, is_uint,
   is_well_formed_state, marker_name, owners_hash,
@@ -68,10 +69,46 @@ pub fn expected_value(h: PolicyId, d: VaultState) -> Assets {
   )
 }
 
-/// Authenticate an on-chain vault UTxO of instance `h`:
-/// unstaked script address, library-resolved singleton marker #"575032",
-/// no reference script, well-formed inline VaultState, ADA balance present,
+/// Verify an already-decoded VaultState against an on-chain vault UTxO of
+/// instance `h`: unstaked script address, library-resolved singleton marker
+/// #"575032", no reference script, matching inline datum, ADA balance present,
 /// no balance entry under own marker policy, and exact value multiset match.
+pub fn check_account_output(
+  output: Output,
+  h: PolicyId,
+  d: VaultState,
+) -> Bool {
+  expect output.address == account_address(h)
+  expect composition.resolve_marker_nft(output, h) == Some(marker_name)
+  expect None = output.reference_script
+  let raw_d: Data = d
+  expect output.datum == InlineDatum(raw_d)
+  expect list.all(d.balances, fn(b) { b.asset.policy != h })
+  expect list.any(d.balances, fn(b) { b.asset == ada_asset })
+  expect output.value == expected_value(h, d)
+  True
+}
+
+/// Verify a continuing vault successor output against an already-constructed
+/// expected VaultState (skips redundant Data->VaultState decode and full
+/// well-formedness re-traversal while keeping identical address/marker/datum/
+/// value authenticity checks).
+pub fn check_successor_output(
+  output: Output,
+  h: PolicyId,
+  expected: VaultState,
+) -> Bool {
+  expect output.address == account_address(h)
+  expect composition.resolve_marker_nft(output, h) == Some(marker_name)
+  expect None = output.reference_script
+  let raw_d: Data = expected
+  and {
+    output.datum == InlineDatum(raw_d),
+    output.value == expected_value(h, expected),
+  }
+}
+
+/// Authenticate and decode an on-chain vault UTxO of instance `h`.
 pub fn account_state(output: Output, h: PolicyId) -> VaultState {
   expect output.address == account_address(h)
   expect composition.resolve_marker_nft(output, h) == Some(marker_name)
@@ -164,6 +201,7 @@ pub fn validate_create(
     (d.counters == [])?,
     (d.pending == None)?,
     list.all(d.balances, fn(b) { b.accrued == 0 })?,
+    policy_bridge.validate_create_state(d)?,
     composition.check_no_hidden_outflows(tx)?,
     (tx.withdrawals == [])?,
   }

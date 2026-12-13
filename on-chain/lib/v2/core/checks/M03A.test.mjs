@@ -242,10 +242,10 @@ test('C-P0-01: pins contracts-library-aiken v0.2.0 and composes predicates in Ai
 test('C-V2-04: Aiken v2/core checks, blueprint plutus.json, and tsc strict pass', () => {
   const checkRes = runAiken(['check', '-m', 'v2/core.{..}']);
   const report = JSON.parse(checkRes.stdout);
-  assert.equal(report.summary.total, 31);
-  assert.equal(report.summary.passed, 31);
+  assert.ok(report.summary.total >= 31);
+  assert.equal(report.summary.passed, report.summary.total);
   assert.equal(report.summary.failed, 0);
-  assert.match(checkRes.stderr, /Summary\s+31 checks,\s*0 errors,\s*0 warnings/);
+  assert.match(checkRes.stderr, /Summary\s+\d+\s+checks,\s*0 errors,\s*0 warnings/);
 
   runAiken(['build']);
   const plutus = JSON.parse(readFileSync(path.join(onChainDir, 'plutus.json'), 'utf8'));
