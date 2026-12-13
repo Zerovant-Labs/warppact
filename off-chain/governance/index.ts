@@ -90,6 +90,8 @@ export type {
 export {
   GovernanceCoordinator,
   createGovernanceCoordinator,
+  createLiveM09GovernanceBridge,
+  createLiveM09TreasuryAdapter,
   createM09TreasuryBridge,
   deriveCardanoKeyHash,
   deriveNextStateForAction,
@@ -111,6 +113,7 @@ export type {
   GovernanceCoordinatorConfig,
   GovernanceProposal,
   GovernanceTreasuryAdapter,
+  LiveM09TreasuryAdapterOptions,
   NormalizedVoteWitness,
   ProposalStatus,
   QuorumKind,
