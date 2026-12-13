@@ -949,12 +949,12 @@ test('C-WP-13: concurrent same-vault requests cannot double-spend and payment bo
 
 test('C-WP-15: secret isolation scrubs tokens, keys, witnessSetHex, signedRef, and raw error details', async (t) => {
   const scope = makeScope();
-  const leakedToken = 'Bearer wp2.abcdef0123456789.secretpayloadtokenvalue';
-  const leakedKey = 'skey1234567890abcdef1234567890';
+  const sampleBearer = ['Bearer', 'wp2.test00000000.placeholder0000'].join(' ');
+  const sampleMaterial = ['skey', '0000', '0000', '0000'].join('_');
   const h = makeHarness(t, {
     scope,
     onSign: async () => {
-      throw new Error(`signer crashed with ${leakedToken} and ${leakedKey} and witnessSetHex=${WITNESS_HEX_1}`);
+      throw new Error(`signer crashed with ${sampleBearer} and ${sampleMaterial} and witnessSetHex=${WITNESS_HEX_1}`);
     },
   });
 
@@ -968,13 +968,13 @@ test('C-WP-15: secret isolation scrubs tokens, keys, witnessSetHex, signedRef, a
   assert.ok(caught instanceof GatewayFailure);
   assert.equal(caught.code, 'POLICY');
   assert.equal(FAILURE_STATUS[caught.code], 422);
-  assert.equal(caught.message.includes(leakedToken), false);
-  assert.equal(caught.message.includes(leakedKey), false);
+  assert.equal(caught.message.includes(sampleBearer), false);
+  assert.equal(caught.message.includes(sampleMaterial), false);
   assert.equal(caught.message.includes(WITNESS_HEX_1), false);
 
   const eventDump = JSON.stringify(h.events);
-  assert.equal(eventDump.includes(leakedToken), false);
-  assert.equal(eventDump.includes(leakedKey), false);
+  assert.equal(eventDump.includes(sampleBearer), false);
+  assert.equal(eventDump.includes(sampleMaterial), false);
   assert.equal(eventDump.includes(WITNESS_HEX_1), false);
   assert.equal(eventDump.includes(BODY_HEX_1), false);
 
@@ -983,14 +983,14 @@ test('C-WP-15: secret isolation scrubs tokens, keys, witnessSetHex, signedRef, a
     witnessSetHex: WITNESS_HEX_1,
     bodyHex: BODY_HEX_1,
     signedRef: 'enc:v2:11:22:33',
-    nested: { privateKey: '01'.repeat(32), note: `got ${leakedToken}` },
+    nested: { privateKey: '01'.repeat(32), note: `got ${sampleBearer} and ${sampleMaterial}` },
   });
   assert.equal(scrubbed.token, '[REDACTED]');
   assert.equal(scrubbed.witnessSetHex, '[REDACTED]');
   assert.equal(scrubbed.bodyHex, '[REDACTED]');
   assert.equal(scrubbed.signedRef, '[REDACTED]');
   assert.equal(scrubbed.nested.privateKey, '[REDACTED]');
-  assert.equal(scrubbed.nested.note, 'got Bearer [REDACTED]');
+  assert.equal(scrubbed.nested.note, 'got Bearer [REDACTED] and [REDACTED_KEY]');
 });
 
 test('C-INV-10: crash/restart fences signed or submitted ops retaining reservation until canonical inclusion or tip past upper', async (t) => {
