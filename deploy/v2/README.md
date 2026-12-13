@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-1. Copy `.env.example` to `.env` and set `NETWORK=preprod`, `WARPPACT_GENESIS_HASH` (verified 64-char Preprod Shelley genesis digest), and `WARPPACT_PROVIDER_PROFILE`.
+1. Copy `.env.example` to `.env` and set `NETWORK=preprod`, `WARPPACT_GENESIS_HASH` (`162d29c4e1cf6b8a84f2d692e67a3ac6bc7851bc3e6e4afe64d15778bed8bd86` for Preprod), `WARPPACT_PROVIDER_PROFILE`, and `WARPPACT_BLOCKFROST_URL` matching your API key (`https://cardano-preprod.blockfrost.io/api/v0` or Demeter `/api/v0`).
 2. Create local secret files inside `./secrets/` (outside git tracking, strict permissions, never committed):
    - `pg_password.txt` (PostgreSQL role password for future PG container bootstrap; readable by UID `70` for `postgres` and UID `1000` for `observer`/`api`)
    - `provider_api_key.txt` (Cardano provider API credential; readable by UID `1000` for `observer`/`gateway`/`web`)
@@ -11,7 +11,8 @@
    - `gateway_sealing_key.txt` (32-byte AES-256-GCM sealing key for SQLite `signed_ref`; readable only by UID `1000` on `gateway`)
    - `merchant_hmac_key.txt` (merchant HMAC verification secret; readable only by UID `1000` on `merchant`)
 3. Owner keys never enter container secret mounts. Owner signing executes in the browser via CIP-30 or offline via the local owner recovery CLI.
-4. Set `WARPPACT_GUARD_REF` in `.env` to the deployed `v2/guard` reference script UTxO (`txHash#index`) before building `Create` or `Configure` transactions on Preprod. Image digests in `compose.yaml` are pinned to exact `@sha256:...` digests for `postgres:16.8-alpine`, `node:22.22.0-alpine`, and `nginx:1.27.4-alpine`.
+4. Publish and register `v2/guard` once on Preprod (`buildDeployScriptTx` with `loadCoreGuard()` + `buildRegisterGuardTx` in `on-chain/lib/v2/core/tx-builder.ts`) and set `WARPPACT_GUARD_REF` in `.env` to that unspent reference script UTxO (`txHash#index`) before building `Create` or `Configure` transactions on Preprod. Also verify `WARPPACT_CATALOG_FILE` (default `./merchant-catalog.json` inside `deploy/v2/`). Digest-pinned images in `compose.yaml` use exact `@sha256:...` digests for `postgres:16.8-alpine`, `node:22.22.0-alpine`, and `nginx:1.27.4-alpine`.
+5. Compile the Aiken blueprint (`on-chain/plutus.json` is gitignored and read by `tx-builder.ts` at runtime): `(cd on-chain && aiken build)`.
 
 ## Clean Checkout Verification and Start
 
@@ -21,10 +22,11 @@ Validate Compose syntax and non-root volume prep first:
 docker compose -f deploy/v2/compose.yaml config --quiet
 ```
 
-When starting the full integrated runtime after Wave B (`M05B`/`M06B`/`M07B`/`M08B`/`M13B` service entrypoints wired):
+When starting the full integrated runtime:
 
 ```sh
-npm ci
+npm ci --ignore-scripts
+(cd on-chain && aiken build)
 npm run build:v2
 docker compose -f deploy/v2/compose.yaml up -d --wait
 ```
@@ -57,4 +59,4 @@ On ledger/projection mismatch:
 1. Pause gateway queues immediately (`SUSPEND` / stop new executions) and preserve `api_data` and `gateway_sqlite` SQLite snapshots as evidence.
 2. Reconcile directly against an independent synced Cardano node.
 3. Revert only the application container image digest with a compatible database schema; never restore stale signing state.
-4. For gateway-off owner exit without backend services, run `warppact-v2 recovery-plan --input ./recovery-input.json` against an independent node readback.
+4. For gateway-off owner exit without backend services, run `warppact-v2 recovery-plan --input ./recovery-input.json` (invoked directly in this repository via `node off-chain/sdk/src/v2/cli.ts recovery-plan --input ./recovery-input.json`) against an independent node readback.
