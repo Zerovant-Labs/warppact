@@ -77,6 +77,8 @@ import {
 } from './coin-select.ts';
 import {
   computeValidityWindow,
+  createLiveCoreCodec,
+  createLivePolicyEvaluator,
   createSettlementEvaluator,
   encodeActionCbor,
   encodeEnvelopeCbor,
@@ -143,6 +145,7 @@ const ALLOWED_TX_BODY_KEYS = new Set([
   'collateral_return',
   'total_collateral',
   'network_id',
+  'reference_inputs',
 ]);
 
 export type DelegatePoolSupply = {
@@ -176,10 +179,11 @@ export type SettlementEngineConfig = {
   readonly era: EraParameters;
   readonly provider: ProviderAdapter;
   readonly dual?: ReturnType<typeof createDualObserverProvider> | null;
-  readonly core: CoreCodec;
-  readonly policy: PolicyEvaluator;
+  readonly core?: CoreCodec;
+  readonly policy?: PolicyEvaluator;
   readonly scripts: VaultScriptRegistry;
   readonly assets: AssetRegistry;
+  readonly referenceScriptUtxo?: ProviderUtxo;
   readonly delegatePool?: DelegateFundingProvider;
   readonly evaluator?: TxBuilderOptions['evaluator'];
   readonly defaultScope?: Scope;
@@ -198,6 +202,7 @@ export type BuildPayOptions = {
   readonly delegateFunds?: DelegatePoolSupply;
   readonly approvalSignerKeyHashes?: readonly string[];
   readonly forceApproval?: boolean;
+  readonly referenceScriptUtxo?: ProviderUtxo;
 };
 
 export type BuildActionOptions = {
@@ -213,6 +218,7 @@ export type BuildActionOptions = {
   readonly seedUtxo?: ProviderUtxo;
   readonly initialState?: State;
   readonly allocateDatumInlineHex?: string;
+  readonly referenceScriptUtxo?: ProviderUtxo;
   readonly nowMs?: bigint;
   readonly maxNetworkFee?: bigint;
   readonly maxCollateral?: bigint;
@@ -431,7 +437,8 @@ function utxoAssetRecord(u: Utxo): Record<string, bigint> {
 
 function buildPayoutValue(
   payout: DirectPayout,
-  coinsPerUtxoSize: bigint | number
+  coinsPerUtxoSize: bigint | number,
+  allowFeeMinAdaTopUp = false
 ): { readonly value: Record<string, bigint>; readonly attachment: bigint } {
   const addrBech32 = parseAddress(payout.addressBech32, 0).bech32;
   if (isAdaAsset(payout.asset)) {
@@ -439,6 +446,12 @@ function buildPayoutValue(
       datumHash: payout.datumHash ?? null,
     });
     if (payout.quantity < minAda) {
+      if (allowFeeMinAdaTopUp && payout.kind === 'fee') {
+        return {
+          value: { lovelace: minAda },
+          attachment: minAda - payout.quantity,
+        };
+      }
       throw new SettlementError(
         'POLICY',
         'MIN_ADA_VIOLATION',
@@ -489,6 +502,8 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
     throw new SettlementError('SCOPE', 'GENESIS_MISMATCH', 'Asset registry genesis differs from settlement config');
   }
 
+  const coreCodec = config.core ?? createLiveCoreCodec();
+  const policyEvaluator = config.policy ?? createLivePolicyEvaluator();
   const clock = config.clock ?? (() => BigInt(Date.now()));
   const maxStaleMs = BigInt(config.maxStaleMs ?? DEFAULT_MAX_STALE_MS);
   const minConfirmations = config.minConfirmations ?? DEFAULT_MIN_CONFIRMATIONS;
@@ -507,6 +522,20 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
   const builtByBodyHash = new Map<string, BuiltRecord>();
   const trackedByTxId = new Map<string, { readonly ref: string; readonly validToSlot: string }>();
   const lastSeenByTxId = new Map<string, { readonly block: string | null; readonly slot: string | null; readonly rolledBack: boolean }>();
+
+  async function evalPolicy(
+    account: string,
+    state: State,
+    act: Action,
+    lower: string,
+    upper: string
+  ): Promise<State> {
+    const raw =
+      typeof policyEvaluator.evaluateForAccount === 'function'
+        ? await policyEvaluator.evaluateForAccount(account, state, act, lower, upper)
+        : await policyEvaluator.evaluate(state, act, lower, upper);
+    return parseState(raw);
+  }
 
   async function resolveDescriptor(scope: Scope): Promise<VaultScriptDescriptor> {
     const raw = await config.scripts.resolveVaultScript(scope);
@@ -586,7 +615,7 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
         throw new SettlementError('POLICY', 'SCRIPT_IDENTITY_MISMATCH', 'Vault inline datum hash mismatch');
       }
 
-      const decoded = parseState(await config.core.decode(vaultUtxo.inlineDatumHex));
+      const decoded = parseState(await coreCodec.decode(vaultUtxo.inlineDatumHex));
       verifyVaultUtxoValue(vaultUtxo, descriptor.scriptHash, decoded, descriptor.markerAssetNameHex);
 
       let confidence: Read['confidence'];
@@ -714,6 +743,7 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
     readonly maxCollateral: bigint;
     readonly seedUtxo?: ProviderUtxo;
     readonly allocateDatumInlineHex?: string;
+    readonly referenceScriptUtxo?: ProviderUtxo;
   }): Promise<{
     readonly built: BuiltTx;
     readonly bodyHex: string;
@@ -731,6 +761,7 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
     const coinsPerUtxoSize = BigInt(rawParams.coinsPerUtxoSize);
 
     // 1. Validate payout outputs and measure native-asset attachment lovelace.
+    const allowFeeMinAdaTopUp = params.action.name === 'Close' || params.action.name === 'Sweep';
     let totalAttachment = 0n;
     const payoutDefs: Array<{
       readonly addressBech32: string;
@@ -738,7 +769,7 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
       readonly datumHash?: string;
     }> = [];
     for (const p of params.payouts) {
-      const builtPayout = buildPayoutValue(p, coinsPerUtxoSize);
+      const builtPayout = buildPayoutValue(p, coinsPerUtxoSize, allowFeeMinAdaTopUp);
       totalAttachment += builtPayout.attachment;
       if (totalAttachment > params.maxAttachment) {
         throw new SettlementError(
@@ -758,7 +789,7 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
     let nextDatumHex: string | null = null;
     let nextVaultValue: { lovelace: bigint; [unit: string]: bigint } | null = null;
     if (params.nextState !== null) {
-      nextDatumHex = (await config.core.encode(params.nextState)).toLowerCase();
+      nextDatumHex = (await coreCodec.encode(params.nextState)).toLowerCase();
       assertVaultReserveFloor(
         params.nextState,
         params.descriptor.scriptAddress,
@@ -779,6 +810,16 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
     const collateralExcluded = new Set<string>();
     if (params.vaultInput) collateralExcluded.add(params.vaultInput.ref);
     if (params.seedUtxo) collateralExcluded.add(params.seedUtxo.ref);
+    if (params.referenceScriptUtxo) {
+      if (params.referenceScriptUtxo.referenceScriptHash !== params.descriptor.scriptHash) {
+        throw new SettlementError(
+          'POLICY',
+          'SCRIPT_IDENTITY_MISMATCH',
+          'Reference script UTxO hash does not match vault scriptHash'
+        );
+      }
+      collateralExcluded.add(params.referenceScriptUtxo.ref);
+    }
 
     // Pre-check collateral with conservative fee floor (actual collateral check runs again post-build).
     const initialCollateral = evaluateCollateralSelection(
@@ -792,6 +833,7 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
     );
     const excluded = new Set<string>();
     if (params.vaultInput) excluded.add(params.vaultInput.ref);
+    if (params.referenceScriptUtxo) excluded.add(params.referenceScriptUtxo.ref);
     excluded.add(params.collateralInput.ref);
 
     // 4. Select external inputs according to action type.
@@ -899,14 +941,34 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
     // 5. Assemble Mesh TxParts.
     const parts: TxPart[] = [];
     const knownUtxos: Utxo[] = [...externalSelection.meshUtxos, initialCollateral.meshUtxo];
-    const scriptSource = { code: params.descriptor.code, version: 'V3' as const };
+    let refMeshUtxo: Utxo | undefined;
+    if (params.referenceScriptUtxo) {
+      const baseRef = toSettlementMeshUtxo(params.referenceScriptUtxo);
+      refMeshUtxo = {
+        ...baseRef,
+        script: {
+          type: 'plutus',
+          version: 'V3',
+          code: params.descriptor.code,
+          hash: params.descriptor.scriptHash,
+        },
+      };
+      knownUtxos.push(refMeshUtxo);
+    }
+    const scriptSource = refMeshUtxo
+      ? {
+          reference: refMeshUtxo,
+          scriptHash: params.descriptor.scriptHash,
+          version: 'V3' as const,
+        }
+      : { code: params.descriptor.code, version: 'V3' as const };
 
     if (params.vaultInput !== null) {
       if (!params.prevState) {
         throw new SettlementError('INVALID', 'SCRIPT_IDENTITY_MISMATCH', 'Previous state required for spend');
       }
       const vaultMesh = toSettlementMeshUtxo(params.vaultInput);
-      const envelopeCbor = await encodeEnvelopeCbor(config.core, {
+      const envelopeCbor = await encodeEnvelopeCbor(coreCodec, {
         ref: params.vaultInput.ref,
         version: params.prevState.version,
         nonce: params.prevState.nonce,
@@ -929,7 +991,7 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
 
     if (params.action.name === 'Create' || params.action.name === 'Close') {
       const mintQty = params.action.name === 'Create' ? 1n : -1n;
-      const mintRedeemer = await encodeActionCbor(config.core, params.action);
+      const mintRedeemer = await encodeActionCbor(coreCodec, params.action);
       parts.push(
         mint.plutus({
           script: scriptSource,
@@ -1005,7 +1067,11 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
           collateralReturn: initialCollateral.hasReturn,
           ...(feeOverride === undefined ? {} : { fee: feeOverride }),
         });
-        const parsedCheck = await new TxBuilder({ network: meshNetwork }).fromCbor(built.tx, {
+        const parsedCheck = await new TxBuilder({
+          network: meshNetwork,
+          params: meshParams,
+          costModels,
+        }).fromCbor(built.tx, {
           knownUtxos: [...knownUtxos],
         });
         const requiredFee = minFee(parsedCheck.prototype, {
@@ -1032,7 +1098,8 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
         throw new SettlementError('POLICY', 'TX_SIZE_EXCEEDED', 'Transaction exceeds protocol maxTxSize');
       }
       if (code === 'EX_UNITS_TOO_LARGE' || code === 'EVALUATION_FAILED') {
-        throw new SettlementError('POLICY', 'EX_UNITS_EXCEEDED', 'Script execution units exceed limits or evaluation failed');
+        const detail = err instanceof Error && err.message ? `: ${err.message}` : '';
+        throw new SettlementError('POLICY', 'EX_UNITS_EXCEEDED', `Script execution units exceed limits or evaluation failed${detail}`);
       }
       if (code === 'INSUFFICIENT_FUNDS' || code === 'INSUFFICIENT_COLLATERAL') {
         throw new SettlementError('POLICY', 'COIN_SELECTION_FAILED', 'Insufficient external funds or collateral for build');
@@ -1041,7 +1108,11 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
     }
 
     // 6. Independent post-build verification of body, outputs, fee, collateral, exUnits, and size.
-    const verified = await new TxBuilder({ network: meshNetwork, params: meshParams }).fromCbor(built.tx, {
+    const verified = await new TxBuilder({
+      network: meshNetwork,
+      params: meshParams,
+      costModels,
+    }).fromCbor(built.tx, {
       knownUtxos: [...knownUtxos],
     });
     const rawBody = verified.prototype.body as unknown as Record<string, unknown>;
@@ -1050,7 +1121,19 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
         throw new SettlementError('POLICY', 'CONSERVATION_VIOLATION', `Unexpected transaction body field ${k}`);
       }
     }
-    if (verified.referenceInputs.length !== 0) {
+    if (params.referenceScriptUtxo) {
+      if (
+        verified.referenceInputs.length !== 1 ||
+        `${verified.referenceInputs[0].txHash}#${verified.referenceInputs[0].outputIndex}` !==
+          params.referenceScriptUtxo.ref
+      ) {
+        throw new SettlementError(
+          'POLICY',
+          'SCRIPT_IDENTITY_MISMATCH',
+          'Built transaction reference inputs do not match expected referenceScriptUtxo'
+        );
+      }
+    } else if (verified.referenceInputs.length !== 0) {
       throw new SettlementError('POLICY', 'POLICY_VIOLATION', 'Unexpected reference inputs in built transaction');
     }
 
@@ -1173,7 +1256,15 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
 
     const partsInfo = readTxParts(built.tx);
     const scripts = partsInfo.decoded.witnessSet().plutusV3Scripts()?.values() ?? [];
-    if (scripts.length !== 1 || scripts[0].hash().toString().toLowerCase() !== params.descriptor.scriptHash) {
+    if (params.referenceScriptUtxo) {
+      if (scripts.length !== 0) {
+        throw new SettlementError(
+          'POLICY',
+          'SCRIPT_IDENTITY_MISMATCH',
+          'Reference-script transaction must not embed Plutus V3 script in witness set'
+        );
+      }
+    } else if (scripts.length !== 1 || scripts[0].hash().toString().toLowerCase() !== params.descriptor.scriptHash) {
       throw new SettlementError('POLICY', 'SCRIPT_IDENTITY_MISMATCH', 'Built Plutus V3 script hash mismatch');
     }
 
@@ -1259,21 +1350,20 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
       intent: intentHash,
     };
 
-    const nextState = parseState(
-      await config.policy.evaluate(
-        checkedReadState,
-        payAction,
-        validityBounds.lowerMs.toString(),
-        validityBounds.upperMs.toString()
-      )
+    const nextState = await evalPolicy(
+      ctx.descriptor.scriptHash,
+      checkedReadState,
+      payAction,
+      validityBounds.lowerMs.toString(),
+      validityBounds.upperMs.toString()
     );
     const accounting = verifyAccountingConservation(checkedReadState, payAction, nextState, 0n);
     const { fee, debit } = computeProtocolFee(validIntent.q, checkedReadState.settings.fee.bps);
 
     const needApproval =
       options.forceApproval === true ||
-      (typeof config.policy.requiresApproval === 'function'
-        ? await config.policy.requiresApproval(checkedReadState, payAction)
+      (typeof policyEvaluator.requiresApproval === 'function'
+        ? await policyEvaluator.requiresApproval(checkedReadState, payAction)
         : ceilings.approvalAbove !== null && debit > ceilings.approvalAbove);
 
     const requiredSigners = new Set<string>([grant.key]);
@@ -1339,6 +1429,8 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
       maxNetworkFee: ceilings.maxNetworkFee,
       maxAttachment: ceilings.maxAttachment,
       maxCollateral: ceilings.maxCollateral,
+      referenceScriptUtxo:
+        options.referenceScriptUtxo ?? ctx.descriptor.referenceScriptUtxo ?? config.referenceScriptUtxo,
     });
 
     const digest = computePreviewDigest({
@@ -1457,13 +1549,12 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
       } else {
         descriptor = await resolveDescriptor(validScope);
       }
-      nextState = parseState(
-        await config.policy.evaluate(
-          prevState,
-          opts.action,
-          validityBounds.lowerMs.toString(),
-          validityBounds.upperMs.toString()
-        )
+      nextState = await evalPolicy(
+        descriptor.scriptHash,
+        prevState,
+        opts.action,
+        validityBounds.lowerMs.toString(),
+        validityBounds.upperMs.toString()
       );
       verifyAccountingConservation(prevState, opts.action, nextState, reserveIncrease);
     } else {
@@ -1484,13 +1575,12 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
       if (opts.action.name === 'Fund' || opts.action.name === 'Withdraw' || opts.action.name === 'Sweep' || opts.action.name === 'Allocate') {
         config.assets.assertAssetRegistered(opts.action.asset);
       }
-      const evaluated = parseState(
-        await config.policy.evaluate(
-          prevState,
-          opts.action,
-          validityBounds.lowerMs.toString(),
-          validityBounds.upperMs.toString()
-        )
+      const evaluated = await evalPolicy(
+        descriptor.scriptHash,
+        prevState,
+        opts.action,
+        validityBounds.lowerMs.toString(),
+        validityBounds.upperMs.toString()
       );
       nextState =
         opts.action.name === 'Close'
@@ -1570,6 +1660,7 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
       maxCollateral: opts.maxCollateral ?? maxOwnerCollateral,
       seedUtxo: opts.seedUtxo,
       allocateDatumInlineHex: opts.allocateDatumInlineHex,
+      referenceScriptUtxo: opts.referenceScriptUtxo ?? descriptor.referenceScriptUtxo ?? config.referenceScriptUtxo,
     });
 
     const ref = isCreate ? opts.seedUtxo!.ref : opts.read!.ref;
