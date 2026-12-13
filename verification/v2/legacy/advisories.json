@@ -1,0 +1,989 @@
+{
+  "schemaVersion": "1.0.0",
+  "requirementIds": [
+    "C-FIX-12"
+  ],
+  "baselineCommit": "2ea50778cd9b0f698b13253de4fa9c6156d0d25f",
+  "lockfile": {
+    "path": "package-lock.json",
+    "sha256": "cdbe5f5de0fff3d57140a6f5093ac5ad1f18c214a1d63aaa1ec36a4e255fcc9b",
+    "totalPackageKeys": 444,
+    "npmAuditDependencies": 443,
+    "prodDependencies": 289,
+    "devDependencies": 149,
+    "optionalDependencies": 109,
+    "peerDependencies": 1
+  },
+  "f0BaselineReference": {
+    "path": "planning/decisions/F0-dependencies.md",
+    "sha256": "ac67cdd326131f6883104219460a4444961b1dffbca2435b813afe9eb7ef5aa9",
+    "f0LockEntriesReported": 442,
+    "f0LocalReportRef": "logs/f0-dependency-audit.json",
+    "f0LocalReportTrackedOnHead": false,
+    "countDeltaNote": "F0 reported 18 total findings across a 442-entry lock; BASE HEAD lock has 444 package keys (including root and 8 workspace directories plus 8 workspace symlinks; npm audit counts 443 dependency nodes) with the same 18 full findings and 12 production findings."
+  },
+  "summary": {
+    "full": {
+      "info": 0,
+      "low": 0,
+      "moderate": 9,
+      "high": 7,
+      "critical": 2,
+      "total": 18
+    },
+    "prod": {
+      "info": 0,
+      "low": 0,
+      "moderate": 6,
+      "high": 6,
+      "critical": 0,
+      "total": 12
+    },
+    "devOnlyCount": 6
+  },
+  "remediationPrinciples": [
+    "Do not indiscriminately run npm audit fix or npm audit fix --force; Vitest 2->5 and esbuild 0.27->0.28 are breaking major upgrades across workspace tests and bundlers.",
+    "Do not classify dev-only test runner or offline bundler findings as runtime production exploits when no dev HTTP server or Vitest UI server is exposed.",
+    "Distinguish V1 stdio-only MCP reachability from V2 M13 remote HTTP/OAuth MCP exposure: upgrade @modelcontextprotocol/sdk and @hono/node-server under explicit Lead pin review before enabling /v2/mcp remote transport.",
+    "Maintain strict pre-parse closed-object and byte/count limits in @warppact/commerce ahead of @x402/* schema calls, and evaluate @x402/cardano >= 2.34.0 compatibility at M07 before live Preprod x402 execution."
+  ],
+  "clusters": [
+    {
+      "id": "mesh-utxorpc-undici",
+      "packages": [
+        "@connectrpc/connect-node",
+        "@contracts-library/meshjs",
+        "@fastify/busboy",
+        "@meshsdk/core",
+        "@meshsdk/provider",
+        "@utxorpc/sdk",
+        "undici"
+      ],
+      "fullCount": 7,
+      "prodCount": 7,
+      "highestSeverity": "high",
+      "upstreamFixAvailable": false,
+      "v1RuntimeStatus": "UNREACHABLE_ISOLATED",
+      "reachabilityAnalysis": "off-chain/engine/package.json imports @meshsdk/common, @meshsdk/core-cst, and @meshsdk/transaction 2.0.1 only, omitting @meshsdk/core, @meshsdk/provider, @utxorpc/sdk, @connectrpc/connect-node, npm undici 5.29.0, and @fastify/busboy 2.1.1 (checked by verification/E02/E02-T02.test.mjs). off-chain/engine/src/blockfrost.ts uses Node 22 built-in globalThis.fetch, not npm undici 5.29.0 or multipart @fastify/busboy. @meshsdk/core and @contracts-library/meshjs remain confined to scaffold off-chain/package.json (off-chain/src/{settings,contract,node}.ts and shared/v1/fixtures/generate.mjs), which neither instantiate UtxoRPC providers nor serve multipart uploads.",
+      "v2Policy": {
+        "gate": "M02",
+        "disposition": "RETAIN_PIN_AND_ISOLATION",
+        "actions": [
+          "Keep @meshsdk/core 2.0.1 and @contracts-library/meshjs 0.2.0 pinned without unreviewed downgrade.",
+          "Enforce package import boundaries in M02, M05, M06, and M13 so runtime v2 packages depend only on @meshsdk/common, @meshsdk/core-cst, and @meshsdk/transaction (never @meshsdk/provider, @utxorpc/sdk, @connectrpc/connect-node, npm undici 5.x, or @fastify/busboy)."
+        ]
+      }
+    },
+    {
+      "id": "mcp-sdk-hono",
+      "packages": [
+        "@modelcontextprotocol/sdk",
+        "@hono/node-server"
+      ],
+      "fullCount": 2,
+      "prodCount": 2,
+      "highestSeverity": "high",
+      "upstreamFixAvailable": true,
+      "v1RuntimeStatus": "UNREACHABLE_STDIO_PROFILE",
+      "reachabilityAnalysis": "off-chain/sdk/src/stdio-server.ts imports only server/index.js, server/stdio.js, and types.js with capabilities: { tools: {} } over local stdio. verification/E05/E05-T02.test.mjs confirms hono, @hono/node-server, express, cors, jose, HTTP/SSE transports, and OAuth handlers never load at runtime, and task handlers remain unregistered (experimental/tasks modules load passively from server/index.js but tasks/* requests return method-not-found).",
+      "v2Policy": {
+        "gate": "M13",
+        "disposition": "MITIGATED_V1_UPGRADE_REQUIRED_FOR_REMOTE_HTTP_MCP",
+        "actions": [
+          "Keep stdio-only disposition for local V1 and M13A fixture shells.",
+          "Before M13B exposes remote /v2/mcp Streamable HTTP + OAuth PKCE (planning/v2/07-INTERFACES.md), upgrade @modelcontextprotocol/sdk to >=1.32.2 and @hono/node-server to >=2.1.3 under explicit Lead lockfile approval, closing GHSA-22jm-h49p-29qw, GHSA-46jr-4wx8-v453, GHSA-rvq5-wwqv-78pq, GHSA-f897-62hf-6gxq, GHSA-6prh-2h8m-c8cw, GHSA-6qxp-vccf-f47h, and GHSA-rmxm-3fg6-px4f."
+        ]
+      }
+    },
+    {
+      "id": "x402-nested-zod",
+      "packages": [
+        "@x402/cardano",
+        "@x402/core",
+        "zod"
+      ],
+      "fullCount": 3,
+      "prodCount": 3,
+      "highestSeverity": "high",
+      "upstreamFixAvailable": true,
+      "v1RuntimeStatus": "REACHABLE_MITIGATED_UNDEPLOYED",
+      "reachabilityAnalysis": "Only nested node_modules/@x402/core/node_modules/zod@3.25.76 is affected by GHSA-mrhx-c7xc-m3w5 (<4.6.6); root node_modules/zod is 4.6.7 and unaffected. off-chain/commerce/src/profile.ts (PaymentRequiredSchema.safeParse) and facilitator.ts (PaymentPayloadSchema.safeParse) reach nested zod 3.25.76, mitigated by prior strict closedObject, base64/UTF-8 decoding, accept-array length=1, and byte caps (MAX_REQUIRED_HEADER=16384, MAX_SUPPORT_BYTES=65536, max payload base64=43692 / 32768 raw bytes). V1 live x402 remained unactivated (P0-07 INCOMPLETE).",
+      "v2Policy": {
+        "gate": "M07",
+        "disposition": "MITIGATED_INPUT_BOUNDED_EVALUATE_2_34_BEFORE_M07B",
+        "actions": [
+          "Retain strict pre-parse size/shape limits ahead of all external x402 payload and payment-required header decoding in off-chain/commerce/src/v2.",
+          "At M07B integration gate, evaluate upgrading @x402/cardano and @x402/core from 2.26.0 to >=2.34.0 (moving nested zod out of 3.x) if wire-compatible with pinned facilitator verification."
+        ]
+      }
+    },
+    {
+      "id": "vitest-vite-esbuild-dev",
+      "packages": [
+        "@vitest/mocker",
+        "esbuild",
+        "tinypool",
+        "vite",
+        "vite-node",
+        "vitest"
+      ],
+      "fullCount": 6,
+      "prodCount": 0,
+      "highestSeverity": "critical",
+      "upstreamFixAvailable": true,
+      "v1RuntimeStatus": "DEV_ONLY_NON_SERVER_TRUSTED_INPUTS",
+      "reachabilityAnalysis": "All 6 entries have dev:true and are absent from production package dependencies. off-chain/package.json and off-chain/Justfile invoke vitest run --dir src --passWithNoTests (no Vitest UI server, no watch server, no untrusted browser inputs). esbuild 0.27.3 runs exclusively as an offline ESM bundle CLI (off-chain/engine/package.json build script and test bundlers), never esbuild --serve (avoiding GHSA-67mh-4wv8-2f99 on vite's nested 0.21.5 and GHSA-g7r4-m6w7-qqqr Windows dev-server read on 0.27.3). vite 5.4.21 dev server and launch-editor UNC/cmd helpers are never started.",
+      "v2Policy": {
+        "gate": "DEFER_DEV_TOOLING",
+        "disposition": "DEFER_NO_INDISCRIMINATE_MAJOR_BUMP",
+        "actions": [
+          "Keep vitest 2.1.9 and esbuild 0.27.3 during Wave A/B feature gates; never invoke vitest --ui, vite dev server, or esbuild --serve.",
+          "Any future bump to vitest 5.x or esbuild 0.28.x requires an explicit toolchain gate with clean off-chain test verification."
+        ]
+      }
+    }
+  ],
+  "packages": [
+    {
+      "name": "@connectrpc/connect-node",
+      "lockPaths": [
+        "node_modules/@connectrpc/connect-node"
+      ],
+      "lockVersions": [
+        "1.4.0"
+      ],
+      "dev": false,
+      "prodAuditIncluded": true,
+      "severity": "moderate",
+      "isDirect": false,
+      "vulnerableRange": "0.13.2 - 2.0.0-rc.3",
+      "effects": [
+        "@utxorpc/sdk"
+      ],
+      "transitiveVia": [
+        "undici"
+      ],
+      "advisories": [],
+      "fixAvailable": false,
+      "clusterId": "mesh-utxorpc-undici",
+      "v1Reachability": "unreachable_not_imported_by_runtime",
+      "v2Disposition": "Keep pinned; exclude from v2 runtime bundles",
+      "v2Gate": "M02",
+      "evidencePaths": [
+        "off-chain/engine/package.json",
+        "verification/E02/E02-T02.test.mjs"
+      ]
+    },
+    {
+      "name": "@contracts-library/meshjs",
+      "lockPaths": [
+        "node_modules/@contracts-library/meshjs"
+      ],
+      "lockVersions": [
+        "0.2.0"
+      ],
+      "dev": false,
+      "prodAuditIncluded": true,
+      "severity": "moderate",
+      "isDirect": true,
+      "vulnerableRange": "*",
+      "effects": [],
+      "transitiveVia": [
+        "@meshsdk/core"
+      ],
+      "advisories": [],
+      "fixAvailable": false,
+      "clusterId": "mesh-utxorpc-undici",
+      "v1Reachability": "scaffold_only_not_runtime",
+      "v2Disposition": "Keep pinned at 0.2.0 for ContractsLibrary alignment",
+      "v2Gate": "M02",
+      "evidencePaths": [
+        "off-chain/package.json",
+        "planning/decisions/F0-dependencies.md"
+      ]
+    },
+    {
+      "name": "@fastify/busboy",
+      "lockPaths": [
+        "node_modules/@fastify/busboy"
+      ],
+      "lockVersions": [
+        "2.1.1"
+      ],
+      "dev": false,
+      "prodAuditIncluded": true,
+      "severity": "high",
+      "isDirect": false,
+      "vulnerableRange": "<=3.2.1",
+      "effects": [
+        "undici"
+      ],
+      "transitiveVia": [],
+      "advisories": [
+        {
+          "ghsa": "GHSA-x8mw-p69m-v3mx",
+          "severity": "high",
+          "cvssScore": 7.5,
+          "fixedRange": ">=1.0.0 <3.2.1",
+          "title": "@fastify/busboy vulnerable to Denial of Service via prototype-named multipart part header"
+        },
+        {
+          "ghsa": "GHSA-gxm5-99cw-xjw9",
+          "severity": "moderate",
+          "cvssScore": 5.8,
+          "fixedRange": "<3.2.2",
+          "title": "@fastify/busboy vulnerable to CRLF injection via multipart Content-Disposition filename and name"
+        }
+      ],
+      "fixAvailable": false,
+      "clusterId": "mesh-utxorpc-undici",
+      "v1Reachability": "unreachable_no_multipart_or_undici_pkg",
+      "v2Disposition": "Keep pinned; verify excluded from v2 runtime bundles",
+      "v2Gate": "M02",
+      "evidencePaths": [
+        "off-chain/engine/src/blockfrost.ts",
+        "verification/E02/E02-T02.test.mjs"
+      ]
+    },
+    {
+      "name": "@hono/node-server",
+      "lockPaths": [
+        "node_modules/@hono/node-server"
+      ],
+      "lockVersions": [
+        "1.19.19"
+      ],
+      "dev": false,
+      "prodAuditIncluded": true,
+      "severity": "moderate",
+      "isDirect": false,
+      "vulnerableRange": "1.19.10 - 2.1.2",
+      "effects": [],
+      "transitiveVia": [],
+      "advisories": [
+        {
+          "ghsa": "GHSA-rmxm-3fg6-px4f",
+          "severity": "moderate",
+          "cvssScore": 5.3,
+          "fixedRange": ">=1.19.10 <2.1.3",
+          "title": "@hono/node-server: serveStatic decodes the request path a second time"
+        }
+      ],
+      "fixAvailable": true,
+      "clusterId": "mcp-sdk-hono",
+      "v1Reachability": "unreachable_stdio_only_no_hono_loaded",
+      "v2Disposition": "Upgrade to >=2.1.3 when enabling /v2/mcp HTTP transport",
+      "v2Gate": "M13",
+      "evidencePaths": [
+        "off-chain/sdk/src/stdio-server.ts",
+        "verification/E05/E05-T02.test.mjs",
+        "planning/v2/07-INTERFACES.md"
+      ]
+    },
+    {
+      "name": "@meshsdk/core",
+      "lockPaths": [
+        "node_modules/@meshsdk/core"
+      ],
+      "lockVersions": [
+        "2.0.1"
+      ],
+      "dev": false,
+      "prodAuditIncluded": true,
+      "severity": "moderate",
+      "isDirect": true,
+      "vulnerableRange": ">=1.7.10",
+      "effects": [
+        "@contracts-library/meshjs"
+      ],
+      "transitiveVia": [
+        "@meshsdk/provider"
+      ],
+      "advisories": [],
+      "fixAvailable": false,
+      "clusterId": "mesh-utxorpc-undici",
+      "v1Reachability": "scaffold_only_no_utxorpc",
+      "v2Disposition": "Keep pinned at 2.0.1 in scaffold workspace only",
+      "v2Gate": "M02",
+      "evidencePaths": [
+        "off-chain/package.json",
+        "off-chain/engine/package.json",
+        "verification/E02/E02-T02.test.mjs"
+      ]
+    },
+    {
+      "name": "@meshsdk/provider",
+      "lockPaths": [
+        "node_modules/@meshsdk/provider"
+      ],
+      "lockVersions": [
+        "1.9.2"
+      ],
+      "dev": false,
+      "prodAuditIncluded": true,
+      "severity": "moderate",
+      "isDirect": false,
+      "vulnerableRange": ">=1.7.10",
+      "effects": [
+        "@meshsdk/core"
+      ],
+      "transitiveVia": [
+        "@utxorpc/sdk"
+      ],
+      "advisories": [],
+      "fixAvailable": false,
+      "clusterId": "mesh-utxorpc-undici",
+      "v1Reachability": "unreachable_not_imported_by_engine",
+      "v2Disposition": "Keep pinned; exclude from v2 engine and gateway",
+      "v2Gate": "M02",
+      "evidencePaths": [
+        "off-chain/engine/package.json",
+        "verification/E02/E02-T02.test.mjs"
+      ]
+    },
+    {
+      "name": "@modelcontextprotocol/sdk",
+      "lockPaths": [
+        "node_modules/@modelcontextprotocol/sdk"
+      ],
+      "lockVersions": [
+        "1.26.0"
+      ],
+      "dev": false,
+      "prodAuditIncluded": true,
+      "severity": "high",
+      "isDirect": true,
+      "vulnerableRange": "<=1.31.0",
+      "effects": [],
+      "transitiveVia": [],
+      "advisories": [
+        {
+          "ghsa": "GHSA-22jm-h49p-29qw",
+          "severity": "high",
+          "fixedRange": ">=1.24.0 <1.32.0",
+          "title": "MCP TypeScript SDK: Experimental tasks were not tied to the session that created them"
+        },
+        {
+          "ghsa": "GHSA-46jr-4wx8-v453",
+          "severity": "high",
+          "fixedRange": ">=1.3.0 <1.32.0",
+          "title": "MCP TypeScript SDK: One HTTP request within default size limit could exhaust server memory"
+        },
+        {
+          "ghsa": "GHSA-rvq5-wwqv-78pq",
+          "severity": "moderate",
+          "fixedRange": ">=1.6.0 <1.32.0",
+          "title": "MCP TypeScript SDK: Server bearer authentication accepted tokens issued for another service"
+        },
+        {
+          "ghsa": "GHSA-f897-62hf-6gxq",
+          "severity": "high",
+          "fixedRange": ">=1.10.0 <1.30.1",
+          "title": "MCP TypeScript SDK: HTTP server transports did not limit body size or JSON-RPC batch length"
+        },
+        {
+          "ghsa": "GHSA-6prh-2h8m-c8cw",
+          "severity": "moderate",
+          "cvssScore": 6.5,
+          "fixedRange": "<1.32.0",
+          "title": "MCP TypeScript client SDK: HTTP client transports and OAuth requests followed cross-origin redirects"
+        },
+        {
+          "ghsa": "GHSA-6qxp-vccf-f47h",
+          "severity": "high",
+          "cvssScore": 7.5,
+          "fixedRange": ">=1.12.0 <1.31.0",
+          "title": "MCP TypeScript SDK: OAuth client could send credentials to server-chosen authorization server"
+        }
+      ],
+      "fixAvailable": {
+        "name": "@modelcontextprotocol/sdk",
+        "version": "1.32.2",
+        "isSemVerMajor": false
+      },
+      "clusterId": "mcp-sdk-hono",
+      "v1Reachability": "unreachable_stdio_only_no_http_oauth_tasks",
+      "v2Disposition": "Upgrade to >=1.32.2 gated before M13B /v2/mcp HTTP OAuth",
+      "v2Gate": "M13",
+      "evidencePaths": [
+        "off-chain/sdk/src/stdio-server.ts",
+        "verification/E05/E05-T02.test.mjs",
+        "planning/v2/07-INTERFACES.md"
+      ]
+    },
+    {
+      "name": "@utxorpc/sdk",
+      "lockPaths": [
+        "node_modules/@utxorpc/sdk"
+      ],
+      "lockVersions": [
+        "0.6.8"
+      ],
+      "dev": false,
+      "prodAuditIncluded": true,
+      "severity": "moderate",
+      "isDirect": false,
+      "vulnerableRange": "*",
+      "effects": [
+        "@meshsdk/provider"
+      ],
+      "transitiveVia": [
+        "@connectrpc/connect-node"
+      ],
+      "advisories": [],
+      "fixAvailable": false,
+      "clusterId": "mesh-utxorpc-undici",
+      "v1Reachability": "unreachable_not_imported_by_runtime",
+      "v2Disposition": "Keep pinned; exclude from v2 runtime packages",
+      "v2Gate": "M02",
+      "evidencePaths": [
+        "off-chain/engine/package.json",
+        "verification/E02/E02-T02.test.mjs"
+      ]
+    },
+    {
+      "name": "@vitest/mocker",
+      "lockPaths": [
+        "node_modules/@vitest/mocker"
+      ],
+      "lockVersions": [
+        "2.1.9"
+      ],
+      "dev": true,
+      "prodAuditIncluded": false,
+      "severity": "moderate",
+      "isDirect": false,
+      "vulnerableRange": "<=4.1.11",
+      "effects": [
+        "vitest"
+      ],
+      "transitiveVia": [
+        "vite"
+      ],
+      "advisories": [
+        {
+          "ghsa": "GHSA-82fw-gwwq-j7x9",
+          "severity": "moderate",
+          "cvssScore": 5.9,
+          "fixedRange": ">=2.1.0 <4.1.11",
+          "title": "Vitest: Path Traversal / Arbitrary File Read via @vitest/mocker Redirect Mock"
+        },
+        {
+          "ghsa": "GHSA-qxg6-89mg-rqv8",
+          "severity": "moderate",
+          "cvssScore": 4.7,
+          "fixedRange": ">=2.1.0-beta.7 <4.1.12",
+          "title": "Vitest: Code injection via unauthenticated manual mock registration"
+        }
+      ],
+      "fixAvailable": {
+        "name": "vitest",
+        "version": "5.1.2",
+        "isSemVerMajor": true
+      },
+      "clusterId": "vitest-vite-esbuild-dev",
+      "v1Reachability": "dev_only_trusted_unit_tests",
+      "v2Disposition": "Defer; avoid unreviewed vitest 2->5 major upgrade",
+      "v2Gate": "DEFER_DEV_TOOLING",
+      "evidencePaths": [
+        "off-chain/package.json",
+        "planning/decisions/F0-dependencies.md"
+      ]
+    },
+    {
+      "name": "@x402/cardano",
+      "lockPaths": [
+        "node_modules/@x402/cardano"
+      ],
+      "lockVersions": [
+        "2.26.0"
+      ],
+      "dev": false,
+      "prodAuditIncluded": true,
+      "severity": "high",
+      "isDirect": true,
+      "vulnerableRange": "<=2.28.0",
+      "effects": [],
+      "transitiveVia": [
+        "@x402/core"
+      ],
+      "advisories": [],
+      "fixAvailable": {
+        "name": "@x402/cardano",
+        "version": "2.34.0",
+        "isSemVerMajor": false
+      },
+      "clusterId": "x402-nested-zod",
+      "v1Reachability": "reachable_mitigated_bounded_inputs",
+      "v2Disposition": "Evaluate 2.34.0 at M07B; preserve pre-parse size/shape bounds",
+      "v2Gate": "M07",
+      "evidencePaths": [
+        "off-chain/commerce/src/facilitator.ts",
+        "off-chain/commerce/src/profile.ts"
+      ]
+    },
+    {
+      "name": "@x402/core",
+      "lockPaths": [
+        "node_modules/@x402/core"
+      ],
+      "lockVersions": [
+        "2.26.0"
+      ],
+      "dev": false,
+      "prodAuditIncluded": true,
+      "severity": "high",
+      "isDirect": true,
+      "vulnerableRange": "2.0.0 - 2.28.0",
+      "effects": [
+        "@x402/cardano"
+      ],
+      "transitiveVia": [
+        "zod"
+      ],
+      "advisories": [],
+      "fixAvailable": {
+        "name": "@x402/cardano",
+        "version": "2.34.0",
+        "isSemVerMajor": false
+      },
+      "clusterId": "x402-nested-zod",
+      "v1Reachability": "reachable_mitigated_bounded_inputs",
+      "v2Disposition": "Evaluate 2.34.0 upgrade with @x402/cardano at M07B",
+      "v2Gate": "M07",
+      "evidencePaths": [
+        "off-chain/commerce/src/profile.ts",
+        "off-chain/commerce/src/facilitator.ts"
+      ]
+    },
+    {
+      "name": "esbuild",
+      "lockPaths": [
+        "node_modules/esbuild",
+        "node_modules/vite/node_modules/esbuild"
+      ],
+      "lockVersions": [
+        "0.27.3",
+        "0.21.5"
+      ],
+      "dev": true,
+      "prodAuditIncluded": false,
+      "severity": "moderate",
+      "isDirect": true,
+      "vulnerableRange": "<=0.24.2 || 0.27.3 - 0.28.0",
+      "effects": [
+        "vite"
+      ],
+      "transitiveVia": [],
+      "advisories": [
+        {
+          "ghsa": "GHSA-67mh-4wv8-2f99",
+          "severity": "moderate",
+          "fixedRange": "<=0.24.2",
+          "title": "esbuild enables any website to send any requests to the development server"
+        },
+        {
+          "ghsa": "GHSA-g7r4-m6w7-qqqr",
+          "severity": "low",
+          "fixedRange": ">=0.27.3 <0.28.1",
+          "title": "esbuild allows arbitrary file read when running the development server on Windows"
+        }
+      ],
+      "fixAvailable": {
+        "name": "esbuild",
+        "version": "0.28.2",
+        "isSemVerMajor": true
+      },
+      "clusterId": "vitest-vite-esbuild-dev",
+      "v1Reachability": "dev_only_offline_cli_bundle_no_serve",
+      "v2Disposition": "Defer; forbid esbuild --serve in scripts and CI",
+      "v2Gate": "DEFER_DEV_TOOLING",
+      "evidencePaths": [
+        "package.json",
+        "off-chain/engine/package.json"
+      ]
+    },
+    {
+      "name": "tinypool",
+      "lockPaths": [
+        "node_modules/tinypool"
+      ],
+      "lockVersions": [
+        "1.1.1"
+      ],
+      "dev": true,
+      "prodAuditIncluded": false,
+      "severity": "critical",
+      "isDirect": false,
+      "vulnerableRange": "<=2.1.1",
+      "effects": [
+        "vitest"
+      ],
+      "transitiveVia": [],
+      "advisories": [
+        {
+          "ghsa": "GHSA-5gmw-xhrv-c9v3",
+          "severity": "critical",
+          "fixedRange": "<=2.1.0",
+          "title": "Tinypool: Prototype Pollution gadget in worker options leads to RCE"
+        },
+        {
+          "ghsa": "GHSA-85c8-ppgw-ccpr",
+          "severity": "critical",
+          "fixedRange": "<2.1.2",
+          "title": "Tinypool: Prototype Pollution Gadget to RCE in run() options"
+        }
+      ],
+      "fixAvailable": {
+        "name": "vitest",
+        "version": "5.1.2",
+        "isSemVerMajor": true
+      },
+      "clusterId": "vitest-vite-esbuild-dev",
+      "v1Reachability": "dev_only_trusted_unit_tests",
+      "v2Disposition": "Defer; never pass untrusted options into worker runner",
+      "v2Gate": "DEFER_DEV_TOOLING",
+      "evidencePaths": [
+        "off-chain/package.json",
+        "planning/decisions/F0-dependencies.md"
+      ]
+    },
+    {
+      "name": "undici",
+      "lockPaths": [
+        "node_modules/undici"
+      ],
+      "lockVersions": [
+        "5.29.0"
+      ],
+      "dev": false,
+      "prodAuditIncluded": true,
+      "severity": "high",
+      "isDirect": false,
+      "vulnerableRange": "<=6.29.0",
+      "effects": [
+        "@connectrpc/connect-node"
+      ],
+      "transitiveVia": [
+        "@fastify/busboy"
+      ],
+      "advisories": [
+        {
+          "ghsa": "GHSA-g9mf-h72j-4rw9",
+          "severity": "moderate",
+          "fixedRange": "<6.23.0",
+          "title": "Undici unbounded decompression chain in HTTP responses via Content-Encoding"
+        },
+        {
+          "ghsa": "GHSA-2mjp-6q6p-2qxm",
+          "severity": "moderate",
+          "fixedRange": "<6.24.0",
+          "title": "Undici HTTP Request/Response Smuggling"
+        },
+        {
+          "ghsa": "GHSA-vrm6-8vpv-qv8q",
+          "severity": "high",
+          "fixedRange": "<6.24.0",
+          "title": "Undici unbounded memory consumption in WebSocket permessage-deflate"
+        },
+        {
+          "ghsa": "GHSA-v9p9-hfj2-hcw8",
+          "severity": "high",
+          "fixedRange": "<6.24.0",
+          "title": "Undici unhandled exception in WebSocket Client server_max_window_bits"
+        },
+        {
+          "ghsa": "GHSA-4992-7rv2-5pvq",
+          "severity": "moderate",
+          "fixedRange": "<6.24.0",
+          "title": "Undici CRLF Injection via upgrade option"
+        },
+        {
+          "ghsa": "GHSA-p88m-4jfj-68fv",
+          "severity": "moderate",
+          "fixedRange": "<6.27.0",
+          "title": "undici HTTP header injection via Set-Cookie percent-decoding"
+        },
+        {
+          "ghsa": "GHSA-g8m3-5g58-fq7m",
+          "severity": "low",
+          "fixedRange": "<6.27.0",
+          "title": "undici Set-Cookie SameSite attribute downgrade"
+        },
+        {
+          "ghsa": "GHSA-8xcm-r25x-g524",
+          "severity": "moderate",
+          "fixedRange": "<6.28.0",
+          "title": "undici downstream response desynchronization via retry interceptor"
+        },
+        {
+          "ghsa": "GHSA-m8rv-5g2x-5cg5",
+          "severity": "moderate",
+          "fixedRange": "<6.28.0",
+          "title": "undici CRLF Injection via blob-like body type property"
+        },
+        {
+          "ghsa": "GHSA-v3r7-h72x-cjcm",
+          "severity": "moderate",
+          "fixedRange": "<6.28.0",
+          "title": "undici cookie attribute injection via unsanitized domain"
+        },
+        {
+          "ghsa": "GHSA-35p6-xmwp-9g52",
+          "severity": "low",
+          "fixedRange": "<6.27.0",
+          "title": "undici HTTP response queue poisoning via keep-alive socket reuse"
+        },
+        {
+          "ghsa": "GHSA-r53p-7pc4-xj5r",
+          "severity": "low",
+          "fixedRange": "<6.28.1",
+          "title": "undici downstream response splitting via retry interceptor"
+        },
+        {
+          "ghsa": "GHSA-2m5v-pch6-74hx",
+          "severity": "high",
+          "fixedRange": ">=4.0.0 <6.29.1",
+          "title": "undici TLS certificate validation bypass via dropped tls options in Agent"
+        },
+        {
+          "ghsa": "GHSA-qrxm-fqhp-jwvm",
+          "severity": "high",
+          "fixedRange": ">=4.2.1 <6.29.1",
+          "title": "undici Denial of Service via TLS 1.2 certificate-changing renegotiation"
+        },
+        {
+          "ghsa": "GHSA-9fm3-97px-rjf6",
+          "severity": "moderate",
+          "fixedRange": ">=5.15.0 <6.29.1",
+          "title": "undici WebSocket client Denial of Service via unbounded PONG buffering"
+        },
+        {
+          "ghsa": "GHSA-vxpw-j846-p89q",
+          "severity": "high",
+          "fixedRange": "<6.27.0",
+          "title": "undici WebSocket client denial of service via fragment count bypass"
+        }
+      ],
+      "fixAvailable": false,
+      "clusterId": "mesh-utxorpc-undici",
+      "v1Reachability": "unreachable_built_in_node_fetch_used",
+      "v2Disposition": "Keep pinned; ensure npm undici never enters v2 runtime",
+      "v2Gate": "M02",
+      "evidencePaths": [
+        "off-chain/engine/src/blockfrost.ts",
+        "verification/E02/E02-T02.test.mjs"
+      ]
+    },
+    {
+      "name": "vite",
+      "lockPaths": [
+        "node_modules/vite"
+      ],
+      "lockVersions": [
+        "5.4.21"
+      ],
+      "dev": true,
+      "prodAuditIncluded": false,
+      "severity": "high",
+      "isDirect": false,
+      "vulnerableRange": "<=6.4.3",
+      "effects": [
+        "@vitest/mocker",
+        "vite-node",
+        "vitest"
+      ],
+      "transitiveVia": [
+        "esbuild"
+      ],
+      "advisories": [
+        {
+          "ghsa": "GHSA-4w7w-66w2-5vf9",
+          "severity": "moderate",
+          "fixedRange": "<=6.4.1",
+          "title": "Vite Path Traversal in Optimized Deps .map Handling"
+        },
+        {
+          "ghsa": "GHSA-v6wh-96g9-6wx3",
+          "severity": "moderate",
+          "fixedRange": "<=6.4.2",
+          "title": "launch-editor NTLMv2 hash disclosure via UNC path handling on Windows"
+        },
+        {
+          "ghsa": "GHSA-698v-4r3x-3vcv",
+          "severity": "moderate",
+          "fixedRange": "<=6.4.3",
+          "title": "launch-editor escapeCmdArgs() omits % escaping on Windows"
+        },
+        {
+          "ghsa": "GHSA-r825-w8mm-5pxw",
+          "severity": "moderate",
+          "fixedRange": "<=6.4.3",
+          "title": "launch-editor CLI flag misinterpretation"
+        },
+        {
+          "ghsa": "GHSA-587h-7wmj-h5pm",
+          "severity": "high",
+          "fixedRange": "<=6.4.3",
+          "title": "launch-editor fs.existsSync() check bypass on Windows"
+        },
+        {
+          "ghsa": "GHSA-9jrq-w75r-8gcw",
+          "severity": "low",
+          "fixedRange": "<=6.4.3",
+          "title": "Vite cross-origin script execution through custom middleware"
+        },
+        {
+          "ghsa": "GHSA-rq7h-c2jc-7f22",
+          "severity": "moderate",
+          "fixedRange": "<=6.4.3",
+          "title": "Vite files outside server.fs.allow served on matching project path prefix"
+        },
+        {
+          "ghsa": "GHSA-fx2h-pf6j-xcff",
+          "severity": "moderate",
+          "fixedRange": "<=6.4.2",
+          "title": "vite server.fs.deny bypass on Windows alternate paths"
+        }
+      ],
+      "fixAvailable": {
+        "name": "vitest",
+        "version": "5.1.2",
+        "isSemVerMajor": true
+      },
+      "clusterId": "vitest-vite-esbuild-dev",
+      "v1Reachability": "dev_only_no_vite_dev_server",
+      "v2Disposition": "Defer; no Vite HTTP dev server in v1 or v2",
+      "v2Gate": "DEFER_DEV_TOOLING",
+      "evidencePaths": [
+        "off-chain/package.json"
+      ]
+    },
+    {
+      "name": "vite-node",
+      "lockPaths": [
+        "node_modules/vite-node"
+      ],
+      "lockVersions": [
+        "2.1.9"
+      ],
+      "dev": true,
+      "prodAuditIncluded": false,
+      "severity": "moderate",
+      "isDirect": false,
+      "vulnerableRange": "<=2.2.0-beta.2",
+      "effects": [
+        "vitest"
+      ],
+      "transitiveVia": [
+        "vite"
+      ],
+      "advisories": [],
+      "fixAvailable": {
+        "name": "vitest",
+        "version": "5.1.2",
+        "isSemVerMajor": true
+      },
+      "clusterId": "vitest-vite-esbuild-dev",
+      "v1Reachability": "dev_only_trusted_unit_tests",
+      "v2Disposition": "Defer; transitive under vitest 2.1.9",
+      "v2Gate": "DEFER_DEV_TOOLING",
+      "evidencePaths": [
+        "off-chain/package.json"
+      ]
+    },
+    {
+      "name": "vitest",
+      "lockPaths": [
+        "node_modules/vitest"
+      ],
+      "lockVersions": [
+        "2.1.9"
+      ],
+      "dev": true,
+      "prodAuditIncluded": false,
+      "severity": "critical",
+      "isDirect": true,
+      "vulnerableRange": "<=4.1.10",
+      "effects": [],
+      "transitiveVia": [
+        "@vitest/mocker",
+        "tinypool",
+        "vite",
+        "vite-node"
+      ],
+      "advisories": [
+        {
+          "ghsa": "GHSA-5xrq-8626-4rwp",
+          "severity": "critical",
+          "fixedRange": "<3.2.6",
+          "title": "Vitest UI server arbitrary file read and execute"
+        },
+        {
+          "ghsa": "GHSA-82fw-gwwq-j7x9",
+          "severity": "moderate",
+          "fixedRange": ">=2.1.0 <4.1.11",
+          "title": "Vitest redirect mock path traversal"
+        }
+      ],
+      "fixAvailable": {
+        "name": "vitest",
+        "version": "5.1.2",
+        "isSemVerMajor": true
+      },
+      "clusterId": "vitest-vite-esbuild-dev",
+      "v1Reachability": "dev_only_cli_run_no_ui",
+      "v2Disposition": "Defer; retain non-UI vitest run unless scheduled major upgrade",
+      "v2Gate": "DEFER_DEV_TOOLING",
+      "evidencePaths": [
+        "off-chain/package.json",
+        "off-chain/Justfile"
+      ]
+    },
+    {
+      "name": "zod",
+      "lockPaths": [
+        "node_modules/@x402/core/node_modules/zod"
+      ],
+      "lockVersions": [
+        "3.25.76"
+      ],
+      "unaffectedSiblingLockPaths": [
+        {
+          "lockPath": "node_modules/zod",
+          "version": "4.6.7"
+        }
+      ],
+      "dev": false,
+      "prodAuditIncluded": true,
+      "severity": "high",
+      "isDirect": false,
+      "vulnerableRange": "<4.6.6",
+      "effects": [
+        "@x402/core"
+      ],
+      "transitiveVia": [],
+      "advisories": [
+        {
+          "ghsa": "GHSA-mrhx-c7xc-m3w5",
+          "severity": "high",
+          "fixedRange": "<4.6.6",
+          "title": "Zod memory exhaustion validating oversized constrained collections"
+        }
+      ],
+      "fixAvailable": {
+        "name": "@x402/cardano",
+        "version": "2.34.0",
+        "isSemVerMajor": false
+      },
+      "clusterId": "x402-nested-zod",
+      "v1Reachability": "reachable_mitigated_bounded_inputs",
+      "v2Disposition": "Keep pre-parse input bounds; re-evaluate under M07 @x402 2.34.0 check",
+      "v2Gate": "M07",
+      "evidencePaths": [
+        "off-chain/commerce/src/profile.ts",
+        "off-chain/commerce/src/facilitator.ts"
+      ]
+    }
+  ]
+}

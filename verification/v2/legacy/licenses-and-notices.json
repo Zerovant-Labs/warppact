@@ -1,0 +1,232 @@
+{
+  "schemaVersion": "1.0.0",
+  "requirementIds": [
+    "C-FIX-18",
+    "C-GAP-23"
+  ],
+  "baselineCommit": "2ea50778cd9b0f698b13253de4fa9c6156d0d25f",
+  "organization": {
+    "name": "Zerovant Labs",
+    "canonicalRepository": "Zerovant-Labs/warppact",
+    "canonicalRepoId": 1491254893,
+    "writersPolicyPath": "tools/ownership/writers.json"
+  },
+  "contributors": [
+    {
+      "name": "Ayush Verma",
+      "emails": [
+        "andy.ayushverma@gmail.com"
+      ],
+      "commitCount": 479,
+      "role": "Core contributor and technical lead commits"
+    },
+    {
+      "name": "Dimank92",
+      "gitAuthorNames": [
+        "Dimank92",
+        "DimanK92"
+      ],
+      "emails": [
+        "zdimanzps5@gmail.com",
+        "ZDIMANZPS5@GMAIL.COM"
+      ],
+      "githubLogin": "Dimank92",
+      "githubId": 204583967,
+      "authorizedFork": "Dimank92/warppact",
+      "authorizedForkId": 1491726115,
+      "commitCount": 90,
+      "commitBreakdown": {
+        "Dimank92": 80,
+        "DimanK92": 10
+      },
+      "role": "Core team contributor (E06, E07, release and V2 M00B)"
+    },
+    {
+      "name": "Guido Pallas",
+      "emails": [
+        "guidopallas@gmail.com"
+      ],
+      "commitCount": 6,
+      "role": "Contributor"
+    }
+  ],
+  "commitAttributionPolicy": {
+    "ledgerDecision": "DEC-COMMIT-ATTRIBUTION",
+    "ledgerPath": "planning/integration-ledger.md",
+    "lines": "2316-2324",
+    "rule": "Use host contributor git identity only; prohibit automated tool co-author trailers and footer attribution lines on all future commits while retaining historical commits (c2f3130, 9c2d110, addb49c, 9211523, 1546770) unrewritten."
+  },
+  "repositoryLicenseGap": {
+    "status": "GAP_IDENTIFIED_PENDING_LEAD_ROOT_APPROVAL",
+    "rootLicenseFilePresent": false,
+    "offChainLicenseFilePresent": false,
+    "onChainLicenseFilePresent": false,
+    "onChainDeclaredLicense": "Apache-2.0",
+    "onChainDeclaredSources": [
+      {
+        "path": "on-chain/aiken.toml",
+        "sha256": "cf586cb7baf23a745cc22e9f00de61dae055699027c700869682298178d9f5e5",
+        "field": "license",
+        "value": "Apache-2.0"
+      },
+      {
+        "path": "blueprint/warppact-v1.json",
+        "sha256": "ed71b822a6778832aaa1dbe95a6d38e5b43389b22aa72ad796065201b199baae",
+        "field": "preamble.license",
+        "value": "Apache-2.0"
+      }
+    ],
+    "packageManifestsMissingLicenseField": [
+      {
+        "path": "package.json",
+        "name": "warppact",
+        "sha256": "685dd662d2e99c43bba850d7b92a5e1e95c835ea48fabcec500afe82b8db7c44"
+      },
+      {
+        "path": "off-chain/package.json",
+        "name": "warppact-off-chain",
+        "sha256": "9d7f1de5e80014d66697b0d34a3b7fea46467595d9b96f06768e1fee2400a6dc"
+      },
+      {
+        "path": "off-chain/engine/package.json",
+        "name": "@warppact/engine",
+        "sha256": "811985ce14e87176357b93d485da924b612d5acc3a17be6b8d94248bb35a8822"
+      },
+      {
+        "path": "off-chain/gateway/package.json",
+        "name": "@warppact/gateway",
+        "sha256": "b34bd45a8de7920c0ab915768934b994966e15798472b2ad718d620d12634b7a"
+      },
+      {
+        "path": "off-chain/commerce/package.json",
+        "name": "@warppact/commerce",
+        "sha256": "c0f33e770d8db8bd5666567284a516dd5773f53d70ebdac41220d6c585a3d5a2"
+      },
+      {
+        "path": "off-chain/sdk/package.json",
+        "name": "@warppact/sdk",
+        "sha256": "def6f38dade96dbe0d7f241afe5c8fe2c9ba01ec564530997979c3db76be038d"
+      },
+      {
+        "path": "off-chain/web/package.json",
+        "name": "@warppact/web",
+        "sha256": "43946233a933fc7e6a296543aa69ae97fab539b74bf3aa5dcbd1fa5d812798d0"
+      },
+      {
+        "path": "shared/v1/package.json",
+        "name": "@warppact/v1",
+        "sha256": "c72a4814a6814267393d64a4d8d1fd054b031d770d6170940a1dd3700d74aaf8"
+      },
+      {
+        "path": "shared/v2/package.json",
+        "name": "@warppact/contracts-v2",
+        "sha256": "6479ee32ba8fb5abc427c19e85e748b6fe3efc326ace536b418fb93fbe165f22"
+      }
+    ],
+    "recommendedApprovedLicense": "Apache-2.0",
+    "rationale": "Matches on-chain/aiken.toml, blueprint/warppact-v1.json preamble, cardano-init 0.6.1, ContractsLibrary v0.2.0, MeshJS 2.0.1, and x402 2.26.0 without conflicting with MIT/ISC/BSD transitive dependencies.",
+    "leadActionRequired": "M01A cannot modify root LICENSE or root/workspace package.json files (outside exclusive root verification/v2/legacy). Technical lead must approve the license text, commit root LICENSE (and optional NOTICE), and declare SPDX license fields across package.json manifests before M01B/M14 acceptance.",
+    "termsCheckReminder": "planning/v2/01-SOURCE-VERIFICATION.md notes checking https://alwaystrue.io/terms-hackathon before public release."
+  },
+  "upstreamNotices": [
+    {
+      "component": "cardano-init",
+      "version": "0.6.1",
+      "upstreamRev": "d2f47310b528a7e3818a5527cd1198009b8ad359",
+      "initialRepoCommit": "17559462a85b7fcbdba5f9c8489b6e06626edd64",
+      "license": "Apache-2.0",
+      "scope": "Initial monorepo scaffold; excluded from team-authored work claims per P0-01."
+    },
+    {
+      "component": "input-output-hk/contracts-library-aiken",
+      "version": "v0.2.0",
+      "upstreamCommit": "14845802e638f57c1a241a667fcc3fda1ba042fe",
+      "license": "Apache-2.0",
+      "maturity": "Beta pre-release, unaudited upstream",
+      "noticesFile": "on-chain/THIRD-PARTY-NOTICES.md",
+      "noticesFileSha256": "f4a35e11a64bd605004055d43c24eac93e907540b10e1c83741ab4d082ed4765",
+      "aikenTomlPath": "on-chain/aiken.toml",
+      "aikenLockPath": "on-chain/aiken.lock",
+      "aikenLockSha256": "8913d28251013ccbd2c62bfcfafd47ed53647135e23151b368971f72891ab05b",
+      "callSites": [
+        "contracts_library/event_triggered/vault_nft.validate (lib/warppact/identity.ak validate_create)",
+        "contracts_library/event_triggered/vault_nft.nft_of (lib/warppact/identity.ak account_state)",
+        "contracts_library/smart_wallet/mint.validate_burn (lib/warppact/identity.ak validate_destroy)",
+        "contracts_library/event_triggered/types.VaultNftParams"
+      ]
+    },
+    {
+      "component": "aiken-lang/stdlib",
+      "version": "v4.0.0",
+      "license": "Apache-2.0",
+      "noticesFile": "on-chain/THIRD-PARTY-NOTICES.md",
+      "aikenTomlPath": "on-chain/aiken.toml",
+      "aikenLockPath": "on-chain/aiken.lock"
+    },
+    {
+      "component": "@contracts-library/meshjs",
+      "version": "0.2.0",
+      "upstreamCommit": "eb559f2e1267d5a6664d8832f7f3941a3fd016d5",
+      "license": "Apache-2.0",
+      "lockPath": "node_modules/@contracts-library/meshjs",
+      "scope": "Declared in off-chain/package.json; paired with contracts-library-aiken v0.2.0."
+    }
+  ],
+  "npmLockfileLicenseAudit": {
+    "lockfilePath": "package-lock.json",
+    "lockfileSha256": "cdbe5f5de0fff3d57140a6f5093ac5ad1f18c214a1d63aaa1ec36a4e255fcc9b",
+    "counts": {
+      "totalKeys": 444,
+      "root": 1,
+      "workspaceDirectories": 8,
+      "workspaceSymlinks": 8,
+      "externalNodeModules": 427
+    },
+    "externalLicenseHistogram": {
+      "MIT": 341,
+      "Apache-2.0": 35,
+      "Apache-2.0 OR MIT": 20,
+      "ISC": 16,
+      "BSD-3-Clause": 4,
+      "BSD-2-Clause": 2,
+      "UNSPECIFIED": 2,
+      "(Apache-2.0 AND BSD-3-Clause)": 1,
+      "(Unlicense OR Apache-2.0)": 1,
+      "MIT OR GPL-2.0": 1,
+      "(MIT AND BSD-3-Clause)": 1,
+      "0BSD": 1,
+      "(MIT OR CC0-1.0)": 1,
+      "MPL-2.0": 1
+    },
+    "specialLicenseReviews": [
+      {
+        "package": "webextension-polyfill",
+        "lockPath": "node_modules/webextension-polyfill",
+        "version": "0.8.0",
+        "license": "MPL-2.0",
+        "disposition": "File-level weak copyleft; unmodified transitive npm dependency under Mesh wallet helpers; include upstream attribution in distribution NOTICE."
+      },
+      {
+        "package": "fraction.js",
+        "lockPath": "node_modules/fraction.js",
+        "version": "4.0.1",
+        "license": "MIT OR GPL-2.0",
+        "disposition": "Dual-licensed; elect permissive MIT branch (never GPL-2.0)."
+      },
+      {
+        "package": "dom-walk",
+        "lockPath": "node_modules/dom-walk",
+        "version": "0.1.2",
+        "license": "UNSPECIFIED",
+        "disposition": "Legacy transitive package omitting modern SPDX license field in lockfile; confirm MIT notice before binary/bundle redistribution."
+      },
+      {
+        "package": "i",
+        "lockPath": "node_modules/i",
+        "version": "0.3.7",
+        "license": "UNSPECIFIED",
+        "disposition": "Legacy transitive package omitting modern SPDX license field in lockfile; confirm MIT notice before binary/bundle redistribution."
+      }
+    ]
+  }
+}

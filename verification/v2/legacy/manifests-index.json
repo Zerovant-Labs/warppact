@@ -1,0 +1,407 @@
+{
+  "schemaVersion": "1.0.0",
+  "requirementIds": [
+    "C-FIX-16",
+    "C-FIX-17",
+    "C-V2-02"
+  ],
+  "baselineCommit": "2ea50778cd9b0f698b13253de4fa9c6156d0d25f",
+  "v1ReleaseSnapshot": {
+    "developCandidate": "15b614c3478c6ee9a43939b6d1fa7a4e444f582d",
+    "candidateTree": "6c026e00bb976a16e1ec257477c9bc869a57760d",
+    "mainReleaseCommit": "78c204ce7cb679c16e2fcbf78b260cc6dc554024",
+    "mainPr": "#87",
+    "v2FoundationBase": "feedcaf25232e6d0b8cbe89048947c40f79c8aa5",
+    "v2M00bAcceptanceCommit": "2ea50778cd9b0f698b13253de4fa9c6156d0d25f"
+  },
+  "legacyAccounts": {
+    "v1_e07d_deployment": {
+      "label": "E07-D Deployed Manifest Account",
+      "manifestPath": "release/preprod/manifest-v1.json",
+      "manifestSha256": "3284048e4f3b18c55e8119329aa3dfffa909312da05b4c26dfdbb5cee91eb17c",
+      "blueprintPath": "blueprint/warppact-v1.json",
+      "blueprintSha256": "ed71b822a6778832aaa1dbe95a6d38e5b43389b22aa72ad796065201b199baae",
+      "network": "preprod",
+      "version": "1",
+      "accountId": "preprod:0a58a5167aa073ddc95e619a546a18ea98754eeeb115de63cb6ea8c3.5750",
+      "appliedScriptHash": "0a58a5167aa073ddc95e619a546a18ea98754eeeb115de63cb6ea8c3",
+      "markerPolicyId": "0a58a5167aa073ddc95e619a546a18ea98754eeeb115de63cb6ea8c3",
+      "markerAssetName": "5750",
+      "scriptAddress": "addr_test1wq993fgk02s88hwftese54r2rr4fsa2wa6c3thnredh23sc68vqc3",
+      "parameterSchema": [
+        "ownerKeyHash",
+        "seedRef"
+      ],
+      "ownerKeyHash": "d565800ae0dac7b5ff425a68a06603c9250395806f03fd60b5e7b09a",
+      "seedRef": "41eaf9ff13c48ea87cdd8739a256e6b1b92a68f503f665dab325ae84f04320b8#0",
+      "referenceTxOutRef": "a1b7dc91f159a82a0f181e454b9317ed2e4f51ed1a73e99b4ffd1642678e2580#0",
+      "creationTxId": "cdc2593f8fc5ed8c9dc71cc0ad1db09b8c96ac32ad4c5f91d1fdabc163e40245",
+      "confirmation": {
+        "slot": "141343747",
+        "blockHash": "caf306ee95aec273278235cf319d3f705bbc3bb021b8ce2aaca92bd0ccf913af",
+        "depth": "2"
+      },
+      "sourceSha": "5d904f350c40c84e5009faf27e5489039d4193a8",
+      "lifecycleUsage": "Reference script publication + Create only (30000000 lovelace: 25000000 principal + 5000000 reserve); zero Set or Pay transitions executed.",
+      "ledgerRefs": [
+        "E07-D",
+        "GITLEAKS-EXCEPTION-E07-D-MANIFEST"
+      ],
+      "v2Policy": "FROZEN_LEGACY_EVIDENCE_DO_NOT_MUTATE_OR_REUSE_FOR_V2"
+    },
+    "v1_e02p_operational": {
+      "label": "E02-P / G4 / G5 / G6 / G7 Preprod Account (Distinct from release/preprod/manifest-v1.json)",
+      "inReleaseManifestV1": false,
+      "manifestSeparationNote": "Not listed in release/preprod/manifest-v1.json; deployed separately via E02-P-A4 using shared blueprint ed71b822...baae with independent seedRef 554d0e6e...#2.",
+      "blueprintSha256": "ed71b822a6778832aaa1dbe95a6d38e5b43389b22aa72ad796065201b199baae",
+      "network": "preprod",
+      "version": "1",
+      "accountId": "preprod:34e38b24a09e7665458d89b346f8b6504f2218a0ad6f69747996cc3a.5750",
+      "appliedScriptHash": "34e38b24a09e7665458d89b346f8b6504f2218a0ad6f69747996cc3a",
+      "markerPolicyId": "34e38b24a09e7665458d89b346f8b6504f2218a0ad6f69747996cc3a",
+      "markerAssetName": "5750",
+      "scriptAddress": "addr_test1wq6w8zey5z08ve293kymx3hckegy7gsc5zkk76t50xtvcws0pudnu",
+      "ownerKeyHash": "d565800ae0dac7b5ff425a68a06603c9250395806f03fd60b5e7b09a",
+      "seedRef": "554d0e6e8473fa586290d0a7ba2d9aab891fbc3150fcca4bcfcafb8c3220ef5e#2",
+      "creationTx": {
+        "gate": "E02-P-A4",
+        "txId": "0020803159ed74b069675986ea8c60160b475ab30469459fd31f569be6089c2a",
+        "block": "5518914",
+        "blockHash": "c165c5482bc9d2e71b9f12cc449eb1381229a4a011773dfde08f0d903e3a106a",
+        "slot": "141360918",
+        "depthAtCheck": "3"
+      },
+      "setTx": {
+        "gate": "E02-P-A5",
+        "txId": "943cff447b01e318d1fcf3f489f2c3fcea36c1fc1df7b14e61f16fcd0a7a409c",
+        "block": "5519665",
+        "blockHash": "f2ecf7ec918493935ca14adf8c41ca668a190126453f4ad306d490e350a88cdf",
+        "slot": "141377146",
+        "ceiling": "10000000",
+        "cap": "3000000",
+        "delegateKeyHash": "40bb7bf28d709b40b1e9b1dd4ed40226883c6262a2772b1524945d92",
+        "merchantAddress": "addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz",
+        "merchantKeyHash": "5a6e21922088a7efe8a2f28c32bd4cabebae99813b9bf1dbacd3d050",
+        "expiryMs": "1797233055336"
+      },
+      "payments": [
+        {
+          "gate": "E02-P-A7",
+          "seq": 2,
+          "txId": "eabfae17708417fa205f5875a6690ae9a1e08d599ede6b3343796589039d66f8",
+          "block": "5519733",
+          "slot": "141378884",
+          "rail": "direct_test",
+          "amount": "2000000",
+          "fee": "494471",
+          "cumulativeSpent": "2000000",
+          "remainingBudget": "8000000"
+        },
+        {
+          "gate": "G4 (E03-P-DIRECT-FALLBACK)",
+          "seq": 3,
+          "txId": "fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739",
+          "block": "5519791",
+          "slot": "141380298",
+          "depthAtDeliveryCheck": "173",
+          "rail": "direct_ada_fallback",
+          "amount": "2000000",
+          "fee": "494061",
+          "cumulativeSpent": "4000000",
+          "remainingBudget": "6000000",
+          "resourceHash": "b23db44991c8e29a4972bb5fa2565de57ac144df4d8334e08a5ed783bdab6c59"
+        },
+        {
+          "gate": "G5-ACCEPTANCE",
+          "seq": 4,
+          "txId": "fc7c75478d0d282c1c12bc3692a7d0c83e659bc39f3c901cd2085ea6fca27314",
+          "block": "5521080",
+          "depthAtCheck": "7",
+          "opId": "8e520d44-ac5d-4394-8eb6-6a1d166bfd5e",
+          "rail": "gateway_direct_ada_fallback",
+          "amount": "2000000",
+          "fee": "494061",
+          "cumulativeSpent": "6000000",
+          "remainingBudget": "4000000"
+        },
+        {
+          "gate": "G6-ACCEPTANCE",
+          "seq": 5,
+          "txId": "b7983b098be67eae61993e767c9738e424908013410251d48e5b09ed18731ec6",
+          "block": "5521200",
+          "depthAtCheck": "4",
+          "opId": "92ef7aed-43bd-4b09-b7ac-878e9d3aa86c",
+          "intentKey": "3876ec91-3e09-4109-a758-3ecc3d1b3a8b",
+          "rail": "sdk_mcp_direct_ada_fallback",
+          "amount": "2000000",
+          "fee": "494061",
+          "cumulativeSpent": "8000000",
+          "remainingBudget": "2000000"
+        }
+      ],
+      "rejectedCandidates": [
+        {
+          "gate": "E03-P",
+          "txId": "c45adba3e965ae5e4db6923118744d175b6d770c41b9e99efdd00c8c8998c747",
+          "status": "RETIRED_NOT_ON_CHAIN",
+          "reason": "Hosted Preprod facilitator /verify returned isValid=false (invalid_exact_cardano_payload_phase1_invalid); settle not invoked."
+        }
+      ],
+      "consoleVerification": {
+        "gate": "G7-ACCEPTANCE",
+        "mode": "AUTH-G7-READONLY-CONSOLE",
+        "receiptStatus": "NOT_SHOWN_BY_CONSOLE",
+        "ownerMutationsLive": "NOT_RUN"
+      },
+      "v2Policy": "FROZEN_LEGACY_EVIDENCE_DO_NOT_REUSE_IN_V2"
+    }
+  },
+  "v2ReservedNamespace": {
+    "version": "2",
+    "blueprintRegistryPath": "blueprint/v2/registry.json",
+    "wireModulePath": "shared/v2/index.ts",
+    "marker": "575032",
+    "parameters": [
+      "genesis32",
+      "seed",
+      "initialOwnersHash32"
+    ],
+    "status": "UNCOMPILED",
+    "artifacts": [],
+    "releaseManifestTargetDir": "release/v2",
+    "releaseGate": "M14",
+    "isolationRules": [
+      "V2 accounts MUST use marker 575032 and 3-parameter blueprint initialization, writing deployment records strictly under release/v2/.",
+      "V1 manifest release/preprod/manifest-v1.json and blueprint/warppact-v1.json (marker 5750, 2 parameters) MUST remain byte-unchanged per C-INV-17."
+    ]
+  },
+  "reconciledRegistry": {
+    "staleProgressFiles": [
+      {
+        "file": "planning/progress/E01.md",
+        "staleLocation": "line 3",
+        "staleText": "State: IN_PROGRESS (... E01-T03 IN_PROGRESS ...)",
+        "authoritativeStatus": "G1 PASSED via PR #39 (39c71a0e03a38d669cfbbccabef911621b7ac6dd); documented in acceptance-record.md#L28 and deferred 7de6c11."
+      },
+      {
+        "file": "planning/progress/E02.md",
+        "staleLocation": "line 3",
+        "staleText": "State: E02-P RELEASED, A1-A3 APPROVED, SYNTHETIC SIGNER IMPLEMENTED, STRICT VERIFICATION PENDING.",
+        "authoritativeStatus": "E02-P A1-A7 and G2 PASSED on develop; detailed in release/acceptance-record.md#L31 and ledger entries E02-P / G2."
+      },
+      {
+        "file": "planning/progress/E03.md",
+        "staleLocation": "line 3",
+        "staleText": "E03-P execution remains blocked on accepted E02-P and separate authorization. E03-P/T03 not started.",
+        "authoritativeStatus": "E03-P completed (hosted x402 verify rejected c45adba3...; D13 direct fallback fab23242...); G4 PASSED for direct ADA fallback only while P0-07 remains INCOMPLETE."
+      },
+      {
+        "file": "planning/progress/E04.md",
+        "staleLocation": "line 3 vs lines 362-377",
+        "staleText": "State: E04-T02 merged in PR #69 ... G5 is not passed.",
+        "authoritativeStatus": "Line 362 records PR #72 (13b9ecb) and G5-ACCEPTANCE PASSED for direct ADA fallback; PR #77 (e3bff4d) fixed /health deadline without Preprod replay; line 357/377 logs undeclared @warppact/commerce in gateway package.json."
+      },
+      {
+        "file": "planning/progress/E05.md",
+        "staleLocation": "line 3 vs lines 127-132",
+        "staleText": "E05-T03 direct ADA harness prepared; live execution BLOCKED by G5 (E04-T03). No G6 or x402 claim.",
+        "authoritativeStatus": "Lines 127-132 record PR #76 (8091cb76) and G6-ACCEPTANCE PASSED for direct ADA fallback (P0-07 stays INCOMPLETE)."
+      },
+      {
+        "file": "planning/progress/E06.md",
+        "staleLocation": "line 3 and line 20 vs lines 312-326",
+        "staleText": "Line 3 says E06-T03 has not started (needs G5); line 20 says G5 not passed.",
+        "authoritativeStatus": "Lines 312-326 record G7 PASSED within AUTH-G7-READONLY-CONSOLE (P0-09 PARTIAL); top status lines lag the bottom G7 checkpoint."
+      },
+      {
+        "file": "planning/progress/E07.md",
+        "staleLocation": "line 3",
+        "staleText": "E07-D tooling + local checks prepared ... awaiting Preprod accounts/funding/authorization",
+        "authoritativeStatus": "Later sections of E07.md, release/acceptance-record.md#L30-L39, and DEC-G8-CONDITIONAL-PARTIAL-RELEASE record E07-D PASSED, E07-Q PASSED (local only), historical E07-T03/E07-R replays, and G8 BLOCKED."
+      }
+    ],
+    "optionalAuthAndExceptions": [
+      {
+        "id": "DEC-E07D-3-DEPLOYMENT-SIGNER",
+        "ledgerPath": "planning/integration-ledger.md#L1388-L1408",
+        "scope": "E07-D allowed disposable operator key file instead of CIP-30 browser wallet for Create/Ref publish.",
+        "v2Closure": {
+          "gate": "M13",
+          "requirementIds": [
+            "C-FIX-02",
+            "C-P0-02",
+            "C-P0-09"
+          ],
+          "action": "Demonstrate full browser CIP-30 create/fund/manage lifecycle."
+        }
+      },
+      {
+        "id": "DEC-E02-P-OWNER-SIGNING",
+        "ledgerPath": "planning/integration-ledger.md#L2400-L2413",
+        "scope": "E02-P used protected owner.skey under operator control because no verified CIP-30 wallet controlled owner d565...b09a; explicitly marked not a substitute for CIP-30 owner acceptance.",
+        "v2Closure": {
+          "gate": "M13",
+          "requirementIds": [
+            "C-FIX-02",
+            "C-FIX-03",
+            "C-FIX-04",
+            "C-FIX-05",
+            "C-P0-04"
+          ],
+          "action": "Deliver and verify CIP-30 owner create/fund/grant/revoke/withdraw/close/offline-recovery flows."
+        }
+      },
+      {
+        "id": "B03-NO-GO / D13 DIRECT_ADA_FALLBACK",
+        "ledgerPath": "planning/integration-ledger.md#L2986-L2997",
+        "scope": "Hosted x402 verification rejected script-backed payer c45adba3...; V1 shipped direct ADA fallback only (P0-07 INCOMPLETE).",
+        "v2Closure": {
+          "gate": "M07",
+          "requirementIds": [
+            "C-FIX-01",
+            "C-GAP-08",
+            "C-P0-07",
+            "C-BIZ-11"
+          ],
+          "action": "Prove live V2 x402 script-payer settlement and merchant delivery alongside direct profile."
+        }
+      },
+      {
+        "id": "AUTH-G7-READONLY-CONSOLE",
+        "ledgerPath": "planning/integration-ledger.md#L3412-L3421",
+        "scope": "G7 authorized read-only live console verification (receipts:null -> NOT_SHOWN_BY_CONSOLE; ready:false owner upstream off); P0-09 rated PARTIAL.",
+        "v2Closure": {
+          "gate": "M07",
+          "requirementIds": [
+            "C-FIX-06",
+            "C-FIX-08",
+            "C-GAP-14",
+            "C-P0-09"
+          ],
+          "action": "Provide owner-authorized receipt retrieval separated from agent credentials (M07) and full pending/confirmed/stale UI rendering (M13)."
+        }
+      },
+      {
+        "id": "DEC-PROVIDER-DEMETER",
+        "ledgerPath": "planning/integration-ledger.md#L1422-L1436",
+        "scope": "V1 Preprod runs relied on legacy Blockfrost key held by lead despite 2026-12-30 Preprod sunset notice.",
+        "v2Closure": {
+          "gate": "M02",
+          "requirementIds": [
+            "C-FIX-14",
+            "C-GAP-22",
+            "C-V2-03"
+          ],
+          "action": "Migrate provider runtime off legacy Blockfrost Preprod to supported provider + independent observer."
+        }
+      },
+      {
+        "id": "GITLEAKS-EXCEPTION-E07-D-MANIFEST",
+        "ledgerPath": "planning/integration-ledger.md#L2110-L2126",
+        "scope": "Single-commit/line/path fingerprint exemption for public ownerKeyHash in release/preprod/manifest-v1.json.",
+        "v2Closure": {
+          "gate": "M14",
+          "requirementIds": [
+            "C-INV-17",
+            "C-FIX-19"
+          ],
+          "action": "Keep release/preprod/manifest-v1.json immutable; new V2 manifests live under release/v2/."
+        }
+      },
+      {
+        "id": "DEC-G8-CONDITIONAL-PARTIAL-RELEASE / ACCEPTANCE_DRAFT",
+        "ledgerPath": "release/acceptance-record.md#L1-L137",
+        "scope": "V1 release/acceptance-record.md holds draft '(lead confirmation)' rows, BLOCKED G8 / NOT_READY G9, historical CI/WSL2 runs predating 15b614c/M00B, and NOT_RUN registry (section 7).",
+        "v2Closure": {
+          "gate": "M14",
+          "requirementIds": [
+            "C-FIX-07",
+            "C-FIX-19",
+            "C-FIX-20",
+            "C-P0-11",
+            "C-P0-12",
+            "C-V2-15"
+          ],
+          "action": "Retain historical V1 record unaltered for audit provenance; produce fresh V2 final acceptance and release provenance after M14."
+        }
+      }
+    ],
+    "v1FollowUpsAssignedToV2": [
+      {
+        "legacyFollowUp": "off-chain/gateway undeclared @warppact/commerce dependency (planning/progress/E04.md:357,377)",
+        "v2Requirement": "FIX-09",
+        "requirementId": "C-FIX-09",
+        "v2Gate": "M05",
+        "v2Worker": "W05"
+      },
+      {
+        "legacyFollowUp": "off-chain/web/src/owner.ts:178-224 hand-rolled Bech32 and CBOR regex parsing (planning/progress/E06.md:336)",
+        "v2Requirement": "FIX-10",
+        "requirementId": "C-FIX-10",
+        "v2Gate": "M06",
+        "v2Worker": "W03"
+      },
+      {
+        "legacyFollowUp": "FU-CI-YACI-FAUCET scaffold devnet flakes (release/acceptance-record.md:92-104)",
+        "v2Requirement": "FIX-11",
+        "requirementId": "C-FIX-11",
+        "v2Gate": "M02",
+        "v2Worker": "W03"
+      },
+      {
+        "legacyFollowUp": "F0 / E07-R npm audit 18 full / 12 prod advisory disposition",
+        "v2Requirement": "FIX-12",
+        "requirementId": "C-FIX-12",
+        "v2Gate": "M01",
+        "v2Worker": "W10",
+        "m01aStatus": "DISPOSITION_COMPLETE_SEE_ADVISORIES_JSON_AND_GATED_M07_M13_UPGRADES"
+      },
+      {
+        "legacyFollowUp": "FU-E04-PROVIDER-HEALTH-TIMEOUT (PR #77 e3bff4d un-replayed on Preprod)",
+        "v2Requirement": "FIX-13",
+        "requirementId": "C-FIX-13",
+        "v2Gate": "M02",
+        "v2Worker": "W03"
+      },
+      {
+        "legacyFollowUp": "Blockfrost Preprod 2026-12-30 sunset (DEC-PROVIDER-DEMETER)",
+        "v2Requirement": "FIX-14",
+        "requirementId": "C-FIX-14",
+        "v2Gate": "M02",
+        "v2Worker": "W03"
+      },
+      {
+        "legacyFollowUp": "DEC-G8-E01-SUPPLEMENT-DEFER (commits 7de6c11, 2c9601f, 95fcf8c)",
+        "v2Requirement": "FIX-15",
+        "requirementId": "C-FIX-15",
+        "v2Gate": "M01",
+        "v2Worker": "W10",
+        "m01aStatus": "DISPOSITION_COMPLETE_SEE_E01_SUPPLEMENTS_JSON"
+      },
+      {
+        "legacyFollowUp": "Stale progress headers, optional auth exceptions, acceptance draft",
+        "v2Requirement": "FIX-16",
+        "requirementId": "C-FIX-16",
+        "v2Gate": "M01",
+        "v2Worker": "W10",
+        "m01aStatus": "RECONCILED_HERE"
+      },
+      {
+        "legacyFollowUp": "Unified vs separated Preprod E07-D, E02-P, and reserved V2 accounts",
+        "v2Requirement": "FIX-17",
+        "requirementId": "C-FIX-17",
+        "v2Gate": "M01",
+        "v2Worker": "W10",
+        "m01aStatus": "SEPARATED_HERE"
+      },
+      {
+        "legacyFollowUp": "Missing repository LICENSE, omitted workspace license fields, upstream notices",
+        "v2Requirement": "FIX-18 / GAP-23",
+        "requirementId": "C-FIX-18",
+        "v2Gate": "M01",
+        "v2Worker": "W10",
+        "m01aStatus": "DOCUMENTED_FOR_LEAD_APPROVAL_SEE_LICENSES_AND_NOTICES_JSON"
+      }
+    ]
+  }
+}
