@@ -44,4 +44,15 @@ Base `500250c0c98eeadfa4e7738f21cf6adf53ebbd1c` | Integrated octopus merge `d858
 - `M10A` (`W07`, `v2/M10A`): branch `a6114ca0848facaecd34a7153372407bac4c001a` | merge `d858a3623722d65f28b42e567d54a194b1fb8b9f` | `M10A.test.mjs` `7/7 pass`, `v2/payroll` `25/25` | `PASS`
 - `M08B` (`W06`, `v2/M08B`): branch `3c084670065a211fd9e014e12f1188fc13ef615e` | merge `d858a3623722d65f28b42e567d54a194b1fb8b9f` | `M08B.test.mjs` `5/5 pass`, `M08A.test.mjs` `8/8 pass`, `tsc` exit `0` | `PASS`
 - `M02B` (`W03`, `v2/M02B`): branch `cfee8bda0ba33ca7baf8329a5cea896b6440b3c1` | merge `6020fb0ee0fd76b1d188a78327f9127f9fccae6e` | `check.mjs M02B` `6/6 pass`, `M02A` `6/6 pass` (`12/12` combined), `gitleaks` `0` leaks, `STEALTH_CLEAN` | `PASS` (L3 live Preprod + L2 S1/S2 held for batched gate per `12-TEST-AND-ACCEPTANCE.md`).
-- Active Wave 2 remaining: `M03B` (`W01`). Lead ready to release `M04B` (`W02`) on `M03B` merge, then `M05B` (`W05`) + `M06B` (`W03`) immediately after `M04B`.
+- `M03B` (`W01`, `v2/M03B`): branch `562511ff3d0e9c63bbe01180082216841f2a4c19` | merge `788354cf08cc7ae9ea235d2b260aeb01e53ac54f` | `check.mjs M03B` `4/4 pass`, `M03A` `6/6 pass`, `aiken check` `722/722`, `gitleaks` `0` leaks, `STEALTH_CLEAN` | `PASS` (blocker logged: `BLK-M03B-SCRIPT-SIZE` compiled `27360 B` exceeds 16384 B deploy tx size until Yaci `maxTxSize >= 32768` for S1 or script split/reduction before Preprod L3).
+
+## Pre-gate parallel prep & tooling merges (2026-12-13T09:19Z)
+
+- `M13-site-prep` (`W09`, `v2/M13-site-prep`): merge `bca59a2cecd8d01269a0700c7dd0eb2678b74c01` | `16/16 pass` (`M13A` + `M13-site-prep`) | `PREP_MERGED` (awaiting full `M13B` gate).
+- `M09-prep` (`W06`, `v2/M09-prep`): merge `29131382b32f27d234403c4c7805613208c735ae` | `19/19 pass` (`M08A` + `M08B` + `M09-prep`) | `PREP_MERGED` (awaiting `M05B`/`M06B` + `M09B` gate).
+- `M05-prep` (`W05`, `v2/M05-prep`): merge `81870943b6f6a0e9f4ac1ad98c506a4c65142f40` | `17/17 pass` (`M05A` + `M05-prep`) | `PREP_MERGED` (awaiting `M04B` + `M05B` gate).
+- `M12-prep` (`W08`, `v2/M12-prep`): merge `9e3dad2ab2f7f0ab3315c623b5fb25dab0d9a2b5` | `18/18` `v2/governance`, `6/6` `M12-prep.test.mjs` | `PREP_MERGED` (awaiting `M09B` + `M12B` gate).
+- `lead-chain` (`Lead`, `v2/lead-chain`): merge `ffaaeb1b5951d4908cedf2d5840ecdb072932d9f` | `chain.test.mjs` `7/7 pass`, live WSL Yaci smoke `exit 0` | `PASS` (`tools/v2/chain.mjs` operational).
+- `M07-prep` (`W04`, `v2/M07-prep`): merge `3fdcd8729cf0516b36c7f3bae1175cad8532193b` | `15/15 pass` (`M07A` + `M07-prep`) | `PREP_MERGED` (awaiting `M05B`/`M06B` + `M07B` gate).
+- `M06-prep` (`W03`, `v2/M06-prep`): merge `c9256a0ff65701250df226b4550e8208e259f4d3` | `8/8 pass` (`M06-prep`) | `PREP_MERGED` (awaiting `M04B` + `M06B` gate).
+- Lead disposition: Wave 2 closed (`M01B`, `M02B`, `M03B`, `M08B` + `M10A`/`M11A`). **`M04B` (`W02`, `on-chain/lib/v2/policy/**`) released immediately.**
