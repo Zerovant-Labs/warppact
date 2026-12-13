@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="WarpPact V2 tier comparison, self-hosted safety parity, opt-in settlement fee consent rules, and unit cost transparency.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
   <title>Plans &amp; Pricing Hypotheses - WarpPact V2</title>
   <link rel="stylesheet" href="styles.css">
@@ -27,7 +28,7 @@
 
   <main id="main" tabindex="-1" class="container">
     <h1 tabindex="-1">Plans &amp; Tier Comparison</h1>
-    <p class="lead">Every security invariant, local CIP-30 signing flow, and gateway-off owner recovery path is included in Self-Hosted Free. Managed tiers cover hosted operations, multi-owner governance, and enterprise isolation.</p>
+    <p class="lead">Every security invariant, local CIP-30 signing flow, and gateway-off owner recovery path is included in Self-Hosted Free. Managed tiers cover hosted operations, multi-owner governance, and single-tenant isolation.</p>
 
     <div class="notice warn" role="note">
       <p class="notice-title">Commercial Validation &amp; No-Traction Notice</p>
@@ -89,12 +90,89 @@
       </div>
     </section>
 
+    <section class="panel" aria-labelledby="matrix-h">
+      <h2 id="matrix-h">Capability &amp; Safety Parity Matrix</h2>
+      <div class="table-wrap">
+        <table>
+          <caption>Feature parity across Self-Hosted Free and Managed Tiers</caption>
+          <thead>
+            <tr>
+              <th scope="col">Capability</th>
+              <th scope="col">Self-Hosted Free</th>
+              <th scope="col">Team ($29)</th>
+              <th scope="col">Organization ($79)</th>
+              <th scope="col">Multi-Dept ($299)</th>
+              <th scope="col">Dedicated</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">On-chain Aiken policy &amp; caps (INV-01..INV-17)</th>
+              <td>Included</td>
+              <td>Included</td>
+              <td>Included</td>
+              <td>Included</td>
+              <td>Included</td>
+            </tr>
+            <tr>
+              <th scope="row">Gateway-off owner exit &amp; 7-day recovery (WP-08)</th>
+              <td>Included</td>
+              <td>Included</td>
+              <td>Included</td>
+              <td>Included</td>
+              <td>Included</td>
+            </tr>
+            <tr>
+              <th scope="row">7-verb SDK, CLI, and stdio MCP parity</th>
+              <td>Included</td>
+              <td>Included</td>
+              <td>Included</td>
+              <td>Included</td>
+              <td>Included</td>
+            </tr>
+            <tr>
+              <th scope="row">Remote TLS OAuth 2.0 PKCE <code>/v2/mcp</code></th>
+              <td>Self-managed</td>
+              <td>Managed</td>
+              <td>Managed</td>
+              <td>Managed</td>
+              <td>Managed</td>
+            </tr>
+            <tr>
+              <th scope="row">Multisig proposals, 7-role RBAC, CSV/JSON reports</th>
+              <td>Included</td>
+              <td>Single team</td>
+              <td>Shared org</td>
+              <td>Multi-dept</td>
+              <td>Custom</td>
+            </tr>
+            <tr>
+              <th scope="row">Child vault allocations, payroll locks, campaign pools</th>
+              <td>Included</td>
+              <td>Add-on</td>
+              <td>Add-on</td>
+              <td>Included</td>
+              <td>Included</td>
+            </tr>
+            <tr>
+              <th scope="row">Single-tenant database &amp; signer isolation</th>
+              <td>Local host</td>
+              <td>Shared multi-tenant</td>
+              <td>Shared multi-tenant</td>
+              <td>Dedicated schema</td>
+              <td>Isolated cluster</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
     <section class="panel" aria-labelledby="cost-model-h">
       <h2 id="cost-model-h">Cost Transparency &amp; Settlement Fee Rules</h2>
       <div class="grid">
         <article class="card">
           <h3>Optional Settlement Basis Points</h3>
-          <p>On-chain settlement bps (0 to 100 bps, default 0) is separate from monthly hosting tiers and activates only with explicit owner consent recorded in <code>Settings.fee</code> on chain.</p>
+          <p>On-chain settlement bps (0 to 100 bps, default 0) is separate from monthly hosting tiers and activates only with explicit owner consent recorded in <code>Settings.fee</code> on chain (<code>f = floor(q * bps / 10000)</code>).</p>
         </article>
         <article class="card">
           <h3>Per-Tenant Infrastructure Cost Formula</h3>
@@ -106,7 +184,8 @@
         </article>
       </div>
       <div class="actions">
-        <a class="btn secondary" href="costs-and-demand.html">Inspect Cost Measurement &amp; Interview Template</a>
+        <a class="btn" href="costs-and-demand.html">Open Interactive Cost &amp; Margin Estimator</a>
+        <a class="btn secondary" href="quickstart.html">Read Judge Quickstart</a>
       </div>
     </section>
   </main>
@@ -114,7 +193,7 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <span>WarpPact V2 - Zerovant Labs</span>
-      <span><a href="index.html">Landing</a> | <a href="quickstart.html">Quickstart</a> | <a href="demo.html">Replay Demo</a></span>
+      <span><a href="index.html">Landing</a> | <a href="quickstart.html">Quickstart</a> | <a href="demo.html">Replay Demo</a> | <a href="costs-and-demand.html">Costs &amp; Demand</a></span>
     </div>
   </footer>
 </body>

@@ -3,9 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="WarpPact V2 interactive Cardano ledger unit cost and per-tenant USD infrastructure margin estimator plus five-operator demand interview log.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
-  <title>Cost Measurements &amp; Demand Interview Log - WarpPact V2</title>
+  <title>Cost Estimator &amp; Demand Interview Log - WarpPact V2</title>
   <link rel="stylesheet" href="styles.css">
+  <script type="module" src="cost-estimator.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to main content</a>
@@ -26,14 +28,150 @@
   </header>
 
   <main id="main" tabindex="-1" class="container">
-    <h1 tabindex="-1">Measured Cost Model &amp; Demand Interview Log</h1>
-    <p class="lead">Ledger unit costs (ADA lovelace and native tokens) are recorded separately from off-chain USD infrastructure costs without implied currency conversion. Pricing remains a hypothesis until demand interviews and margin validation complete.</p>
+    <h1 tabindex="-1">Cost Estimator &amp; Demand Interview Log</h1>
+    <p class="lead">Ledger unit costs (ADA lovelace and native tokens) are modeled strictly in integer units separately from off-chain USD infrastructure costs without implied FX conversion. Pricing stays a hypothesis until five operator interviews, two paid pilot commitments, and positive measured margin complete.</p>
+
+    <section class="panel" aria-labelledby="estimator-ada-h">
+      <div class="panel-head">
+        <h2 id="estimator-ada-h">1. Interactive Cardano On-Chain Unit Cost Estimator (Integer Lovelace)</h2>
+        <span class="badge">Exact BigInt integer math</span>
+      </div>
+      <div class="form-grid" role="group" aria-label="On-chain Cardano cost inputs">
+        <div class="form-field">
+          <label for="est-q">Payment amount q (lovelace)</label>
+          <input id="est-q" type="text" inputmode="numeric" value="2000000">
+          <span class="field-hint">Example: 2000000 = 2.000000 ADA</span>
+        </div>
+        <div class="form-field">
+          <label for="est-bps">Opt-in settlement fee (0 to 100 bps)</label>
+          <input id="est-bps" type="number" min="0" max="100" step="1" value="25">
+          <span class="field-hint">Default 0; f = floor(q * bps / 10000)</span>
+        </div>
+        <div class="form-field">
+          <label for="est-tx-count">Settled payments per month</label>
+          <input id="est-tx-count" type="number" min="0" max="1000000" step="1" value="100">
+        </div>
+        <div class="form-field">
+          <label for="est-net-fee">Est. L1 network fee / tx (lovelace)</label>
+          <input id="est-net-fee" type="text" inputmode="numeric" value="220000">
+          <span class="field-hint">Paid by external segregated key</span>
+        </div>
+        <div class="form-field">
+          <label for="est-reserve">Refundable min-ADA reserve (lovelace)</label>
+          <input id="est-reserve" type="text" inputmode="numeric" value="5000000">
+          <span class="field-hint">Returned to owner on vault Close</span>
+        </div>
+      </div>
+
+      <div class="stats-grid" aria-live="polite">
+        <div class="stat-box">
+          <span class="stat-label">Opt-in fee per tx (f)</span>
+          <span class="stat-value" id="out-tx-fee">5000 lovelace (0.005000 ADA)</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Ledger debit per tx (q + f)</span>
+          <span class="stat-value" id="out-tx-debit">2005000 lovelace (2.005000 ADA)</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Monthly ledger debit</span>
+          <span class="stat-value" id="out-mo-debit">200500000 lovelace (200.500000 ADA)</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Monthly external L1 fees</span>
+          <span class="stat-value" id="out-mo-net-fee">22000000 lovelace (22.000000 ADA)</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Refundable vault reserve</span>
+          <span class="stat-value" id="out-reserve">5000000 lovelace (5.000000 ADA)</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="estimator-usd-h">
+      <div class="panel-head">
+        <h2 id="estimator-usd-h">2. Per-Tenant Off-Chain Infrastructure Cost &amp; Margin Estimator (USD)</h2>
+        <span class="badge warn" id="out-margin-badge">Positive hypothesis margin (awaiting 5 interviews + 2 pilots)</span>
+      </div>
+      <p><code>Per tenant cost = (metered provider requests * unit rate) + indexed storage + (signer hours * rate) + compute + (support minutes * rate) + allocated fixed infrastructure</code></p>
+      <div class="form-grid" role="group" aria-label="Off-chain tenant cost inputs">
+        <div class="form-field">
+          <label for="est-tier">Target tier hypothesis</label>
+          <select id="est-tier">
+            <option value="free-self-host">Self-Hosted Free ($0/mo)</option>
+            <option value="team-29" selected>Team ($29/mo)</option>
+            <option value="org-79">Organization ($79/mo)</option>
+            <option value="multi-dept-299">Multi-Dept ($299/mo)</option>
+            <option value="dedicated">Dedicated Custom ($850/mo est.)</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label for="est-rev">Tier monthly revenue (USD)</label>
+          <input id="est-rev" type="number" min="0" step="1" value="29">
+        </div>
+        <div class="form-field">
+          <label for="est-reqs">Metered provider requests / mo</label>
+          <input id="est-reqs" type="number" min="0" step="1000" value="50000">
+        </div>
+        <div class="form-field">
+          <label for="est-req-rate">Unit rate ($ per request)</label>
+          <input id="est-req-rate" type="number" min="0" step="0.00001" value="0.00005">
+        </div>
+        <div class="form-field">
+          <label for="est-storage">Indexed PG storage ($/mo)</label>
+          <input id="est-storage" type="number" min="0" step="0.5" value="3.50">
+        </div>
+        <div class="form-field">
+          <label for="est-signer-hrs">Signer runtime hours / mo</label>
+          <input id="est-signer-hrs" type="number" min="0" step="1" value="4">
+        </div>
+        <div class="form-field">
+          <label for="est-signer-rate">Signer rate ($/hr)</label>
+          <input id="est-signer-rate" type="number" min="0" step="0.1" value="0.50">
+        </div>
+        <div class="form-field">
+          <label for="est-compute">API / worker compute ($/mo)</label>
+          <input id="est-compute" type="number" min="0" step="0.5" value="6.00">
+        </div>
+        <div class="form-field">
+          <label for="est-support-min">Support minutes / mo</label>
+          <input id="est-support-min" type="number" min="0" step="5" value="10">
+        </div>
+        <div class="form-field">
+          <label for="est-support-rate">Support rate ($/min)</label>
+          <input id="est-support-rate" type="number" min="0" step="0.1" value="0.40">
+        </div>
+        <div class="form-field">
+          <label for="est-fixed">Allocated fixed infra ($/mo)</label>
+          <input id="est-fixed" type="number" min="0" step="0.5" value="4.00">
+        </div>
+      </div>
+
+      <div class="stats-grid" aria-live="polite">
+        <div class="stat-box">
+          <span class="stat-label">Estimated Monthly Tier Revenue</span>
+          <span class="stat-value" id="out-usd-rev">$29.00 / mo</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Measured Per-Tenant Cost</span>
+          <span class="stat-value" id="out-usd-cost">$22.00 / mo</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Estimated Gross Margin</span>
+          <span class="stat-value" id="out-usd-margin">$7.00 / mo (24.1%)</span>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button type="button" class="btn secondary" id="est-reset">Reset defaults</button>
+        <a class="btn secondary" href="plans.html">Return to Plans Comparison</a>
+      </div>
+    </section>
 
     <section class="panel" aria-labelledby="ada-costs-h">
-      <h2 id="ada-costs-h">1. Representative On-Chain Cost Separation (Synthetic Vector Template)</h2>
+      <h2 id="ada-costs-h">3. Baseline Synthetic Cost Separation Table</h2>
       <div class="table-wrap">
         <table>
-          <caption>Ledger costs in exact integer lovelace units</caption>
+          <caption>Baseline ledger costs in exact integer lovelace units</caption>
           <thead>
             <tr>
               <th scope="col">Action</th>
@@ -64,14 +202,8 @@
       <p>Machine-readable template: <a href="assets/cost-demand-template.json">assets/cost-demand-template.json</a>.</p>
     </section>
 
-    <section class="panel" aria-labelledby="usd-cost-h">
-      <h2 id="usd-cost-h">2. Per-Tenant Off-Chain Cost &amp; Margin Formula</h2>
-      <p><code>Per tenant cost = (metered provider requests * unit rate) + indexed storage + signer hours + compute + (support minutes * rate) + allocated fixed infrastructure</code></p>
-      <p><code>Gross margin check = (tier monthly USD + consented settlement bps) - measured per tenant cost &gt; 0</code></p>
-    </section>
-
     <section class="panel" aria-labelledby="interview-log-h">
-      <h2 id="interview-log-h">3. Five-Operator Demand Interview Log</h2>
+      <h2 id="interview-log-h">4. Five-Operator Demand Interview Log</h2>
       <div class="notice warn" role="note">
         <p class="notice-title">Status: Zero Traction Claimed</p>
         <p>Requires 5 completed operator interviews, 2 paid pilot commitments, and positive measured margin before calling pricing validated.</p>
@@ -103,7 +235,7 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <span>WarpPact V2 - Zerovant Labs</span>
-      <span><a href="plans.html">Plans</a> | <a href="quickstart.html">Quickstart</a> | <a href="demo.html">Replay Demo</a></span>
+      <span><a href="index.html">Overview</a> | <a href="plans.html">Plans</a> | <a href="quickstart.html">Quickstart</a> | <a href="demo.html">Replay Demo</a></span>
     </div>
   </footer>
 </body>
