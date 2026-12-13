@@ -1,0 +1,62 @@
+{
+  "watermark": "READ-ONLY REPLAY DEMO - SYNTHETIC TRACE - NO LIVE SIGNING",
+  "network": "preprod-synthetic-fixture",
+  "signingEndpointsPresent": false,
+  "steps": [
+    {
+      "step": 1,
+      "title": "Owner creates and funds vault",
+      "actor": "Owner (CIP-30)",
+      "status": "confirmed",
+      "principalLovelace": "100000000",
+      "reserveLovelace": "5000000",
+      "summary": "Vault created with marker 575032, 100.000000 ADA principal, and 5.000000 ADA min-ADA reserve."
+    },
+    {
+      "step": 2,
+      "title": "Owner grants restricted agent policy",
+      "actor": "Owner (CIP-30)",
+      "status": "confirmed",
+      "lifetimeCapLovelace": "25000000",
+      "singleCapLovelace": "5000000",
+      "feeBps": "25",
+      "summary": "Grant active on chain: 25 ADA total cap, 5 ADA per-payment cap, 25 bps opt-in settlement fee, approved merchant."
+    },
+    {
+      "step": 3,
+      "title": "Agent previews x402 payment",
+      "actor": "Agent SDK / MCP (wallet.preview)",
+      "status": "validated",
+      "qLovelace": "2000000",
+      "feeLovelace": "5000",
+      "debitLovelace": "2005000",
+      "summary": "Preview returns deterministic digest and exact debit 2.005000 ADA within caps."
+    },
+    {
+      "step": 4,
+      "title": "Agent executes payment and receives resource",
+      "actor": "Agent SDK / MCP (wallet.pay -> status -> receipt)",
+      "status": "confirmed",
+      "delivery": "delivered",
+      "remainingPrincipalLovelace": "97995000",
+      "summary": "Operation progresses pending -> confirmed at 3 canonical blocks; receipt records exact fees and delivery."
+    },
+    {
+      "step": 5,
+      "title": "Over-cap request rejected by policy",
+      "actor": "Agent SDK / MCP (wallet.preview)",
+      "status": "rejected",
+      "code": "POLICY",
+      "qLovelace": "6000000",
+      "summary": "Request for 6.000000 ADA exceeds 5.000000 ADA per-payment cap; ledger state stays unchanged."
+    },
+    {
+      "step": 6,
+      "title": "Owner revokes grant and exits without gateway",
+      "actor": "Owner (Local Recovery CLI)",
+      "status": "confirmed",
+      "gatewayRequired": false,
+      "summary": "Owner revokes grant on chain and executes gateway-off Close envelope sweeping principal and reserve back to owner."
+    }
+  ]
+}

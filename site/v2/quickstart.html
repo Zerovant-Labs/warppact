@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>Judge &amp; Operator Quickstart - WarpPact V2</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <header class="site-nav-bar">
+    <div class="container nav-inner">
+      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span>WarpPact V2</a>
+      <nav class="top-nav" aria-label="Primary site navigation">
+        <ul>
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="plans.html">Plans</a></li>
+          <li><a href="quickstart.html" aria-current="page">Quickstart</a></li>
+          <li><a href="showcase.html">Showcase</a></li>
+          <li><a href="demo.html">Replay Demo</a></li>
+          <li><a href="costs-and-demand.html">Costs &amp; Demand</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1" class="container">
+    <h1 tabindex="-1">Judge &amp; Operator Quickstart</h1>
+    <p class="lead">Reproducible local and Preprod container startup, verification checks, seven-verb SDK/CLI/MCP workflow, and independent gateway-off owner recovery.</p>
+
+    <section class="panel" aria-labelledby="qs-stack">
+      <h2 id="qs-stack">1. Clean checkout and reproducible container startup</h2>
+      <p>Prepare local secret files under <code>deploy/v2/secrets/</code> and copy <code>deploy/v2/.env.example</code> to <code>deploy/v2/.env</code> (defaults to <code>NETWORK=preprod</code>):</p>
+      <pre>npm ci
+npm run build:v2
+docker compose -f deploy/v2/compose.yaml up -d --wait</pre>
+      <p>Services started: <code>postgres</code>, <code>api</code>, <code>observer</code> (read-only, no signing keys), <code>gateway</code>, <code>merchant</code>, <code>web</code>, and static <code>site</code>.</p>
+    </section>
+
+    <section class="panel" aria-labelledby="qs-sdk">
+      <h2 id="qs-sdk">2. Agent workflow: immutable base + 7 parity verbs</h2>
+      <p>Every SDK method, CLI verb, stdio MCP tool, and remote <code>/v2/mcp</code> tool uses the same immutable base scope <code>(network, org, account)</code>:</p>
+      <pre>warppact-v2 select  --network &lt;genesis64&gt; --org &lt;org-uuid&gt;
+warppact-v2 balance --network &lt;genesis64&gt; --org &lt;org-uuid&gt; --account &lt;key56&gt;
+warppact-v2 preview --network &lt;genesis64&gt; --org &lt;org-uuid&gt; --account &lt;key56&gt; --intent '&lt;json&gt;'
+warppact-v2 pay     --network &lt;genesis64&gt; --org &lt;org-uuid&gt; --account &lt;key56&gt; --intent '&lt;json&gt;' --digest &lt;sha256&gt;
+warppact-v2 status  --network &lt;genesis64&gt; --org &lt;org-uuid&gt; --account &lt;key56&gt; --op &lt;op-uuid&gt;
+warppact-v2 receipt --network &lt;genesis64&gt; --org &lt;org-uuid&gt; --account &lt;key56&gt; --receipt &lt;receipt-uuid&gt;</pre>
+    </section>
+
+    <section class="panel" aria-labelledby="qs-recovery">
+      <h2 id="qs-recovery">3. Independent gateway-off owner recovery</h2>
+      <p>If the gateway or delegate goes offline, owners verify the deployment manifest against an independent read-only Cardano node and construct an unsigned <code>Close</code> or <code>Withdraw</code> envelope directly:</p>
+      <pre>warppact-v2 recovery-plan --input ./recovery-input.json</pre>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>WarpPact V2 - Zerovant Labs</span>
+      <span><a href="plans.html">Plans</a> | <a href="showcase.html">Showcase</a> | <a href="demo.html">Replay Demo</a></span>
+    </div>
+  </footer>
+</body>
+</html>
