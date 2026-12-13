@@ -1,3 +1,5 @@
+> Current V2 documentation: [platform guides](../../docs/v2/index.md), [API](../../docs/v2/api/reference.md) and [verification limits](../../docs/v2/gaps.md). The V0.1 material below is retained for historical context.
+
 # web wallet (E06)
 
 Owner console for WarpPact accounts. Owner E06, WP-PLAN-R2. Native semantic HTML and TypeScript, bundled with esbuild.

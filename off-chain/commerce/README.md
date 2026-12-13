@@ -1,3 +1,5 @@
+> Current V2 documentation: [platform guides](../../docs/v2/index.md), [API](../../docs/v2/api/reference.md) and [verification limits](../../docs/v2/gaps.md). The V0.1 material below is retained for historical context.
+
 # WarpPact commerce
 
 Owner E03, WP-PLAN-R2. T01 provides bounded profile parsing, immutable quote construction and a pinned SDK adapter. T02 adds a durable reference merchant, confirmation/replay, loopback HTTP and a canonical `CommercePort` client. See [profile and API behavior](PROFILE.md) and [actual compatibility observations](EVIDENCE.md).

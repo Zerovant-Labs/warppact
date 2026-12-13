@@ -1,0 +1,93 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"><title>Web console integration · WarpPact V2 Docs</title><link rel="stylesheet" href="../portal.css"><script src="../search-index.js" defer></script><script src="../portal.js" defer></script></head><body><a class="skip" href="#main">Skip to content</a><header class="top"><a class="brand" href="../index.html">WarpPact / Documentation</a><span class="version">V2 · Preprod prototype</span><nav aria-label="Version and site"><a href="../../index.html">Website</a><a href="../index.html">V2 docs</a><a href="../legacy/index.html">V0.1 archive</a></nav></header><div class="layout"><aside class="sidebar"><label for="search">Search documentation</label><input type="search" id="search" placeholder="Product, endpoint, error…" autocomplete="off"><p id="search-status" role="status" aria-live="polite">Search V2 documentation</p><ul id="results" aria-label="Search results"></ul><details id="contents" open><summary>Documentation contents</summary><nav aria-label="Documentation"><ul><li><a href="../index.html">Start</a></li><li><a href="../architecture.html">Architecture</a></li><li><a href="../products/accounts.html">Smart accounts &amp; vaults</a></li><li><a href="../products/organizations.html">Organizations &amp; identities</a></li><li><a href="../products/treasury.html">Treasury &amp; budgets</a></li><li><a href="../products/payroll.html">Payroll &amp; vesting</a></li><li><a href="../products/rewards.html">Rewards &amp; campaigns</a></li><li><a href="../products/governance.html">Multisig governance</a></li><li><a href="../products/agents.html">Agents &amp; policies</a></li><li><a href="../products/commerce.html">Commerce &amp; settlement</a></li><li><a href="../products/reporting.html">Analytics &amp; reporting</a></li><li><a href="../protocol/accounting.html">Financial semantics</a></li><li><a href="../protocol/contracts.html">Five validators</a></li><li><a href="../api/reference.html">API reference</a></li><li><a href="../api/schemas.html">Wire schemas</a></li><li><a href="../developer/console.html" aria-current="page">Web console</a></li><li><a href="../developer/sdk.html">TypeScript SDK</a></li><li><a href="../developer/cli.html">CLI</a></li><li><a href="../developer/mcp.html">MCP &amp; OAuth</a></li><li><a href="../developer/x402.html">x402</a></li><li><a href="../developer/interfaces.html">Source interfaces</a></li><li><a href="../tutorials/index.html">Business tutorials</a></li><li><a href="../security.html">Security</a></li><li><a href="../operations/self-hosting.html">Self-hosting</a></li><li><a href="../operations/configuration.html">Environment</a></li><li><a href="../operations/recovery.html">Reconciliation &amp; recovery</a></li><li><a href="../operations/verification.html">Verification</a></li><li><a href="../coverage.html">Coverage</a></li><li><a href="../validation.html">Validation report</a></li><li><a href="../gaps.html">Remaining gaps</a></li><li><a href="../legacy/index.html">V0.1 archive</a></li></ul></nav></details></aside><main id="main" tabindex="-1"><p class="eyebrow">Source 2e2ebe4 · inspected 13 December 2026</p><article><h1 id="web-console-integration"><a class="section-link" href="#web-console-integration">Web console integration</a></h1><p>The console is a human owner/member interface. The server builds unsigned core owner actions, assembles matching CIP-30 witnesses, proxies selected authenticated reads and forwards supplied signed CBOR to a configured node. The node relay does not sign or prove owner authorization itself; ledger validation is authoritative. This relay is separate from the agent gateway and absent from MCP tools.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable reference table"><table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Catalog label</th>
+<th>Declared focus (not a completion claim)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>/v2/overview</code></td>
+<td>Overview</td>
+<td>Confirmed balances and utilization charts separated from pending work.</td>
+</tr>
+<tr>
+<td><code>/v2/treasury</code></td>
+<td>Treasury</td>
+<td>Department allocations and categorized organization expenses.</td>
+</tr>
+<tr>
+<td><code>/v2/vaults</code></td>
+<td>Vaults</td>
+<td>Vault manifests, multi-wallet selection, creation wizard, fund, withdraw, and close.</td>
+</tr>
+<tr>
+<td><code>/v2/agents</code></td>
+<td>Agents</td>
+<td>Agent credential registry lifecycle, provisioning, suspension, and atomic rotation.</td>
+</tr>
+<tr>
+<td><code>/v2/policies</code></td>
+<td>Policies</td>
+<td>Settings editor, grant updates preserving counters, revocation, and exact browser preview.</td>
+</tr>
+<tr>
+<td><code>/v2/commerce</code></td>
+<td>Commerce</td>
+<td>Payment intent builder, x402 terms verification, and direct or merchant purchases.</td>
+</tr>
+<tr>
+<td><code>/v2/merchants</code></td>
+<td>Merchants</td>
+<td>Approved merchant allowlist, denied addresses, and merchant-specific limits.</td>
+</tr>
+<tr>
+<td><code>/v2/payroll</code></td>
+<td>Payroll</td>
+<td>Vesting lock schedules, cliff tracking, and beneficiary claim execution.</td>
+</tr>
+<tr>
+<td><code>/v2/campaigns</code></td>
+<td>Campaigns</td>
+<td>Campaign reward pools, attested redemptions, and nullifier revocation.</td>
+</tr>
+<tr>
+<td><code>/v2/governance</code></td>
+<td>Governance</td>
+<td>Multisig proposals, distinct quorum votes, and delayed recovery approvals.</td>
+</tr>
+<tr>
+<td><code>/v2/analytics</code></td>
+<td>Analytics</td>
+<td>Canonical ledger journal aggregation and period utilization visualizations.</td>
+</tr>
+<tr>
+<td><code>/v2/activity</code></td>
+<td>Activity</td>
+<td>Operation lifecycle, verified receipts, and Cardano network explorer links.</td>
+</tr>
+<tr>
+<td><code>/v2/developer</code></td>
+<td>Developer</td>
+<td>SDK verbs, CLI usage, scoped stdio MCP, and remote OAuth PKCE metadata.</td>
+</tr>
+<tr>
+<td><code>/v2/reports</code></td>
+<td>Reports</td>
+<td>Canonical journal CSV and JSON exports with full fee, collateral, and provenance fields.</td>
+</tr>
+<tr>
+<td><code>/v2/security</code></td>
+<td>Security</td>
+<td>Independent gateway-off owner recovery builder link and emergency vault pause.</td>
+</tr>
+<tr>
+<td><code>/v2/settings</code></td>
+<td>Settings</td>
+<td>Organization self-enrollment, member RBAC matrix, and billing tier selection.</td>
+</tr>
+</tbody></table></div>
+<p>The catalog describes intended page focus. Actual browser mutation wiring includes vault creation/funding/withdrawal/close, policy configuration/revocation, receipt activity, recovery and settings enrollment. Secondary tabs remain view/bootstrap scoped where noted in <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/release/v2/known-limitations.md">release limitations</a>. Payroll/campaign labels do not establish working organization page APIs. A local browser test is not a live CIP-30 Preprod session.</p>
+<p>Use <a href="../api/reference.html">API reference</a> for exact same-origin proxy allowlists, session-cookie handling, owner proof routes and submission side effects. Sessions are HttpOnly/SameSite=Strict; callers still need correct upstream authority and actual wallet signatures. No owner secret is accepted by the console. Read confidence and pending/confirmed/delivery states separately.</p>
+</article><footer>Unaudited prototype · Mainnet unsupported · <a href="../gaps.html">Verification limits</a><p class="source-link"><a href="../source/docs/v2/developer/console.md">Markdown source</a> · Application source links pin the inspected baseline.</p></footer></main></div></body></html>

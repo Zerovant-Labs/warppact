@@ -1,0 +1,35 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"><title>Verification and release evidence · WarpPact V2 Docs</title><link rel="stylesheet" href="../portal.css"><script src="../search-index.js" defer></script><script src="../portal.js" defer></script></head><body><a class="skip" href="#main">Skip to content</a><header class="top"><a class="brand" href="../index.html">WarpPact / Documentation</a><span class="version">V2 · Preprod prototype</span><nav aria-label="Version and site"><a href="../../index.html">Website</a><a href="../index.html">V2 docs</a><a href="../legacy/index.html">V0.1 archive</a></nav></header><div class="layout"><aside class="sidebar"><label for="search">Search documentation</label><input type="search" id="search" placeholder="Product, endpoint, error…" autocomplete="off"><p id="search-status" role="status" aria-live="polite">Search V2 documentation</p><ul id="results" aria-label="Search results"></ul><details id="contents" open><summary>Documentation contents</summary><nav aria-label="Documentation"><ul><li><a href="../index.html">Start</a></li><li><a href="../architecture.html">Architecture</a></li><li><a href="../products/accounts.html">Smart accounts &amp; vaults</a></li><li><a href="../products/organizations.html">Organizations &amp; identities</a></li><li><a href="../products/treasury.html">Treasury &amp; budgets</a></li><li><a href="../products/payroll.html">Payroll &amp; vesting</a></li><li><a href="../products/rewards.html">Rewards &amp; campaigns</a></li><li><a href="../products/governance.html">Multisig governance</a></li><li><a href="../products/agents.html">Agents &amp; policies</a></li><li><a href="../products/commerce.html">Commerce &amp; settlement</a></li><li><a href="../products/reporting.html">Analytics &amp; reporting</a></li><li><a href="../protocol/accounting.html">Financial semantics</a></li><li><a href="../protocol/contracts.html">Five validators</a></li><li><a href="../api/reference.html">API reference</a></li><li><a href="../api/schemas.html">Wire schemas</a></li><li><a href="../developer/console.html">Web console</a></li><li><a href="../developer/sdk.html">TypeScript SDK</a></li><li><a href="../developer/cli.html">CLI</a></li><li><a href="../developer/mcp.html">MCP &amp; OAuth</a></li><li><a href="../developer/x402.html">x402</a></li><li><a href="../developer/interfaces.html">Source interfaces</a></li><li><a href="../tutorials/index.html">Business tutorials</a></li><li><a href="../security.html">Security</a></li><li><a href="../operations/self-hosting.html">Self-hosting</a></li><li><a href="../operations/configuration.html">Environment</a></li><li><a href="../operations/recovery.html">Reconciliation &amp; recovery</a></li><li><a href="../operations/verification.html" aria-current="page">Verification</a></li><li><a href="../coverage.html">Coverage</a></li><li><a href="../validation.html">Validation report</a></li><li><a href="../gaps.html">Remaining gaps</a></li><li><a href="../legacy/index.html">V0.1 archive</a></li></ul></nav></details></aside><main id="main" tabindex="-1"><p class="eyebrow">Source 2e2ebe4 · inspected 13 December 2026</p><article><h1 id="verification-and-release-evidence"><a class="section-link" href="#verification-and-release-evidence">Verification and release evidence</a></h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#evidence-hierarchy">Evidence hierarchy</a></li><li><a href="#documentation-checks">Documentation checks</a></li></ul></nav><p>Documentation validation never sends payments, deploys scripts or promotes a release gate. Build commands and local examples validate shape and tooling only.</p>
+<div class="code-block"><button class="copy" type="button" aria-label="Copy code example">Copy code</button><pre><code class="language-sh">npm run check:v2
+npm run build:v2
+node --test off-chain/sdk/src/v2/checks/M13-sdk-prep.test.mjs off-chain/sdk/src/v2/checks/package.test.mjs</code></pre></div><p>Full validator tests use <code>just test-on-chain</code> or <code>aiken check</code> from <code>on-chain/</code>. Devnet runners and reports are under <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/verification/v2/devnet/s1-report.json">verification/v2/devnet</a>; read the recorded environment and candidate SHA rather than treating a report as a current rerun. <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/release/v2/requirements-matrix.md">Release requirements matrix</a> maps 116 requirements with scope/caveats.</p>
+<h2 id="evidence-hierarchy"><a class="section-link" href="#evidence-hierarchy">Evidence hierarchy</a></h2><div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable reference table"><table>
+<thead>
+<tr>
+<th>Source</th>
+<th>Establishes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Runtime routes, builders, shared schemas</td>
+<td>Implemented interfaces and behavior</td>
+</tr>
+<tr>
+<td><code>release/v2/</code></td>
+<td>Reconciled verification status and Preprod identifiers</td>
+</tr>
+<tr>
+<td><code>verification/v2/</code></td>
+<td>Command/test/browser/devnet artifacts at their recorded revisions</td>
+</tr>
+<tr>
+<td><code>planning/v2/</code></td>
+<td>Intended requirements and execution decisions</td>
+</tr>
+<tr>
+<td><code>site/v2/assets/replay-trace.json</code></td>
+<td>Synthetic read-only demonstration only</td>
+</tr>
+</tbody></table></div>
+<p>The release currently records Preprod Core/Guard/Gateway/Payroll verification, local/devnet rewards/governance and passing Compose/browser runs. Hosted x402 is incomplete, USDM and rewards/governance Preprod are not run, and independent L4 clean-clone/final manifest sealing remain pending. Do not rewrite historical evidence to suggest this documentation pass closes them.</p>
+<h2 id="documentation-checks"><a class="section-link" href="#documentation-checks">Documentation checks</a></h2><p>Use <a href="../maintenance.html">maintenance commands</a> to regenerate source interfaces, API/OpenAPI and static pages, validate all documentation-relative links, decode example data, parse/render Mermaid, validate OpenAPI and test portal search/keyboard/mobile behavior. <a href="../coverage.html">Coverage</a> separates feature coverage from functional completion. <a href="../gaps.html">Gap report</a> records remaining implementation and evidence gaps.</p>
+</article><footer>Unaudited prototype · Mainnet unsupported · <a href="../gaps.html">Verification limits</a><p class="source-link"><a href="../source/docs/v2/operations/verification.md">Markdown source</a> · Application source links pin the inspected baseline.</p></footer></main></div></body></html>

@@ -1,0 +1,138 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"><title>Feature-to-documentation coverage · WarpPact V2 Docs</title><link rel="stylesheet" href="./portal.css"><script src="./search-index.js" defer></script><script src="./portal.js" defer></script></head><body><a class="skip" href="#main">Skip to content</a><header class="top"><a class="brand" href="./index.html">WarpPact / Documentation</a><span class="version">V2 · Preprod prototype</span><nav aria-label="Version and site"><a href="./../index.html">Website</a><a href="./index.html">V2 docs</a><a href="./legacy/index.html">V0.1 archive</a></nav></header><div class="layout"><aside class="sidebar"><label for="search">Search documentation</label><input type="search" id="search" placeholder="Product, endpoint, error…" autocomplete="off"><p id="search-status" role="status" aria-live="polite">Search V2 documentation</p><ul id="results" aria-label="Search results"></ul><details id="contents" open><summary>Documentation contents</summary><nav aria-label="Documentation"><ul><li><a href="./index.html">Start</a></li><li><a href="./architecture.html">Architecture</a></li><li><a href="./products/accounts.html">Smart accounts &amp; vaults</a></li><li><a href="./products/organizations.html">Organizations &amp; identities</a></li><li><a href="./products/treasury.html">Treasury &amp; budgets</a></li><li><a href="./products/payroll.html">Payroll &amp; vesting</a></li><li><a href="./products/rewards.html">Rewards &amp; campaigns</a></li><li><a href="./products/governance.html">Multisig governance</a></li><li><a href="./products/agents.html">Agents &amp; policies</a></li><li><a href="./products/commerce.html">Commerce &amp; settlement</a></li><li><a href="./products/reporting.html">Analytics &amp; reporting</a></li><li><a href="./protocol/accounting.html">Financial semantics</a></li><li><a href="./protocol/contracts.html">Five validators</a></li><li><a href="./api/reference.html">API reference</a></li><li><a href="./api/schemas.html">Wire schemas</a></li><li><a href="./developer/console.html">Web console</a></li><li><a href="./developer/sdk.html">TypeScript SDK</a></li><li><a href="./developer/cli.html">CLI</a></li><li><a href="./developer/mcp.html">MCP &amp; OAuth</a></li><li><a href="./developer/x402.html">x402</a></li><li><a href="./developer/interfaces.html">Source interfaces</a></li><li><a href="./tutorials/index.html">Business tutorials</a></li><li><a href="./security.html">Security</a></li><li><a href="./operations/self-hosting.html">Self-hosting</a></li><li><a href="./operations/configuration.html">Environment</a></li><li><a href="./operations/recovery.html">Reconciliation &amp; recovery</a></li><li><a href="./operations/verification.html">Verification</a></li><li><a href="./coverage.html" aria-current="page">Coverage</a></li><li><a href="./validation.html">Validation report</a></li><li><a href="./gaps.html">Remaining gaps</a></li><li><a href="./legacy/index.html">V0.1 archive</a></li></ul></nav></details></aside><main id="main" tabindex="-1"><p class="eyebrow">Source 2e2ebe4 · inspected 13 December 2026</p><article><h1 id="feature-to-documentation-coverage"><a class="section-link" href="#feature-to-documentation-coverage">Feature-to-documentation coverage</a></h1><p>This is documentation coverage, not a declaration that every feature is live verified. Actual statuses come from <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/release/v2/release-status.md">release/v2</a>. All paths below were inspected against main <code>2e2ebe4</code>.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable reference table"><table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>Source authority</th>
+<th>Product / technical documentation</th>
+<th>Workflow / verification limit</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Smart accounts</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/on-chain/validators/v2/core.ak">Core</a></td>
+<td><a href="./products/accounts.html">Accounts</a>, <a href="./protocol/contracts.html">contracts</a></td>
+<td>Core lifecycle Preprod</td>
+</tr>
+<tr>
+<td>Multi-asset vaults</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/engine/src/v2/settlement/accounting.ts">Accounting</a></td>
+<td><a href="./protocol/accounting.html">Accounting semantics</a></td>
+<td>Exact synthetic token tests; live USDM not run</td>
+</tr>
+<tr>
+<td>Organizations</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/rbac.ts">RBAC</a></td>
+<td><a href="./products/organizations.html">Organizations</a>, <a href="./api/reference.html">API</a></td>
+<td>Onboarding diagram; database roles separate from signatures</td>
+</tr>
+<tr>
+<td>Treasury / departmental pools</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/service.ts">Treasury</a></td>
+<td><a href="./products/treasury.html">Treasury</a>, <a href="./tutorials/treasury.html">tutorial</a></td>
+<td>Owner Allocate; shipped API has no live executionDeps</td>
+</tr>
+<tr>
+<td>Payroll / vesting</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/payroll/index.ts">Payroll</a></td>
+<td><a href="./products/payroll.html">Payroll</a>, <a href="./tutorials/payroll.html">tutorial</a></td>
+<td>CreateLock/Claim Preprod; other variants limited</td>
+</tr>
+<tr>
+<td>Rewards / campaigns</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/rewards/src/index.ts">Rewards</a></td>
+<td><a href="./products/rewards.html">Rewards</a>, <a href="./tutorials/rewards.html">tutorial</a></td>
+<td>Local/devnet only; Preprod not run</td>
+</tr>
+<tr>
+<td>Multisig governance</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/governance/index.ts">Governance</a></td>
+<td><a href="./products/governance.html">Governance</a>, <a href="./tutorials/governance.html">tutorial</a></td>
+<td>Database execute vs ledger execution explicit; Preprod not run</td>
+</tr>
+<tr>
+<td>Agent financial identities</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/credentials.ts">Credentials</a></td>
+<td><a href="./products/organizations.html">Organizations</a>, <a href="./products/agents.html">agents</a></td>
+<td>Principal, bearer, delegate key and owner distinguished</td>
+</tr>
+<tr>
+<td>Spending policies</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/on-chain/lib/v2/policy/evaluator.ts">Evaluator</a></td>
+<td><a href="./products/agents.html">Agents</a>, <a href="./protocol/accounting.html">accounting</a></td>
+<td>Scope/counter/window/cost bounds</td>
+</tr>
+<tr>
+<td>Merchant commerce</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/commerce/src/v2/index.ts">Commerce</a></td>
+<td><a href="./products/commerce.html">Commerce</a>, <a href="./developer/x402.html">x402</a></td>
+<td>Hosted x402 incomplete; direct ADA verified</td>
+</tr>
+<tr>
+<td>Financial settlement</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/engine/src/v2/settlement/builder.ts">Builder</a></td>
+<td><a href="./protocol/accounting.html">Accounting</a>, <a href="./operations/recovery.html">reconciliation</a></td>
+<td>Payment vs delivery, ambiguity and rollback</td>
+</tr>
+<tr>
+<td>Analytics / reports</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/reports.ts">Reports</a></td>
+<td><a href="./products/reporting.html">Reporting</a>, <a href="./api/reference.html">API</a></td>
+<td>Internal transfers eliminated; exact per-asset quantities</td>
+</tr>
+<tr>
+<td>Security / recovery</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/sdk/src/v2/recovery.ts">Recovery</a></td>
+<td><a href="./security.html">Security</a>, <a href="./operations/recovery.html">operations</a></td>
+<td>Gateway-off owner exit Preprod; no audit/mainnet claim</td>
+</tr>
+<tr>
+<td>Five validators</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/blueprint/v2/registry.json">Registry</a></td>
+<td><a href="./protocol/contracts.html">Contract reference</a></td>
+<td>Artifact vs parameterized tx size separated</td>
+</tr>
+<tr>
+<td>SDK / CLI</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/sdk/src/v2/index.ts">SDK exports</a></td>
+<td><a href="./developer/sdk.html">SDK</a>, <a href="./developer/cli.html">CLI</a>, <a href="./developer/interfaces.html">interfaces</a></td>
+<td>Unregistered extended page calls disclosed</td>
+</tr>
+<tr>
+<td>Local / remote MCP / OAuth</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/sdk/src/v2/remote-mcp.ts">Remote handler</a></td>
+<td><a href="./developer/mcp.html">MCP</a></td>
+<td>Local transport; remote adapter only; auth routes not shipped</td>
+</tr>
+<tr>
+<td>API / schemas</td>
+<td><a href="./api/reference.html">Runtime routers</a></td>
+<td><a href="./api/reference.html">Reference</a>, <a href="./api/openapi.json">OpenAPI</a>, <a href="./api/schemas.html">decoders</a></td>
+<td>Six service specs; structural validation scope explicit</td>
+</tr>
+<tr>
+<td>Self-hosting / persistence</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/deploy/v2/compose.yaml">Compose</a></td>
+<td><a href="./operations/self-hosting.html">Deployment</a>, <a href="./operations/configuration.html">environment</a></td>
+<td>SQLite WAL live; PostgreSQL reserved</td>
+</tr>
+<tr>
+<td>Architecture / sequences</td>
+<td><a href="./architecture.html">Architecture</a></td>
+<td>Nine Mermaid diagrams (topology plus eight workflows)</td>
+<td>Source-backed interfaces, no implied live demonstration</td>
+</tr>
+<tr>
+<td>Documentation website</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/site/v2/docs/index.html">Portal</a></td>
+<td><a href="./maintenance.html">Maintenance</a></td>
+<td>Static search, code copy, SVG diagrams, version/source links</td>
+</tr>
+<tr>
+<td>Historical V0.1</td>
+<td><a href="./legacy/index.html">Archive</a></td>
+<td>Preserved README, original runbook/planning/evidence</td>
+<td>No in-place V1 → V2 upgrade</td>
+</tr>
+</tbody></table></div>
+</article><footer>Unaudited prototype · Mainnet unsupported · <a href="./gaps.html">Verification limits</a><p class="source-link"><a href="./source/docs/v2/coverage.md">Markdown source</a> · Application source links pin the inspected baseline.</p></footer></main></div></body></html>

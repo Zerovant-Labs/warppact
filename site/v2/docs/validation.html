@@ -1,0 +1,63 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"><title>Documentation validation report · WarpPact V2 Docs</title><link rel="stylesheet" href="./portal.css"><script src="./search-index.js" defer></script><script src="./portal.js" defer></script></head><body><a class="skip" href="#main">Skip to content</a><header class="top"><a class="brand" href="./index.html">WarpPact / Documentation</a><span class="version">V2 · Preprod prototype</span><nav aria-label="Version and site"><a href="./../index.html">Website</a><a href="./index.html">V2 docs</a><a href="./legacy/index.html">V0.1 archive</a></nav></header><div class="layout"><aside class="sidebar"><label for="search">Search documentation</label><input type="search" id="search" placeholder="Product, endpoint, error…" autocomplete="off"><p id="search-status" role="status" aria-live="polite">Search V2 documentation</p><ul id="results" aria-label="Search results"></ul><details id="contents" open><summary>Documentation contents</summary><nav aria-label="Documentation"><ul><li><a href="./index.html">Start</a></li><li><a href="./architecture.html">Architecture</a></li><li><a href="./products/accounts.html">Smart accounts &amp; vaults</a></li><li><a href="./products/organizations.html">Organizations &amp; identities</a></li><li><a href="./products/treasury.html">Treasury &amp; budgets</a></li><li><a href="./products/payroll.html">Payroll &amp; vesting</a></li><li><a href="./products/rewards.html">Rewards &amp; campaigns</a></li><li><a href="./products/governance.html">Multisig governance</a></li><li><a href="./products/agents.html">Agents &amp; policies</a></li><li><a href="./products/commerce.html">Commerce &amp; settlement</a></li><li><a href="./products/reporting.html">Analytics &amp; reporting</a></li><li><a href="./protocol/accounting.html">Financial semantics</a></li><li><a href="./protocol/contracts.html">Five validators</a></li><li><a href="./api/reference.html">API reference</a></li><li><a href="./api/schemas.html">Wire schemas</a></li><li><a href="./developer/console.html">Web console</a></li><li><a href="./developer/sdk.html">TypeScript SDK</a></li><li><a href="./developer/cli.html">CLI</a></li><li><a href="./developer/mcp.html">MCP &amp; OAuth</a></li><li><a href="./developer/x402.html">x402</a></li><li><a href="./developer/interfaces.html">Source interfaces</a></li><li><a href="./tutorials/index.html">Business tutorials</a></li><li><a href="./security.html">Security</a></li><li><a href="./operations/self-hosting.html">Self-hosting</a></li><li><a href="./operations/configuration.html">Environment</a></li><li><a href="./operations/recovery.html">Reconciliation &amp; recovery</a></li><li><a href="./operations/verification.html">Verification</a></li><li><a href="./coverage.html">Coverage</a></li><li><a href="./validation.html" aria-current="page">Validation report</a></li><li><a href="./gaps.html">Remaining gaps</a></li><li><a href="./legacy/index.html">V0.1 archive</a></li></ul></nav></details></aside><main id="main" tabindex="-1"><p class="eyebrow">Source 2e2ebe4 · inspected 13 December 2026</p><article><h1 id="documentation-validation-report"><a class="section-link" href="#documentation-validation-report">Documentation validation report</a></h1><p>Inspected application baseline: main <code>2e2ebe4</code>, fetched on 2026-12-13. Documentation verification completed on 2026-12-14 IST. This report describes documentation/build checks, not an independent financial release acceptance or live transaction run.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable reference table"><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Result and scope</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Source review</td>
+<td>V2 contracts/registry, shared decoders, registered service routers, treasury extensions, SDK exports/CLI/MCP/OAuth, Compose and release records inspected</td>
+</tr>
+<tr>
+<td>Aiken build</td>
+<td>PASS with pinned v1.1.24, zero errors/warnings; sandbox macOS network-configuration crash resolved by rerunning outside sandbox</td>
+</tr>
+<tr>
+<td>Workspace build</td>
+<td>PASS <code>npm run build</code>; includes private SDK exports</td>
+</tr>
+<tr>
+<td>V2 entrypoints</td>
+<td>PASS <code>npm run build:v2</code>; five entrypoints checked in memory</td>
+</tr>
+<tr>
+<td>SDK package/CLI/MCP integration</td>
+<td>PASS 4/4 existing package tests, including a real stdio MCP client and local HTTP fixtures</td>
+</tr>
+<tr>
+<td>Documentation examples</td>
+<td>PASS synthetic Intent/Lock/Pool decoding, exact fee arithmetic, vesting and injected SDK preview/pay/status/receipt requests</td>
+</tr>
+<tr>
+<td>OpenAPI</td>
+<td>PASS six OpenAPI 3.1 documents; schema/reference validation and reviewed route source anchors</td>
+</tr>
+<tr>
+<td>Markdown / HTML links</td>
+<td>PASS internal target/fragment checks; external source links pin the inspected application baseline</td>
+</tr>
+<tr>
+<td>Generated consistency</td>
+<td>Source-derived references regenerate deterministically; portal manifest hashes detect stale inputs</td>
+</tr>
+<tr>
+<td>Mermaid</td>
+<td>Nine diagrams parsed and rendered: topology plus eight requested workflows</td>
+</tr>
+<tr>
+<td>Browser</td>
+<td>Chromium: all portal pages load; search/result navigation, no-result/Escape behavior, clipboard copy, diagram images and keyboard skip focus pass</td>
+</tr>
+<tr>
+<td>Responsive/CSP</td>
+<td>Widths 320, 768, 1024, 1440 pass without document overflow; strict site CSP and no browser console/request errors</td>
+</tr>
+<tr>
+<td>Historical evidence</td>
+<td>V0.1 archive and original evidence retained; <code>release/v2/</code>, <code>planning/</code>, validator and financial runtime source unchanged</td>
+</tr>
+</tbody></table></div>
+<p>Use the commands in <a href="./maintenance.html">documentation maintenance</a> to reproduce checks. Local fixture requests and build checks create no ledger transactions. OpenAPI&#39;s arbitrary semantic callbacks/provider types retain source references; structural validation is not full runtime-conformance proof. Historical Preprod/devnet/Compose evidence remains attributed to its original revision and environment. The <a href="./gaps.html">gap report</a> lists remaining implementation/verification limits.</p>
+</article><footer>Unaudited prototype · Mainnet unsupported · <a href="./gaps.html">Verification limits</a><p class="source-link"><a href="./source/docs/v2/validation.md">Markdown source</a> · Application source links pin the inspected baseline.</p></footer></main></div></body></html>
