@@ -1,0 +1,207 @@
+{
+  "schemaVersion": "1.0.0",
+  "mode": "fixture",
+  "clockMs": "1797163140000",
+  "ownerAddress": "addr_test1vqg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygxrcya6",
+  "delegateAddress": "addr_test1vq3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygswahgq5",
+  "merchantAddress": "addr_test1vqenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvc9myyf9",
+  "account": {
+    "accountId": "preprod:55555555555555555555555555555555555555555555555555555555.5750",
+    "ownerKeyHash": "11111111111111111111111111111111111111111111111111111111",
+    "stateRef": "6666666666666666666666666666666666666666666666666666666666666666#0",
+    "seq": "1",
+    "principal": "100000000",
+    "reserve": "5000000",
+    "asset": "lovelace",
+    "policy": {
+      "enabled": true,
+      "ceiling": "25000000",
+      "spent": "0",
+      "delegateKeyHash": "22222222222222222222222222222222222222222222222222222222",
+      "cap": "5000000",
+      "payTo": "addr_test1vqenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvc9myyf9",
+      "expiryMs": "1797163200000"
+    },
+    "point": {
+      "slot": "100",
+      "blockHash": "7777777777777777777777777777777777777777777777777777777777777777"
+    },
+    "confidence": "confirmed",
+    "spendable": "25000000",
+    "reserved": "0"
+  },
+  "afterPay": {
+    "accountId": "preprod:55555555555555555555555555555555555555555555555555555555.5750",
+    "ownerKeyHash": "11111111111111111111111111111111111111111111111111111111",
+    "stateRef": "8888888888888888888888888888888888888888888888888888888888888888#0",
+    "seq": "2",
+    "principal": "97000000",
+    "reserve": "5000000",
+    "asset": "lovelace",
+    "policy": {
+      "enabled": true,
+      "ceiling": "25000000",
+      "spent": "3000000",
+      "delegateKeyHash": "22222222222222222222222222222222222222222222222222222222",
+      "cap": "5000000",
+      "payTo": "addr_test1vqenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvc9myyf9",
+      "expiryMs": "1797163200000"
+    },
+    "point": {
+      "slot": "100",
+      "blockHash": "7777777777777777777777777777777777777777777777777777777777777777"
+    },
+    "confidence": "confirmed",
+    "spendable": "22000000",
+    "reserved": "0"
+  },
+  "intent": {
+    "kind": "direct",
+    "amount": "3000000",
+    "payTo": "addr_test1vqenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvc9myyf9",
+    "asset": "lovelace"
+  },
+  "receipt": {
+    "opId": "10000000-0000-4000-8000-000000000002",
+    "accountId": "preprod:55555555555555555555555555555555555555555555555555555555.5750",
+    "network": "preprod",
+    "stateRef": "6666666666666666666666666666666666666666666666666666666666666666#0",
+    "txId": "9999999999999999999999999999999999999999999999999999999999999999",
+    "outputIndex": "1",
+    "amount": "3000000",
+    "asset": "lovelace",
+    "payTo": "addr_test1vqenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvc9myyf9",
+    "point": {
+      "slot": "102",
+      "blockHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "depth": "2",
+    "delivery": "delivered",
+    "resourceId": "report-v1",
+    "resourceHash": "51f02411001e7af612402f7852cb42dea0254041214f3e908e2e7eaa590a93f2",
+    "resource": {
+      "mediaType": "application/json",
+      "bodyBase64": "eyJyZXBvcnQiOiJDYXJkYW5vIHBhcmFtZXRlcnMgZml4dHVyZSBWMSJ9"
+    }
+  },
+  "operation": {
+    "opId": "10000000-0000-4000-8000-000000000002",
+    "accountId": "preprod:55555555555555555555555555555555555555555555555555555555.5750",
+    "intentKey": "10000000-0000-4000-8000-000000000001",
+    "phase": "confirmed",
+    "txId": "9999999999999999999999999999999999999999999999999999999999999999",
+    "error": null,
+    "delivery": "delivered",
+    "updatedAt": "2026-12-13T11:59:00.000Z"
+  },
+  "quote": {
+    "purchaseId": "10000000-0000-4000-8000-000000000001",
+    "resourceId": "report-v1",
+    "network": "preprod",
+    "asset": "lovelace",
+    "payTo": "addr_test1vqenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvc9myyf9",
+    "amount": "3000000",
+    "expiresAtMs": "1797163200000",
+    "requirements": {
+      "scheme": "exact",
+      "network": "cardano:preprod",
+      "asset": "lovelace",
+      "amount": "3000000",
+      "payTo": "addr_test1vqenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvc9myyf9",
+      "maxTimeoutSeconds": 120,
+      "extra": {
+        "assetTransferMethod": "default",
+        "confirmationPolicy": {
+          "l1Confirmations": 1
+        }
+      }
+    }
+  },
+  "rejections": {
+    "capPlusOne": {
+      "intent": {
+        "kind": "direct",
+        "amount": "5000001",
+        "payTo": "addr_test1vqenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvc9myyf9",
+        "asset": "lovelace"
+      },
+      "code": "POLICY_DENIED"
+    },
+    "stale": {
+      "expectedRef": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb#0",
+      "code": "STALE_STATE"
+    },
+    "revoked": {
+      "policy": {
+        "enabled": false,
+        "ceiling": "25000000",
+        "spent": "0",
+        "delegateKeyHash": null,
+        "cap": "0",
+        "payTo": null,
+        "expiryMs": "0"
+      },
+      "spendable": "0"
+    },
+    "expired": {
+      "clockMs": "1797163200000",
+      "spendable": "0"
+    },
+    "timeoutAfterSend": {
+      "opId": "10000000-0000-4000-8000-000000000002",
+      "accountId": "preprod:55555555555555555555555555555555555555555555555555555555.5750",
+      "intentKey": "10000000-0000-4000-8000-000000000001",
+      "phase": "reconciliation_required",
+      "txId": "9999999999999999999999999999999999999999999999999999999999999999",
+      "error": {
+        "code": "RECONCILE_REQUIRED",
+        "message": "Fixture acknowledgement lost",
+        "opId": "10000000-0000-4000-8000-000000000002",
+        "retryable": false
+      },
+      "delivery": "waiting",
+      "updatedAt": "2026-12-13T11:59:00.000Z"
+    },
+    "rollbackAfterDelivery": {
+      "opId": "10000000-0000-4000-8000-000000000002",
+      "accountId": "preprod:55555555555555555555555555555555555555555555555555555555.5750",
+      "network": "preprod",
+      "stateRef": "6666666666666666666666666666666666666666666666666666666666666666#0",
+      "txId": "9999999999999999999999999999999999999999999999999999999999999999",
+      "outputIndex": "1",
+      "amount": "3000000",
+      "asset": "lovelace",
+      "payTo": "addr_test1vqenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvc9myyf9",
+      "point": {
+        "slot": "102",
+        "blockHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "depth": "2",
+      "delivery": "disputed",
+      "resourceId": "report-v1",
+      "resourceHash": "51f02411001e7af612402f7852cb42dea0254041214f3e908e2e7eaa590a93f2",
+      "resource": {
+        "mediaType": "application/json",
+        "bodyBase64": "eyJyZXBvcnQiOiJDYXJkYW5vIHBhcmFtZXRlcnMgZml4dHVyZSBWMSJ9"
+      }
+    },
+    "missingProvider": {
+      "code": "PROVIDER_UNAVAILABLE"
+    },
+    "rollbackOperation": {
+      "opId": "10000000-0000-4000-8000-000000000002",
+      "accountId": "preprod:55555555555555555555555555555555555555555555555555555555.5750",
+      "intentKey": "10000000-0000-4000-8000-000000000001",
+      "phase": "reconciliation_required",
+      "txId": "9999999999999999999999999999999999999999999999999999999999999999",
+      "error": {
+        "code": "RECONCILE_REQUIRED",
+        "message": "Fixture inclusion rolled back",
+        "opId": "10000000-0000-4000-8000-000000000002",
+        "retryable": false
+      },
+      "delivery": "disputed",
+      "updatedAt": "2026-12-13T11:59:00.000Z"
+    }
+  }
+}

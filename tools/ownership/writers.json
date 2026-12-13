@@ -1,0 +1,26 @@
+{
+  "revision": "WP-PLAN-R2",
+  "purpose": "Trusted writer identities for pull requests. CI reads this file only from the trusted base branch and matches the pull request head repository and author by numeric GitHub ID.",
+  "canonicalRepository": {
+    "fullName": "Zerovant-Labs/warppact",
+    "id": 1491254893,
+    "note": "Branches pushed to the canonical repository take their owner from policy.mjs BRANCHES; push access is controlled by GitHub repository permissions."
+  },
+  "forks": [
+    {
+      "fullName": "Dimank92/warppact",
+      "id": 1491726115,
+      "parentId": 1491254893,
+      "owner": {
+        "login": "Dimank92",
+        "id": 204583967
+      },
+      "branches": {
+        "feat/e06-web-wallet": "E06",
+        "feat/e07-verification-release": "E07"
+      },
+      "authorizedBy": "technical lead, 2026-12-11"
+    }
+  ],
+  "rule": "A pull request from any other repository, author or branch is rejected. A listed fork may open pull requests only from its listed branches, and the owner derived from the branch must equal the listed executor."
+}

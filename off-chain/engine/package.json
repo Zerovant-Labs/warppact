@@ -1,0 +1,31 @@
+{
+  "name": "@warppact/engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p . && esbuild src/browser.ts --bundle --platform=browser --format=esm --outfile=dist/browser.bundle.js",
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "@harmoniclabs/cbor": "1.6.0",
+    "@meshsdk/common": "2.0.1",
+    "@meshsdk/core-cst": "2.0.1",
+    "@meshsdk/transaction": "2.0.1",
+    "@warppact/v1": "1.0.0",
+    "blakejs": "1.2.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8"
+  }
+}

@@ -36,6 +36,20 @@ fi
 
 DEVNET_PID=""
 
+# Refuse concurrent native Yaci instances on shared loopback ports.
+node -e "
+const net = require('node:net');
+const checkPort = (port) => new Promise((resolve, reject) => {
+  const s = net.connect({ host: '127.0.0.1', port });
+  s.once('connect', () => { s.destroy(); reject(new Error('Port ' + port + ' already in use')); });
+  s.once('error', () => { s.destroy(); resolve(); });
+});
+Promise.all([checkPort(8080), checkPort(10000)]).catch((err) => {
+  console.error('✗ ' + err.message + '; serialize devnet runs or run just -f devnet/Justfile clean.');
+  process.exit(1);
+});
+"
+
 # Is any of these PIDs (or `-PGID` process groups) still alive?
 any_alive() {
   for p in "$@"; do kill -0 "$p" 2>/dev/null && return 0; done

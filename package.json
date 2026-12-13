@@ -1,0 +1,34 @@
+{
+  "name": "warppact",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "npm@10.9.4",
+  "engines": {
+    "node": "22.22.0",
+    "npm": "10.9.4"
+  },
+  "workspaces": [
+    "off-chain",
+    "shared/v1",
+    "off-chain/engine",
+    "off-chain/commerce",
+    "off-chain/gateway",
+    "off-chain/sdk",
+    "off-chain/web"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "test:contract": "node --test shared/v1/tests/contract.test.mjs",
+    "build:packages": "npm run build --workspace @warppact/engine --workspace @warppact/commerce --workspace @warppact/gateway --workspace @warppact/sdk --workspace @warppact/web",
+    "test:ownership": "node --test tools/ownership/check.test.mjs"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "esbuild": "0.27.3",
+    "playwright": "1.58.2",
+    "@modelcontextprotocol/sdk": "1.26.0",
+    "@x402/core": "2.26.0",
+    "@x402/cardano": "2.26.0"
+  }
+}

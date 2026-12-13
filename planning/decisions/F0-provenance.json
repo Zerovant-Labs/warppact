@@ -1,0 +1,171 @@
+{
+  "revision": "WP-PLAN-R2",
+  "sourceBundleSha256": "2c0c5d20782cd69f7209be88267e94fd3095275dcf6d8d26181be41de0af447b",
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "sourceSha256": "ccad1cecf12df1c4f1ae8438976ca3c80f2fbe8c802a4c6dff8a242d68c24074",
+      "importedSha256": "00219e976e5ce326e3a3d122e07d507bbcbb4280056da95ad17e81a8de36e82d"
+    },
+    {
+      "path": "FREEZE-CHECKLIST.md",
+      "sourceSha256": "473cc513879b04470ca72c9ffbcc59f204579f3efeb11c0231c1673567846907",
+      "importedSha256": "3e8bdf80aca591e83ce3e745ea47efef3b3f46c83daed26b17e684f86116213e"
+    },
+    {
+      "path": "PLANNING-PROGRESS.md",
+      "sourceSha256": "77d37692ccdb307e841183b6b11019d635d46b93f5f2ac452c923f9d12b534b4",
+      "importedSha256": "77d37692ccdb307e841183b6b11019d635d46b93f5f2ac452c923f9d12b534b4"
+    },
+    {
+      "path": "SETUP.md",
+      "sourceSha256": "b8ae6e2fbef05e7cf31fd064a6d096cdfda813e002989c6c6f9d02713a3c7835",
+      "importedSha256": "b8ae6e2fbef05e7cf31fd064a6d096cdfda813e002989c6c6f9d02713a3c7835"
+    },
+    {
+      "path": "planning/01-SOURCE-VERIFICATION.md",
+      "sourceSha256": "57620a5f2aa9bd5d6b4874a3085a8be21b15eb6fbc71ef353bea9f1ac8dbf8a9",
+      "importedSha256": "57620a5f2aa9bd5d6b4874a3085a8be21b15eb6fbc71ef353bea9f1ac8dbf8a9"
+    },
+    {
+      "path": "planning/02-PRODUCT-SCOPE.md",
+      "sourceSha256": "4082b94416b9a79ca92e459f952da26c4307bac3a9b00119b09864aefdcd640e",
+      "importedSha256": "4082b94416b9a79ca92e459f952da26c4307bac3a9b00119b09864aefdcd640e"
+    },
+    {
+      "path": "planning/03-ARCHITECTURE.md",
+      "sourceSha256": "99cfc011730ca9054e3c5f5b9b7c60049fb1a23701f2b1b8bc2f5764d8711183",
+      "importedSha256": "99cfc011730ca9054e3c5f5b9b7c60049fb1a23701f2b1b8bc2f5764d8711183"
+    },
+    {
+      "path": "planning/04-FINANCIAL-PROTOCOL.md",
+      "sourceSha256": "a69251fa2272436f4d10ba724b117dfcf42a8e5af4b770cabc4da376a9620e31",
+      "importedSha256": "a69251fa2272436f4d10ba724b117dfcf42a8e5af4b770cabc4da376a9620e31"
+    },
+    {
+      "path": "planning/05-INTERFACES.md",
+      "sourceSha256": "6bcd55c1552b32bfdf14ebcdb8cd406b22d06b91fe2b9f25e3eb100b5a5b3090",
+      "importedSha256": "eb9d08bf6bd20b8df49c9af42d326a44c44fe7c175aa4c2ebd3649891f9ced10"
+    },
+    {
+      "path": "planning/06-SECURITY-AND-INVARIANTS.md",
+      "sourceSha256": "8e8fdae879107ed7c73b479360878b718cf422e3866058d6879174a64d068675",
+      "importedSha256": "8e8fdae879107ed7c73b479360878b718cf422e3866058d6879174a64d068675"
+    },
+    {
+      "path": "planning/07-DEPENDENCIES-AND-OWNERSHIP.md",
+      "sourceSha256": "d388d3a8f07c7bfb297d3136cab3100dc695b4f7b92694174a0fc85983c63e42",
+      "importedSha256": "d388d3a8f07c7bfb297d3136cab3100dc695b4f7b92694174a0fc85983c63e42"
+    },
+    {
+      "path": "planning/08-HOST-EXECUTION-MATRIX.md",
+      "sourceSha256": "d8a62834c3a906347a0562612740b72ba7faf742dfb48aaa05df1ae1c746228e",
+      "importedSha256": "d8a62834c3a906347a0562612740b72ba7faf742dfb48aaa05df1ae1c746228e"
+    },
+    {
+      "path": "planning/09-INTEGRATION-AND-GIT.md",
+      "sourceSha256": "b28d7643722a626007656765fa79759028c9337dc5051c199a3217f2a3ad94fc",
+      "importedSha256": "b28d7643722a626007656765fa79759028c9337dc5051c199a3217f2a3ad94fc"
+    },
+    {
+      "path": "planning/10-TEST-AND-ACCEPTANCE.md",
+      "sourceSha256": "b28ac687c065f76660a375fb09709ee68125e1d27c1eb3bb6af2691a4c9f760d",
+      "importedSha256": "b28ac687c065f76660a375fb09709ee68125e1d27c1eb3bb6af2691a4c9f760d"
+    },
+    {
+      "path": "planning/11-BLOCKERS-AND-FALLBACKS.md",
+      "sourceSha256": "3940ea3adcaea9a866040c5d8e4672083230d0a72cc5b585dc41319f59711243",
+      "importedSha256": "3940ea3adcaea9a866040c5d8e4672083230d0a72cc5b585dc41319f59711243"
+    },
+    {
+      "path": "planning/12-DEPLOYMENT-AND-SUBMISSION.md",
+      "sourceSha256": "17913232d7b9672836a6e13067180c0e6e203433930897fd10825755dfee5e2a",
+      "importedSha256": "17913232d7b9672836a6e13067180c0e6e203433930897fd10825755dfee5e2a"
+    },
+    {
+      "path": "planning/13-IMPLEMENTATION-SCHEDULE.md",
+      "sourceSha256": "d5c25c636cfacac27708f55f1a80aa6b9d7ce41799d660b79ff7c60f277e1ef0",
+      "importedSha256": "d5c25c636cfacac27708f55f1a80aa6b9d7ce41799d660b79ff7c60f277e1ef0"
+    },
+    {
+      "path": "planning/14-DECISION-REGISTER.md",
+      "sourceSha256": "fa5bde9ec2b3fd7ba135cbc2f99c0d6105c839b4fcdb27f4c89e14660e428d29",
+      "importedSha256": "fa5bde9ec2b3fd7ba135cbc2f99c0d6105c839b4fcdb27f4c89e14660e428d29"
+    },
+    {
+      "path": "planning/15-PLAN-VALIDATION.md",
+      "sourceSha256": "c324834be01e1c06996853096321e7e0e33576d180556d2c92c1aa50dcfa03e5",
+      "importedSha256": "c324834be01e1c06996853096321e7e0e33576d180556d2c92c1aa50dcfa03e5"
+    },
+    {
+      "path": "planning/16-FUTURE-ROADMAP.md",
+      "sourceSha256": "a286c2eab3986620feb3308603c01b2108bc5b6f376f3568ca2801f10e9ff771",
+      "importedSha256": "a286c2eab3986620feb3308603c01b2108bc5b6f376f3568ca2801f10e9ff771"
+    },
+    {
+      "path": "planning/README.md",
+      "sourceSha256": "9765c9b78a40d11735e4e02ac2a845053f5492327f261c7f52b0196c9db9dc6f",
+      "importedSha256": "9765c9b78a40d11735e4e02ac2a845053f5492327f261c7f52b0196c9db9dc6f"
+    },
+    {
+      "path": "planning/execution/E01-SMART-ACCOUNTS.md",
+      "sourceSha256": "91aa0344dc98185ad2d4ec6944fd04b77f8417b69958ca0fcbf2a691a7642672",
+      "importedSha256": "91aa0344dc98185ad2d4ec6944fd04b77f8417b69958ca0fcbf2a691a7642672"
+    },
+    {
+      "path": "planning/execution/E02-WALLET-ENGINE.md",
+      "sourceSha256": "afe92662806adac4d793d6c95d2c03fce2c1da697ebd99ba5385b3a60a732582",
+      "importedSha256": "afe92662806adac4d793d6c95d2c03fce2c1da697ebd99ba5385b3a60a732582"
+    },
+    {
+      "path": "planning/execution/E03/REFERENCE-MERCHANT.md",
+      "sourceSha256": "adcf8698d9f7c9949f9c97b038538a3423f30e974697312ff6a85b7a0f9332cc",
+      "importedSha256": "adcf8698d9f7c9949f9c97b038538a3423f30e974697312ff6a85b7a0f9332cc"
+    },
+    {
+      "path": "planning/execution/E03-X402-COMMERCE.md",
+      "sourceSha256": "d83f711b75347e06386e7050994a1eb713ca9a8e2d8d2388b8a089e3ffb04175",
+      "importedSha256": "d83f711b75347e06386e7050994a1eb713ca9a8e2d8d2388b8a089e3ffb04175"
+    },
+    {
+      "path": "planning/execution/E04-AGENT-GATEWAY.md",
+      "sourceSha256": "a59ccfbc22d4e124c05247bd2270c16e039e9aed752531e196adfd88c3f10215",
+      "importedSha256": "a59ccfbc22d4e124c05247bd2270c16e039e9aed752531e196adfd88c3f10215"
+    },
+    {
+      "path": "planning/execution/E05-SDK-AND-MCP.md",
+      "sourceSha256": "06c8e0b3a730e2e5575dafb397a4a7c557d57bf1dd006c3526f0085b0658e48b",
+      "importedSha256": "06c8e0b3a730e2e5575dafb397a4a7c557d57bf1dd006c3526f0085b0658e48b"
+    },
+    {
+      "path": "planning/execution/E06-WEB-WALLET.md",
+      "sourceSha256": "0fb125182477a6bbe5b4f2f760f8a67ff6a68829637d47526419ae567c39de2c",
+      "importedSha256": "0fb125182477a6bbe5b4f2f760f8a67ff6a68829637d47526419ae567c39de2c"
+    },
+    {
+      "path": "planning/execution/E07/PREPROD-DEPLOYMENT.md",
+      "sourceSha256": "e5e30789a6d2fb5c620497dd615e2fd49e33d6019f503ffabac17491e25b99b9",
+      "importedSha256": "e5e30789a6d2fb5c620497dd615e2fd49e33d6019f503ffabac17491e25b99b9"
+    },
+    {
+      "path": "planning/execution/E07-VERIFICATION-AND-RELEASE.md",
+      "sourceSha256": "4c3b4a90a986003b6dcf566494712976cb1276ed9106b7996213bf10086fca52",
+      "importedSha256": "4c3b4a90a986003b6dcf566494712976cb1276ed9106b7996213bf10086fca52"
+    },
+    {
+      "path": "planning/execution/F0-FOUNDATION.md",
+      "sourceSha256": "d4f5a51866e612cb82c1fffdc1b13d6f7bbe13085d8306ade7aaa24b88398edc",
+      "importedSha256": "d4f5a51866e612cb82c1fffdc1b13d6f7bbe13085d8306ade7aaa24b88398edc"
+    },
+    {
+      "path": "planning/optional/README.md",
+      "sourceSha256": "6ecab9d4eb4b43c6fc263f498a9ba0d89bd9d34f7f3e362530156717d9c7c17c",
+      "importedSha256": "6ecab9d4eb4b43c6fc263f498a9ba0d89bd9d34f7f3e362530156717d9c7c17c"
+    },
+    {
+      "path": "planning/sources/SETUP-original.md",
+      "sourceSha256": "ec4093f1f1d3fea5542ad7d824fae5679108b36ddd14afd247f567b7f1ebc931",
+      "importedSha256": "ec4093f1f1d3fea5542ad7d824fae5679108b36ddd14afd247f567b7f1ebc931"
+    }
+  ]
+}

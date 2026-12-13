@@ -4,6 +4,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   decodeSettings,
+  MIN_PROPOSE_TTL_MS,
+  PROPOSE_TTL_MS,
+  ProtocolSettings,
   protocolSettingsData,
   type SettingsDeployment,
   settingsRefFor,
@@ -67,5 +70,34 @@ describe("ProtocolSettings off-chain", () => {
       "Mesh",
     );
     expect(() => decodeSettings(cbor)).toThrow(/not a ProtocolSettings record/);
+  });
+
+  // DEC-CI-OPTIMIZATION-02: only the local devnet test may shorten the propose
+  // window, and only within [MIN_PROPOSE_TTL_MS, PROPOSE_TTL_MS].
+  describe("propose window", () => {
+    // `proposePaused` checks ttlMs before any chain access; this stub's provider
+    // fails loudly if it is reached, so "reached the chain" means "accepted".
+    const stub = {
+      input: { provider: { get: async () => { throw new Error("reached the chain"); } } },
+    };
+    const propose = (...args: [boolean, number?, number?]) =>
+      (ProtocolSettings.prototype.proposePaused as (...a: unknown[]) => Promise<unknown>).apply(stub, args);
+
+    it("keeps 180 s as the default and 30 s as the floor", () => {
+      expect(PROPOSE_TTL_MS).toBe(180_000);
+      expect(MIN_PROPOSE_TTL_MS).toBe(30_000);
+    });
+
+    it("uses the default window when none is given", async () => {
+      await expect(propose(true)).rejects.toThrow("reached the chain");
+    });
+
+    it.each([MIN_PROPOSE_TTL_MS, 60_000, PROPOSE_TTL_MS])("accepts %i ms", async (ttl) => {
+      await expect(propose(true, undefined, ttl)).rejects.toThrow("reached the chain");
+    });
+
+    it.each([0, 29_999, 180_001, 1.5, Number.NaN])("refuses %s ms before touching the chain", async (ttl) => {
+      await expect(propose(true, undefined, ttl)).rejects.toThrow(/ttlMs must be an integer from 30000 to 180000/);
+    });
   });
 });

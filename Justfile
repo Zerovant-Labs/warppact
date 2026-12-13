@@ -34,13 +34,13 @@ test-integration:
     @just -f devnet/Justfile test
 
 # --- Aggregate tasks ---
-build: build-on-chain build-off-chain
+build: build-on-chain build-foundation build-off-chain build-packages
     @echo '{{BOLD + GREEN}}✓ Build complete{{NORMAL}}'
 
 # Build the blueprint first (consumers read ../blueprint/plutus.json), then run
 # each component's tests in role order. A fullstack `protocol` component is the
 # blueprint producer, so it builds and tests first.
-test: build-on-chain test-on-chain test-off-chain test-integration
+test: build-on-chain test-on-chain test-foundation test-off-chain test-integration
     @echo '{{BOLD + BLACK + BG_GREEN}}  ✓  All tests passed  {{NORMAL}}'
 
 clean:
@@ -48,4 +48,39 @@ clean:
     just -f off-chain/Justfile clean
     just -f devnet/Justfile clean
     rm -f blueprint/plutus.json
+    node tools/ownership/clean.mjs
     @echo '{{BOLD + GREEN}}✓ Clean complete{{NORMAL}}'
+
+# Shared foundation and independent workspace skeletons
+build-foundation:
+    @npm run --silent build --workspace @warppact/v1
+
+build-packages: build-foundation
+    @npm run --silent build:packages
+
+test-foundation:
+    @node --test shared/v1/tests/contract.test.mjs tools/ownership/check.test.mjs tools/ownership/operator.test.mjs
+    @node tools/ownership/check.mjs --inventory
+    @node tools/ownership/imports.mjs
+    @node tools/ownership/artifacts.mjs --check
+
+# --- CI0 and operator entry points ---
+verify-ownership base="origin/develop" head="HEAD":
+    @node tools/ownership/check.mjs --inventory
+    @node tools/ownership/check.mjs --base {{base}} --head {{head}}
+
+verify-fast: build test-on-chain test-foundation test-off-chain
+    @node .github/scripts/run-verifications.mjs
+
+verify-strict:
+    @just build
+    @CARDANO_INIT_REQUIRE_DEVNET=1 just test
+
+frontend *args: build-packages
+    @node release/frontend.mjs {{args}}
+
+recover-owner: build-packages
+    @node release/frontend.mjs --recover-owner
+
+deploy-preprod: build-packages
+    @node release/frontend.mjs --deploy-preprod

@@ -23,3 +23,23 @@ off-chain/.env
 # OS
 .DS_Store
 Thumbs.db
+
+# Local runtime and generated scaffold artifacts
+.env.*
+!.env.example
+!off-chain/.env.example
+*.log
+logs/
+*.history
+*.sqlite*
+*.db
+*.sock
+*.key
+*.skey
+settings.json
+/playwright-report/
+/test-results/
+/blueprint/plutus.json
+/on-chain/plutus.json
+/off-chain/package-lock.json
+*.tsbuildinfo
