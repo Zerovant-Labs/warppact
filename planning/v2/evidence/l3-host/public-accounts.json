@@ -1,0 +1,40 @@
+{
+  "generatedAt": "2026-12-13T10:54:48.778Z",
+  "network": "preprod",
+  "purpose": "isolated-v2-l3",
+  "submittedTransactions": [],
+  "accounts": [
+    {
+      "role": "owner",
+      "network": "preprod",
+      "address": "addr_test1vzdg7yqym454lq3r8uj86zmwh33zg25pcse0km2fx94xujs6rk68n",
+      "paymentKeyHash": "9a8f1004dd695f82233f247d0b6ebc62242a81c432fb6d49316a6e4a",
+      "funding": "NOT_RUN",
+      "utxos": null
+    },
+    {
+      "role": "delegate",
+      "network": "preprod",
+      "address": "addr_test1vrzu2pv968ru4e0y0l2fffl2ut5rd06xkjx6hdl2fl4wfmqvgt63t",
+      "paymentKeyHash": "c5c50585d1c7cae5e47fd494a7eae2e836bf46b48dabb7ea4feae4ec",
+      "funding": "NOT_RUN",
+      "utxos": null
+    },
+    {
+      "role": "sponsor",
+      "network": "preprod",
+      "address": "addr_test1vz3sy8j4qgj0e6enfucxcmc6wrdg77t9gufq4am7ujl4fpsd3jv7q",
+      "paymentKeyHash": "a3021e550224fceb334f306c6f1a70da8f796547120af77ee4bf5486",
+      "funding": "NOT_RUN",
+      "utxos": null
+    },
+    {
+      "role": "merchant",
+      "network": "preprod",
+      "address": "addr_test1vrv764wd3vft7k3ssqzkywrxk9x3tt8yqenp45z592e0ptglfm7uc",
+      "paymentKeyHash": "d9ed55cd8b12bf5a308005623866b14d15ace406661ad0542ab2f0ad",
+      "funding": "NOT_RUN",
+      "utxos": null
+    }
+  ]
+}

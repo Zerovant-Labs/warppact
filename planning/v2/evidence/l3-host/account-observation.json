@@ -1,0 +1,128 @@
+{
+  "observedAt": "2026-12-13T11:12:39.566Z",
+  "network": "preprod",
+  "source": "https://preprod.koios.rest/api/v1",
+  "readOnly": true,
+  "dualObserverVerified": false,
+  "tipBefore": [
+    {
+      "hash": "0254141a7b738db0cd0680fe90130ace22dc38de76bd81772cff67a06a7c27e8",
+      "epoch_no": 331,
+      "era": "Conway",
+      "abs_slot": 141477156,
+      "epoch_slot": 126756,
+      "block_height": 5524103,
+      "block_no": 5524103,
+      "block_time": 1797160356
+    }
+  ],
+  "tipAfter": [
+    {
+      "hash": "0254141a7b738db0cd0680fe90130ace22dc38de76bd81772cff67a06a7c27e8",
+      "epoch_no": 331,
+      "era": "Conway",
+      "abs_slot": 141477156,
+      "epoch_slot": 126756,
+      "block_height": 5524103,
+      "block_no": 5524103,
+      "block_time": 1797160356
+    }
+  ],
+  "accounts": [
+    {
+      "role": "owner",
+      "network": "preprod",
+      "address": "addr_test1vzdg7yqym454lq3r8uj86zmwh33zg25pcse0km2fx94xujs6rk68n",
+      "paymentKeyHash": "9a8f1004dd695f82233f247d0b6ebc62242a81c432fb6d49316a6e4a",
+      "funding": "OBSERVED",
+      "utxos": [
+        {
+          "ref": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc#0",
+          "lovelace": "100000000",
+          "assets": []
+        },
+        {
+          "ref": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc#1",
+          "lovelace": "20000000",
+          "assets": []
+        },
+        {
+          "ref": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc#2",
+          "lovelace": "100000000",
+          "assets": []
+        },
+        {
+          "ref": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc#3",
+          "lovelace": "10000000",
+          "assets": []
+        },
+        {
+          "ref": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc#10",
+          "lovelace": "9447819231",
+          "assets": []
+        }
+      ],
+      "balanceLovelace": "9677819231"
+    },
+    {
+      "role": "delegate",
+      "network": "preprod",
+      "address": "addr_test1vrzu2pv968ru4e0y0l2fffl2ut5rd06xkjx6hdl2fl4wfmqvgt63t",
+      "paymentKeyHash": "c5c50585d1c7cae5e47fd494a7eae2e836bf46b48dabb7ea4feae4ec",
+      "funding": "OBSERVED",
+      "utxos": [
+        {
+          "ref": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc#7",
+          "lovelace": "100000000",
+          "assets": []
+        },
+        {
+          "ref": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc#8",
+          "lovelace": "10000000",
+          "assets": []
+        }
+      ],
+      "balanceLovelace": "110000000"
+    },
+    {
+      "role": "sponsor",
+      "network": "preprod",
+      "address": "addr_test1vz3sy8j4qgj0e6enfucxcmc6wrdg77t9gufq4am7ujl4fpsd3jv7q",
+      "paymentKeyHash": "a3021e550224fceb334f306c6f1a70da8f796547120af77ee4bf5486",
+      "funding": "OBSERVED",
+      "utxos": [
+        {
+          "ref": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc#4",
+          "lovelace": "100000000",
+          "assets": []
+        },
+        {
+          "ref": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc#5",
+          "lovelace": "100000000",
+          "assets": []
+        },
+        {
+          "ref": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc#6",
+          "lovelace": "10000000",
+          "assets": []
+        }
+      ],
+      "balanceLovelace": "210000000"
+    },
+    {
+      "role": "merchant",
+      "network": "preprod",
+      "address": "addr_test1vrv764wd3vft7k3ssqzkywrxk9x3tt8yqenp45z592e0ptglfm7uc",
+      "paymentKeyHash": "d9ed55cd8b12bf5a308005623866b14d15ace406661ad0542ab2f0ad",
+      "funding": "OBSERVED",
+      "utxos": [
+        {
+          "ref": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc#9",
+          "lovelace": "2000000",
+          "assets": []
+        }
+      ],
+      "balanceLovelace": "2000000"
+    }
+  ]
+}

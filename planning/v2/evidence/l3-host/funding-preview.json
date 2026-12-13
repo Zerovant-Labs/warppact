@@ -1,0 +1,177 @@
+{
+  "createdAt": "2026-12-13T11:10:30.766Z",
+  "network": "preprod",
+  "purpose": "isolated key-wallet funding; no V2 protocol claim",
+  "txHash": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc",
+  "feeLovelace": "180769",
+  "maxFeeLovelace": "500000",
+  "input": "6075761aa83abf2a9a5f540c3ad08d5fc8158816d0e46c9386c0895c6a425992#0",
+  "allocations": [
+    {
+      "role": "owner",
+      "label": "vault-principal",
+      "address": "addr_test1vzdg7yqym454lq3r8uj86zmwh33zg25pcse0km2fx94xujs6rk68n",
+      "lovelace": "100000000"
+    },
+    {
+      "role": "owner",
+      "label": "vault-reserve",
+      "address": "addr_test1vzdg7yqym454lq3r8uj86zmwh33zg25pcse0km2fx94xujs6rk68n",
+      "lovelace": "20000000"
+    },
+    {
+      "role": "owner",
+      "label": "owner-fees",
+      "address": "addr_test1vzdg7yqym454lq3r8uj86zmwh33zg25pcse0km2fx94xujs6rk68n",
+      "lovelace": "100000000"
+    },
+    {
+      "role": "owner",
+      "label": "owner-collateral",
+      "address": "addr_test1vzdg7yqym454lq3r8uj86zmwh33zg25pcse0km2fx94xujs6rk68n",
+      "lovelace": "10000000"
+    },
+    {
+      "role": "sponsor",
+      "label": "reference-publication",
+      "address": "addr_test1vz3sy8j4qgj0e6enfucxcmc6wrdg77t9gufq4am7ujl4fpsd3jv7q",
+      "lovelace": "100000000"
+    },
+    {
+      "role": "sponsor",
+      "label": "sponsor-fees",
+      "address": "addr_test1vz3sy8j4qgj0e6enfucxcmc6wrdg77t9gufq4am7ujl4fpsd3jv7q",
+      "lovelace": "100000000"
+    },
+    {
+      "role": "sponsor",
+      "label": "sponsor-collateral",
+      "address": "addr_test1vz3sy8j4qgj0e6enfucxcmc6wrdg77t9gufq4am7ujl4fpsd3jv7q",
+      "lovelace": "10000000"
+    },
+    {
+      "role": "delegate",
+      "label": "delegate-fees",
+      "address": "addr_test1vrzu2pv968ru4e0y0l2fffl2ut5rd06xkjx6hdl2fl4wfmqvgt63t",
+      "lovelace": "100000000"
+    },
+    {
+      "role": "delegate",
+      "label": "delegate-collateral",
+      "address": "addr_test1vrzu2pv968ru4e0y0l2fffl2ut5rd06xkjx6hdl2fl4wfmqvgt63t",
+      "lovelace": "10000000"
+    },
+    {
+      "role": "merchant",
+      "label": "merchant-bootstrap",
+      "address": "addr_test1vrv764wd3vft7k3ssqzkywrxk9x3tt8yqenp45z592e0ptglfm7uc",
+      "lovelace": "2000000"
+    }
+  ],
+  "outputs": [
+    {
+      "txHash": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc",
+      "outputIndex": 0,
+      "address": "addr_test1vzdg7yqym454lq3r8uj86zmwh33zg25pcse0km2fx94xujs6rk68n",
+      "value": {
+        "lovelace": "100000000"
+      },
+      "label": "vault-principal"
+    },
+    {
+      "txHash": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc",
+      "outputIndex": 1,
+      "address": "addr_test1vzdg7yqym454lq3r8uj86zmwh33zg25pcse0km2fx94xujs6rk68n",
+      "value": {
+        "lovelace": "20000000"
+      },
+      "label": "vault-reserve"
+    },
+    {
+      "txHash": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc",
+      "outputIndex": 2,
+      "address": "addr_test1vzdg7yqym454lq3r8uj86zmwh33zg25pcse0km2fx94xujs6rk68n",
+      "value": {
+        "lovelace": "100000000"
+      },
+      "label": "owner-fees"
+    },
+    {
+      "txHash": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc",
+      "outputIndex": 3,
+      "address": "addr_test1vzdg7yqym454lq3r8uj86zmwh33zg25pcse0km2fx94xujs6rk68n",
+      "value": {
+        "lovelace": "10000000"
+      },
+      "label": "owner-collateral"
+    },
+    {
+      "txHash": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc",
+      "outputIndex": 4,
+      "address": "addr_test1vz3sy8j4qgj0e6enfucxcmc6wrdg77t9gufq4am7ujl4fpsd3jv7q",
+      "value": {
+        "lovelace": "100000000"
+      },
+      "label": "reference-publication"
+    },
+    {
+      "txHash": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc",
+      "outputIndex": 5,
+      "address": "addr_test1vz3sy8j4qgj0e6enfucxcmc6wrdg77t9gufq4am7ujl4fpsd3jv7q",
+      "value": {
+        "lovelace": "100000000"
+      },
+      "label": "sponsor-fees"
+    },
+    {
+      "txHash": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc",
+      "outputIndex": 6,
+      "address": "addr_test1vz3sy8j4qgj0e6enfucxcmc6wrdg77t9gufq4am7ujl4fpsd3jv7q",
+      "value": {
+        "lovelace": "10000000"
+      },
+      "label": "sponsor-collateral"
+    },
+    {
+      "txHash": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc",
+      "outputIndex": 7,
+      "address": "addr_test1vrzu2pv968ru4e0y0l2fffl2ut5rd06xkjx6hdl2fl4wfmqvgt63t",
+      "value": {
+        "lovelace": "100000000"
+      },
+      "label": "delegate-fees"
+    },
+    {
+      "txHash": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc",
+      "outputIndex": 8,
+      "address": "addr_test1vrzu2pv968ru4e0y0l2fffl2ut5rd06xkjx6hdl2fl4wfmqvgt63t",
+      "value": {
+        "lovelace": "10000000"
+      },
+      "label": "delegate-collateral"
+    },
+    {
+      "txHash": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc",
+      "outputIndex": 9,
+      "address": "addr_test1vrv764wd3vft7k3ssqzkywrxk9x3tt8yqenp45z592e0ptglfm7uc",
+      "value": {
+        "lovelace": "2000000"
+      },
+      "label": "merchant-bootstrap"
+    },
+    {
+      "txHash": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc",
+      "outputIndex": 10,
+      "address": "addr_test1vzdg7yqym454lq3r8uj86zmwh33zg25pcse0km2fx94xujs6rk68n",
+      "value": {
+        "lovelace": "9447819231"
+      },
+      "change": true
+    }
+  ],
+  "validity": {
+    "invalidHereafter": 141477619,
+    "until": 1797160819000
+  },
+  "status": "PREVIEWED"
+}

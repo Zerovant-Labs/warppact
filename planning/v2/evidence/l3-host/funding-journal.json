@@ -1,0 +1,9 @@
+{
+  "txHash": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc",
+  "network": "preprod",
+  "attemptedAt": "2026-12-13T11:11:00.693Z",
+  "purpose": "isolated key-wallet funding; no V2 protocol claim",
+  "status": "SUBMITTED",
+  "outcome": "ACKNOWLEDGED",
+  "returnedHash": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc"
+}
