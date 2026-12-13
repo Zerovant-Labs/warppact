@@ -83,3 +83,9 @@ Base `500250c0c98eeadfa4e7738f21cf6adf53ebbd1c` | Integrated octopus merge `d858
 - `M12B` (`W08`, `v2/M12B`): branch `cc6db1f302c075db97749c185f99695dbbe8c710` | merge `3d69eb0c470dbd2b19aec4b5efe059e3970375ae` | `check.mjs M12B` `3/3 pass`, `M12-prep` `6/6 pass` (`9/9` combined), `v2/governance` `18/18`, `gitleaks` `0` leaks, `STEALTH_CLEAN` | `PASS`.
 - `M10B` (`W07`, `v2/M10B`): branch `52864f612d475f7d9755981f8493f262e7f4aaac` | merge `ba3f7c20ee5bd3e86f455ba352c6c5701bc76f83` | `check.mjs M10B` `3/3 pass`, `M10A+M10-prep` `14/14 pass` (`17/17` combined), `v2/payroll` `25/25`, `gitleaks` `0` leaks, `STEALTH_CLEAN` | `PASS`.
 - Lead disposition: Wave 5 closed (`M00B..M12B` integrated). Executing Lead root glue (`LICENSE`, package licenses, `build:v2`, `THIRD-PARTY-NOTICES.md`, `observer-main.ts`, `api-main.ts`, `registry.json`), batched Yaci S1/S2, and `M13B` (`W09`).
+
+## Lead root glue & M13B integration (2026-12-13T11:11Z)
+
+- `lead-glue` (`Lead`, `v2/lead-glue`): branch `6c685d40586c180426f19edbae218356dc9b25b8` | merge `79df6335c6f5b3ff84145a2b828508a0717cd1b2` | `lead-glue.test.mjs` `6/6 pass`, `npm run build:v2` `exit 0` (`5` entrypoints), `check.mjs M00B` `exit 0`, `gitleaks` `0` leaks, `STEALTH_CLEAN` | `PASS`.
+- `M13B` (`W09`, `v2/M13B`): branch `cfce59d174ccd2e0454e8c3209e0e60c0941f588` | merge `34f1d2447877eef06ac3284e950006aea962ba8b` | `check.mjs M13B` `6/6 pass`, `M13A` + `M13-sdk-prep` + `M13-site-prep` + `M13-web-prep` `29/29 pass` (`35/35` combined), Playwright Chromium headless E2E `PASS`, `docker compose config --quiet` `exit 0`, `gitleaks` `0` leaks, `STEALTH_CLEAN` | `PASS`.
+- Lead disposition: `M00B..M13B` (14/15 gates) integrated. Ready for partner Phase 2 Compose/L3 verification (`observer-main.ts`, `api-main.ts`, `build:v2` live), Claude Code `v2/core` shrink + `governance.ak` patch integration, batched Yaci S1/S2, and final `M14B` (`W10`).
