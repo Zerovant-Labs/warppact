@@ -2,6 +2,8 @@
 
 Agent-native programmable smart-account wallet and delegated spending authorization protocol on Cardano (`Zerovant Labs`, V0.1). Built on Aiken Plutus V3 validators composing IOG's [`contracts-library`](https://github.com/input-output-hk/contracts-library) (`v0.2.0`), with a TypeScript off-chain wallet engine, scoped HTTP gateway, isolated delegate signer, SDK + stdio MCP server, and CIP-30 multiwallet owner console.
 
+**Hackathon team** Zerovant (Zerovant Labs)
+
 > **Honest V0.1 Status Disclosures**
 > - **Commerce (`P0-07` / `G4`):** Direct ADA payment confirmed and resource delivered (authorized fallback; not x402). x402 commerce is incomplete (`P0-07`). The hosted Preprod facilitator (`https://x402.preprod.cardanofoundation.org/verify`) rejected our script-funded payment payload (`invalid_exact_cardano_payload_phase1_invalid`). WarpPact claims no x402 compliance or settlement.
 > - **Web Wallet (`P0-09` / `G7`):** `PARTIAL` on Preprod (live G7 console verification covered read-only activity and pairing with `receipts: null`; live Preprod CIP-30 write lifecycle actions, revoke, and recovery were `NOT_RUN` on Preprod and are verified locally in Aiken-backed browser tests).
@@ -147,7 +149,13 @@ just test-foundation                      # Run V1 contract conformance, ownersh
 just test-off-chain                       # Run Vitest + workspace node:test suites
 just verify-fast                          # Full fast tier across all E01..E07 suites
 just verify-strict                        # Consecutive `just build` + `CARDANO_INIT_REQUIRE_DEVNET=1 just test` (Yaci DevKit)
-sh release/fresh-clone-verify.sh          # Full detached clean-checkout replay from git origin/HEAD
+sh release/fresh-clone-verify.sh          # Replay the current checkout's HEAD in a fresh clone
+```
+
+Set `WP_TARGET_SHA` to the full commit SHA to verify a specific release candidate.
+
+```bash
+sh release/fresh-clone-verify.sh https://github.com/Zerovant-Labs/warppact.git "${WP_TARGET_SHA:?Set the full candidate SHA}"
 ```
 
 Targeted verification suites:
@@ -194,6 +202,8 @@ Full gate snapshots, `P0-01..P0-12` and `WP-01..WP-16` evaluations, clean-clone 
 
 ## 6. Upstream Components and Licenses
 
+The on-chain package declares Apache-2.0. The root and off-chain manifests have no license declarations. The entries below describe the pinned upstream components.
+
 - Scaffold origin: [`cardano-init`](https://github.com/input-output-hk/cardano-init) `0.6.1` (`d2f47310b528a7e3818a5527cd1198009b8ad359`, initial `G0` commit `17559462a85b7fcbdba5f9c8489b6e06626edd64`, `Apache-2.0`).
-- On-chain (`on-chain/aiken.toml` / `on-chain/aiken.lock`): `warppact/on-chain` (`Apache-2.0`), `input-output-hk/contracts-library-aiken` `0.2.0` (`Apache-2.0`), `aiken-lang/stdlib` `v4.0.0`.
+- On-chain (`on-chain/aiken.toml` / `on-chain/aiken.lock`): `warppact/on-chain` (`Apache-2.0`), `input-output-hk/contracts-library-aiken` `0.2.0` (`Apache-2.0`), `aiken-lang/stdlib` `v4.0.0` (`Apache-2.0`). See [on-chain third-party notices](on-chain/THIRD-PARTY-NOTICES.md).
 - Off-chain (`package-lock.json`): `@contracts-library/meshjs` `0.2.0` (`Apache-2.0`), `@meshsdk/*` `2.0.1` (`Apache-2.0`), `@x402/core` & `@x402/cardano` `2.26.0` (`Apache-2.0`), `@harmoniclabs/cbor` `1.6.0` (`Apache-2.0`), `@modelcontextprotocol/sdk` `1.26.0` (`MIT`), `blakejs` `1.2.1` (`MIT`), `dotenv` `16.6.1` (`BSD-2-Clause`), `typescript` `5.9.3` (`Apache-2.0`), `esbuild` `0.27.3` (`MIT`), `playwright` `1.58.2` (`Apache-2.0`), `vitest` `2.1.9` (`MIT`).

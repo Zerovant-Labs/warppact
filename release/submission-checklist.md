@@ -1,6 +1,6 @@
 # WarpPact V0.1 Submission and Release Checklist (E07-R Draft)
 
-Release verification and submission guide for `Zerovant-Labs/warppact` synced to `origin/develop` `8ced889` (`12 December 2026`, including PR #77 `/health` fix, PR #79 `E07-T03`/`E07-R`, and PR #83 UI polish / multiwallet / multi-vault demo E2E). `G5` and `G6` passed (direct ADA fallback only); `G7` passed within read-only scope. Final submission SHA and `G8` / `G9` remain open for the lead release PR `develop -> main`.
+Release verification and submission guide for Zerovant (Zerovant Labs), repository `Zerovant-Labs/warppact`. Reviewed `develop` baseline `15b614c3478c6ee9a43939b6d1fa7a4e444f582d` is the PR #84 merge. G5 and G6 passed for direct ADA fallback. G7 passed within its read-only and pairing scope. The technical lead approved preparing a disclosed partial release. G8, exact-head merge approval, G9 and the final submission SHA remain open.
 
 ## 1. Environment Setup and Reproducible Build
 
@@ -15,7 +15,7 @@ Release verification and submission guide for `Zerovant-Labs/warppact` synced to
 ### Clean-Clone Verification Replay
 
 ```bash
-sh release/fresh-clone-verify.sh https://github.com/Zerovant-Labs/warppact.git HEAD
+sh release/fresh-clone-verify.sh https://github.com/Zerovant-Labs/warppact.git "${WP_TARGET_SHA:?Set the full candidate SHA}"
 # Or step by step in a clean checkout:
 npm ci --ignore-scripts
 just build
@@ -84,7 +84,7 @@ Key runtime variables (see `.env.example` for full list):
 - **On-Chain Package (`on-chain/aiken.toml` & `on-chain/aiken.lock`):**
   - `warppact/on-chain` `1.0.0`: `Apache-2.0`
   - `input-output-hk/contracts-library-aiken` `0.2.0` (`v0.2.0`, `Apache-2.0` in package `aiken.toml`)
-  - `aiken-lang/stdlib` `v4.0.0` (pinned in `on-chain/aiken.lock`; `aiken.toml` omits a `license` field)
+  - `aiken-lang/stdlib` `v4.0.0` (Apache-2.0 as stated in the pinned package's `LICENSE`). See [on-chain third-party notices](../on-chain/THIRD-PARTY-NOTICES.md).
 - **Off-Chain Pinned Dependencies (`package-lock.json`):**
   - `@contracts-library/meshjs` `0.2.0` (`Apache-2.0`)
   - `@meshsdk/core`, `@meshsdk/core-cst`, `@meshsdk/common`, `@meshsdk/transaction` `2.0.1` (`Apache-2.0`)
@@ -94,7 +94,7 @@ Key runtime variables (see `.env.example` for full list):
   - `blakejs` `1.2.1` (`MIT`)
   - `dotenv` `16.6.1` (`BSD-2-Clause`)
   - `typescript` `5.9.3` (`Apache-2.0`), `esbuild` `0.27.3` (`MIT`), `playwright` `1.58.2` (`Apache-2.0`), `vitest` `2.1.9` (`MIT`)
-  - Note: root `package.json` and off-chain workspace `package.json` files currently omit an explicit `"license"` field. Zero undeclared pre-event code exists in this repository.
+  - The repository has no root license declaration. Root and off-chain package manifests omit a `license` field.
 
 ## 5. Final Submission Gates (Before G9)
 
@@ -103,4 +103,11 @@ Key runtime variables (see `.env.example` for full list):
 - [x] `G7` (`E06-T03`) `PASSED` within `AUTH-G7-READONLY-CONSOLE` only (ledger `G7-ACCEPTANCE`)
 - [x] `E07-T03` integrated audit suite (`verification/E07/E07-T03.test.mjs`) and `E07-R` checks (`verification/E07/E07-R.test.mjs`, `release/fresh-clone-verify.sh`) implemented and verified
 - [x] Linux clean-clone strict replay passed on `e539f5226791ace3c9baf56ba937e105e60e17a4` (`npm ci --ignore-scripts`, `just build`, `CARDANO_INIT_REQUIRE_DEVNET=1 just test`, `193` Aiken, `19` foundation, `20` Vitest + `68` workspace tests, `41` `verification/E07/*.test.mjs`, `gitleaks` clean)
-- [ ] `G8` human lead approval and final `main` SHA (`G9`) fresh-clone submission replay before `13 Dec 2026 18:00 UTC`
+- [x] Independently confirmed GitHub Actions results for the exact reviewed baseline. Run `49017663358` attempt `2` completed with `classify`, `fast`, `strict` and `ci-required` all `SUCCESS`. The strict build and devnet step executed. [GitHub Actions attempt 2](https://github.com/Zerovant-Labs/warppact/actions/runs/49017663358/attempts/2)
+- [ ] Collect independent public fresh-clone replay on the effective candidate. Record pinned toolchain, strict local Yaci outcome, E07 suite results, scope and evidence digests. Apply D11 and verify the exact integrated candidate if the tree changes.
+- [ ] Collect full and production-only dependency advisory reports and the gateway runtime reachability disposition for the effective candidate. Verify Preprod deployment evidence against the manifest and blueprint.
+- [ ] Obtain the technical lead's final disposition on the exact head, including the original G8 gaps. Keep `P0-07 INCOMPLETE`, `P0-09 PARTIAL`, and the environment-specific limits in the [acceptance record](acceptance-record.md).
+- [ ] Verify the canonical `develop -> main` PR head, ancestry, required checks and approval before merge.
+- [ ] On the resulting public `main` SHA, complete [SETUP §5](../SETUP.md#5-release-from-the-verified-sha) in a clean clone, including strict devnet, E07-R, clean tree, read-only Preprod frontend startup with an external provider credential and deployment evidence consistency. Record G9 disposition.
+- [ ] Confirm the registered human roster with the technical lead and publish confirmed display names as approved. Confirm individual registration and the kickoff receipt privately.
+- [ ] The human technical lead submits the public repository URL and verified final SHA before 13 December 2026 at 18:00 UTC / 23:30 IST. The hosted frontend URL field is optional. Retain the actual acknowledgment privately. [Official rules](https://alwaystrue.io/terms-hackathon)
