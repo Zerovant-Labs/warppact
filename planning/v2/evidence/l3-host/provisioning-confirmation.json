@@ -1,0 +1,209 @@
+{
+  "checkedAt": "2026-12-13T11:12:37.367Z",
+  "network": "preprod",
+  "source": "https://preprod.koios.rest/api/v1",
+  "hash": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc",
+  "readOnly": true,
+  "depthDefinition": "tip.block_no - tx.block_height + 1",
+  "depthBlocks": 4,
+  "depthAtLeast2": true,
+  "transactions": [
+    {
+      "tx_hash": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc",
+      "block_hash": "eef9e4b73233990a0e6ae5cdf23d1aea758fe0eae68db926d09ba71321f7a51c",
+      "block_height": 5524100,
+      "epoch_no": 331,
+      "epoch_slot": 126692,
+      "absolute_slot": 141477092,
+      "tx_timestamp": 1797160292,
+      "tx_block_index": 4,
+      "tx_size": 576,
+      "total_output": "9999819231",
+      "fee": "180769",
+      "treasury_donation": "0",
+      "deposit": "0",
+      "invalid_before": null,
+      "invalid_after": "141477619",
+      "collateral_inputs": [],
+      "collateral_output": null,
+      "reference_inputs": [],
+      "inputs": [],
+      "outputs": [
+        {
+          "value": "2000000",
+          "tx_hash": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc",
+          "tx_index": 9,
+          "asset_list": [],
+          "datum_hash": null,
+          "stake_addr": null,
+          "inline_datum": null,
+          "payment_addr": {
+            "cred": "d9ed55cd8b12bf5a308005623866b14d15ace406661ad0542ab2f0ad",
+            "bech32": "addr_test1vrv764wd3vft7k3ssqzkywrxk9x3tt8yqenp45z592e0ptglfm7uc"
+          },
+          "reference_script": null
+        },
+        {
+          "value": "100000000",
+          "tx_hash": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc",
+          "tx_index": 7,
+          "asset_list": [],
+          "datum_hash": null,
+          "stake_addr": null,
+          "inline_datum": null,
+          "payment_addr": {
+            "cred": "c5c50585d1c7cae5e47fd494a7eae2e836bf46b48dabb7ea4feae4ec",
+            "bech32": "addr_test1vrzu2pv968ru4e0y0l2fffl2ut5rd06xkjx6hdl2fl4wfmqvgt63t"
+          },
+          "reference_script": null
+        },
+        {
+          "value": "10000000",
+          "tx_hash": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc",
+          "tx_index": 8,
+          "asset_list": [],
+          "datum_hash": null,
+          "stake_addr": null,
+          "inline_datum": null,
+          "payment_addr": {
+            "cred": "c5c50585d1c7cae5e47fd494a7eae2e836bf46b48dabb7ea4feae4ec",
+            "bech32": "addr_test1vrzu2pv968ru4e0y0l2fffl2ut5rd06xkjx6hdl2fl4wfmqvgt63t"
+          },
+          "reference_script": null
+        },
+        {
+          "value": "100000000",
+          "tx_hash": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc",
+          "tx_index": 4,
+          "asset_list": [],
+          "datum_hash": null,
+          "stake_addr": null,
+          "inline_datum": null,
+          "payment_addr": {
+            "cred": "a3021e550224fceb334f306c6f1a70da8f796547120af77ee4bf5486",
+            "bech32": "addr_test1vz3sy8j4qgj0e6enfucxcmc6wrdg77t9gufq4am7ujl4fpsd3jv7q"
+          },
+          "reference_script": null
+        },
+        {
+          "value": "100000000",
+          "tx_hash": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc",
+          "tx_index": 5,
+          "asset_list": [],
+          "datum_hash": null,
+          "stake_addr": null,
+          "inline_datum": null,
+          "payment_addr": {
+            "cred": "a3021e550224fceb334f306c6f1a70da8f796547120af77ee4bf5486",
+            "bech32": "addr_test1vz3sy8j4qgj0e6enfucxcmc6wrdg77t9gufq4am7ujl4fpsd3jv7q"
+          },
+          "reference_script": null
+        },
+        {
+          "value": "10000000",
+          "tx_hash": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc",
+          "tx_index": 6,
+          "asset_list": [],
+          "datum_hash": null,
+          "stake_addr": null,
+          "inline_datum": null,
+          "payment_addr": {
+            "cred": "a3021e550224fceb334f306c6f1a70da8f796547120af77ee4bf5486",
+            "bech32": "addr_test1vz3sy8j4qgj0e6enfucxcmc6wrdg77t9gufq4am7ujl4fpsd3jv7q"
+          },
+          "reference_script": null
+        },
+        {
+          "value": "100000000",
+          "tx_hash": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc",
+          "tx_index": 0,
+          "asset_list": [],
+          "datum_hash": null,
+          "stake_addr": null,
+          "inline_datum": null,
+          "payment_addr": {
+            "cred": "9a8f1004dd695f82233f247d0b6ebc62242a81c432fb6d49316a6e4a",
+            "bech32": "addr_test1vzdg7yqym454lq3r8uj86zmwh33zg25pcse0km2fx94xujs6rk68n"
+          },
+          "reference_script": null
+        },
+        {
+          "value": "20000000",
+          "tx_hash": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc",
+          "tx_index": 1,
+          "asset_list": [],
+          "datum_hash": null,
+          "stake_addr": null,
+          "inline_datum": null,
+          "payment_addr": {
+            "cred": "9a8f1004dd695f82233f247d0b6ebc62242a81c432fb6d49316a6e4a",
+            "bech32": "addr_test1vzdg7yqym454lq3r8uj86zmwh33zg25pcse0km2fx94xujs6rk68n"
+          },
+          "reference_script": null
+        },
+        {
+          "value": "100000000",
+          "tx_hash": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc",
+          "tx_index": 2,
+          "asset_list": [],
+          "datum_hash": null,
+          "stake_addr": null,
+          "inline_datum": null,
+          "payment_addr": {
+            "cred": "9a8f1004dd695f82233f247d0b6ebc62242a81c432fb6d49316a6e4a",
+            "bech32": "addr_test1vzdg7yqym454lq3r8uj86zmwh33zg25pcse0km2fx94xujs6rk68n"
+          },
+          "reference_script": null
+        },
+        {
+          "value": "10000000",
+          "tx_hash": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc",
+          "tx_index": 3,
+          "asset_list": [],
+          "datum_hash": null,
+          "stake_addr": null,
+          "inline_datum": null,
+          "payment_addr": {
+            "cred": "9a8f1004dd695f82233f247d0b6ebc62242a81c432fb6d49316a6e4a",
+            "bech32": "addr_test1vzdg7yqym454lq3r8uj86zmwh33zg25pcse0km2fx94xujs6rk68n"
+          },
+          "reference_script": null
+        },
+        {
+          "value": "9447819231",
+          "tx_hash": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc",
+          "tx_index": 10,
+          "asset_list": [],
+          "datum_hash": null,
+          "stake_addr": null,
+          "inline_datum": null,
+          "payment_addr": {
+            "cred": "9a8f1004dd695f82233f247d0b6ebc62242a81c432fb6d49316a6e4a",
+            "bech32": "addr_test1vzdg7yqym454lq3r8uj86zmwh33zg25pcse0km2fx94xujs6rk68n"
+          },
+          "reference_script": null
+        }
+      ],
+      "withdrawals": [],
+      "assets_minted": [],
+      "metadata": null,
+      "certificates": [],
+      "native_scripts": [],
+      "plutus_contracts": [],
+      "voting_procedures": [],
+      "proposal_procedures": []
+    }
+  ],
+  "tip": [
+    {
+      "hash": "0254141a7b738db0cd0680fe90130ace22dc38de76bd81772cff67a06a7c27e8",
+      "epoch_no": 331,
+      "era": "Conway",
+      "abs_slot": 141477156,
+      "epoch_slot": 126756,
+      "block_height": 5524103,
+      "block_no": 5524103,
+      "block_time": 1797160356
+    }
+  ]
+}

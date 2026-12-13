@@ -1,0 +1,82 @@
+{
+  "checkedAt": "2026-12-13T11:13:26.344371+00:00",
+  "txHash": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc",
+  "network": "preprod",
+  "purpose": "isolated test-wallet provisioning only",
+  "depthAtLeast2": true,
+  "depthBlocks": 4,
+  "fundedOutputsVerified": 11,
+  "inputLovelace": "10000000000",
+  "outputLovelace": "9999819231",
+  "feeLovelace": "180769",
+  "conservationVerified": true,
+  "scriptSettlement": "NOT_RUN",
+  "outputs": [
+    {
+      "role": "owner",
+      "purpose": "vault-principal",
+      "ref": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc#0",
+      "lovelace": "100000000"
+    },
+    {
+      "role": "owner",
+      "purpose": "vault-reserve",
+      "ref": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc#1",
+      "lovelace": "20000000"
+    },
+    {
+      "role": "owner",
+      "purpose": "owner-fees",
+      "ref": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc#2",
+      "lovelace": "100000000"
+    },
+    {
+      "role": "owner",
+      "purpose": "owner-collateral",
+      "ref": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc#3",
+      "lovelace": "10000000"
+    },
+    {
+      "role": "sponsor",
+      "purpose": "reference-publication",
+      "ref": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc#4",
+      "lovelace": "100000000"
+    },
+    {
+      "role": "sponsor",
+      "purpose": "sponsor-fees",
+      "ref": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc#5",
+      "lovelace": "100000000"
+    },
+    {
+      "role": "sponsor",
+      "purpose": "sponsor-collateral",
+      "ref": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc#6",
+      "lovelace": "10000000"
+    },
+    {
+      "role": "delegate",
+      "purpose": "delegate-fees",
+      "ref": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc#7",
+      "lovelace": "100000000"
+    },
+    {
+      "role": "delegate",
+      "purpose": "delegate-collateral",
+      "ref": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc#8",
+      "lovelace": "10000000"
+    },
+    {
+      "role": "merchant",
+      "purpose": "merchant-bootstrap",
+      "ref": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc#9",
+      "lovelace": "2000000"
+    },
+    {
+      "role": "owner",
+      "purpose": "owner-change",
+      "ref": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc#10",
+      "lovelace": "9447819231"
+    }
+  ]
+}

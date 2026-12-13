@@ -1,0 +1,164 @@
+{
+  "recordedAt": "2026-12-13T11:18:24.496Z",
+  "sourceSha": "b7cf6cda50f889d87c8a5a1e02c47e509ca95193",
+  "mode": "native-host-read-only-diagnostic",
+  "financialRequests": 0,
+  "fullStackAccepted": false,
+  "postgres": {
+    "installed": false,
+    "started": false,
+    "reason": "Current API CLI uses its SQLite driver; PostgreSQL wiring remains unresolved."
+  },
+  "services": [
+    {
+      "name": "observer",
+      "port": 18091,
+      "command": [
+        "node",
+        "off-chain/engine/src/v2/observer-main.ts"
+      ],
+      "health": {
+        "status": 200,
+        "body": {
+          "status": "ok",
+          "service": "warppact-observer",
+          "network": "preprod",
+          "genesisHash": "162d29c4e1cf6b8a84f2d692e67a3ac6bc7851bc3e6e4afe64d15778bed8bd86",
+          "mode": "read-only",
+          "providerProfile": "koios-preprod",
+          "providerReady": false,
+          "reasonCode": null
+        }
+      },
+      "exitCode": 0,
+      "signal": null,
+      "stdout": "{\"service\":\"warppact-observer\",\"network\":\"preprod\",\"genesisHash\":\"162d29c4e1cf6b8a84f2d692e67a3ac6bc7851bc3e6e4afe64d15778bed8bd86\",\"origin\":\"http://127.0.0.1:18091\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "api",
+      "port": 18082,
+      "command": [
+        "node",
+        "off-chain/org/src/base/api-main.ts"
+      ],
+      "health": {
+        "status": 200,
+        "body": {
+          "status": "ok",
+          "service": "warppact-api",
+          "network": "preprod",
+          "genesisHash": "162d29c4e1cf6b8a84f2d692e67a3ac6bc7851bc3e6e4afe64d15778bed8bd86"
+        }
+      },
+      "exitCode": 0,
+      "signal": null,
+      "stdout": "{\"service\":\"warppact-api\",\"network\":\"preprod\",\"genesisHash\":\"162d29c4e1cf6b8a84f2d692e67a3ac6bc7851bc3e6e4afe64d15778bed8bd86\",\"origin\":\"http://127.0.0.1:18082\"}\n",
+      "stderr": "(node:15272) ExperimentalWarning: SQLite is an experimental feature and might change at any time\n(Use `node --trace-warnings ...` to show where the warning was created)\n"
+    },
+    {
+      "name": "gateway",
+      "port": 18083,
+      "command": [
+        "node",
+        "off-chain/gateway/src/v2/main.ts"
+      ],
+      "health": null,
+      "exitCode": 1,
+      "signal": null,
+      "stdout": "",
+      "stderr": "{\"name\":\"GatewayFailure\",\"message\":\"Invalid request payload\",\"code\":\"INVALID\"}\n(node:15273) ExperimentalWarning: SQLite is an experimental feature and might change at any time\n(Use `node --trace-warnings ...` to show where the warning was created)\n"
+    },
+    {
+      "name": "merchant",
+      "port": 18084,
+      "command": [
+        "node",
+        "off-chain/commerce/src/v2/merchant-main.ts"
+      ],
+      "health": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "profile": "x402-self-hosted"
+        }
+      },
+      "exitCode": 0,
+      "signal": null,
+      "stdout": "",
+      "stderr": "(node:15274) ExperimentalWarning: SQLite is an experimental feature and might change at any time\n(Use `node --trace-warnings ...` to show where the warning was created)\n"
+    },
+    {
+      "name": "web",
+      "port": 18080,
+      "command": [
+        "node",
+        "off-chain/web/src/v2/server-main.ts"
+      ],
+      "health": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "service": "warppact-web",
+          "version": "2",
+          "network": "preprod",
+          "genesis": "162d29c4e1cf6b8a84f2d692e67a3ac6bc7851bc3e6e4afe64d15778bed8bd86",
+          "ready": true,
+          "schemaVersion": "2.0.0",
+          "upstreams": {
+            "api": {
+              "configured": true,
+              "reachable": true
+            },
+            "gateway": {
+              "configured": true,
+              "reachable": false
+            },
+            "merchant": {
+              "configured": true,
+              "reachable": true
+            },
+            "observer": {
+              "configured": true,
+              "reachable": true
+            }
+          }
+        }
+      },
+      "exitCode": 0,
+      "signal": null,
+      "stdout": "{\"service\":\"warppact-web\",\"network\":\"preprod\",\"genesis\":\"162d29c4e1cf6b8a84f2d692e67a3ac6bc7851bc3e6e4afe64d15778bed8bd86\",\"origin\":\"http://127.0.0.1:18080\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "site",
+      "port": 18081,
+      "command": [
+        "python3",
+        "-m",
+        "http.server",
+        "18081",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "site/v2"
+      ],
+      "health": {
+        "status": 200,
+        "body": "HTML document served"
+      },
+      "exitCode": null,
+      "signal": "SIGTERM",
+      "stdout": "",
+      "stderr": "127.0.0.1 - - [13/Dec/2026 16:48:43] \"GET /index.html HTTP/1.1\" 200 -\n"
+    }
+  ],
+  "observerReadiness": {
+    "status": 200,
+    "body": {
+      "ready": true,
+      "reasonCode": null
+    },
+    "writeReadinessVerified": false
+  }
+}

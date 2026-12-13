@@ -1,0 +1,65 @@
+{
+  "ok": false,
+  "readOnly": true,
+  "network": "preprod",
+  "checkedAtMs": "1797159513927",
+  "checkedAtIso": "2026-12-13T10:58:33.927Z",
+  "expectedGenesisHash": "162d29c4e1cf6b8a84f2d692e67a3ac6bc7851bc3e6e4afe64d15778bed8bd86",
+  "expectedGenesisDigest": "a074c8a07291d27e9e7ab4d31e2c5d1462728e8d4cb753776d02ab05de639908",
+  "probeAddress": "addr_test1vzdg7yqym454lq3r8uj86zmwh33zg25pcse0km2fx94xujs6rk68n",
+  "migration": {
+    "legacy": false,
+    "migrated": true,
+    "sunsetAtMs": null,
+    "expired": false,
+    "warning": null
+  },
+  "identity": {
+    "blockfrost": null,
+    "koios": {
+      "provider": "koios-preprod",
+      "kind": "koios",
+      "network": "preprod",
+      "genesisHash": "162d29c4e1cf6b8a84f2d692e67a3ac6bc7851bc3e6e4afe64d15778bed8bd86",
+      "genesis": {
+        "networkMagic": 1,
+        "systemStartMs": "1654041600000",
+        "epochLength": 432000,
+        "slotLengthMs": "1000"
+      },
+      "checkpoint": {
+        "height": "5215715",
+        "slot": "134598619",
+        "hash": "a31c9616f0eb18b62f738b160c0bff1036f2713a7ca5ab00108773d995bcf5d4"
+      },
+      "verifiedAtMs": "1797159513927"
+    },
+    "genesisMatch": false,
+    "blockfrostGenesisDigest": null,
+    "koiosGenesisDigest": "a074c8a07291d27e9e7ab4d31e2c5d1462728e8d4cb753776d02ab05de639908"
+  },
+  "tipComparison": {
+    "agreed": false,
+    "stale": true,
+    "confidence": null,
+    "slotDiff": null,
+    "maxTipAgeMs": null,
+    "primaryTip": null,
+    "observerTip": null,
+    "reasonCode": "PROVIDER_UNAVAILABLE"
+  },
+  "utxoComparison": {
+    "agreed": false,
+    "primaryCount": 0,
+    "observerCount": 0,
+    "samplePrimary": [],
+    "sampleObserver": [],
+    "resolvedOutref": null,
+    "reasonCode": "PROVIDER_UNAVAILABLE"
+  },
+  "readiness": null,
+  "reasonCode": "PROVIDER_UNAVAILABLE",
+  "errors": [
+    "blockfrost: Provider blockfrost-preprod request failed at /blocks/5215715"
+  ]
+}
