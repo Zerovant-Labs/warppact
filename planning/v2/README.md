@@ -1,10 +1,8 @@
-# [Friend handoff — HOLD](FRIEND.md)
+# WarpPact V2 protocol and planning index
 
-# README
+Use this index for the requirements, architecture, financial protocol and interfaces. The execution assignments, ledgers and handoffs preserve the implementation history. For the running product and final verification, see the [deployment runbook](../../deploy/v2/README.md) and [release index](../../release/v2/README.md).
 
-WarpPact WP-V2-MASTER-R1 • BLOCKED pending source pins and post-event base. All gates mandatory. No V1 changes.
-
-Lead prompt — After freeze, submission security and event clearance establish isolated origin per 11. Execute M00B alone. Confirm pins and baseline, publish shared/v2 codecs, adapter ports, ABI vectors, workspace boundaries, acceptance runner and ownership ledger. Verify fixture roundtrip then release eight A slots per 10. No public writes without separate explicit approval.
+## Product and protocol
 
 - [01-SOURCE-VERIFICATION](01-SOURCE-VERIFICATION.md)
 - [02-REQUIREMENTS](02-REQUIREMENTS.md)
@@ -14,6 +12,10 @@ Lead prompt — After freeze, submission security and event clearance establish 
 - [06-DATABASE-ARCHITECTURE](06-DATABASE-ARCHITECTURE.md)
 - [07-INTERFACES](07-INTERFACES.md)
 - [08-SECURITY-INVARIANTS](08-SECURITY-INVARIANTS.md)
+- [18-BUSINESS-MODEL](18-BUSINESS-MODEL.md)
+
+## Implementation and release
+
 - [09-DEPENDENCIES-AND-OWNERSHIP](09-DEPENDENCIES-AND-OWNERSHIP.md)
 - [10-HOST-EXECUTION-MATRIX](10-HOST-EXECUTION-MATRIX.md)
 - [11-INTEGRATION-AND-GIT](11-INTEGRATION-AND-GIT.md)
@@ -23,10 +25,12 @@ Lead prompt — After freeze, submission security and event clearance establish 
 - [15-IMPLEMENTATION-SCHEDULE](15-IMPLEMENTATION-SCHEDULE.md)
 - [16-DECISION-REGISTER](16-DECISION-REGISTER.md)
 - [17-PLAN-VALIDATION](17-PLAN-VALIDATION.md)
-- [18-BUSINESS-MODEL](18-BUSINESS-MODEL.md)
 - [FREEZE-CHECKLIST](FREEZE-CHECKLIST.md)
 - [integration-ledger](integration-ledger.md)
 - [PLANNING-PROGRESS](PLANNING-PROGRESS.md)
+
+## Execution assignments
+
 - [execution/W01](execution/W01.md)
 - [execution/W02](execution/W02.md)
 - [execution/W03](execution/W03.md)
@@ -39,10 +43,12 @@ Lead prompt — After freeze, submission security and event clearance establish 
 - [execution/W10](execution/W10.md)
 
 
-[M00 local handoff](foundation/README.md) • implementation held.
+## Historical M00 handoff
 
-[Lead approval recorded](decisions/M00-approval.md) • M00 acceptance pending.
+- [Partner handoff](FRIEND.md)
+- [M00 local handoff](foundation/README.md)
+- [Lead approval](decisions/M00-approval.md)
 
-## Local M00 update
+### M00 planning snapshot
 
 Lead authorized a local timing override at planning snapshot ee71b81 for foundation and eight provisional refs only. Local TypeScript, fixtures and register checks passed. No submitted identity, post-event integration clearance, external compatibility proof, lead signature or worker release implied. Registry is uncompiled. Resolve remaining dependency and wire pins before acceptance. [Transfer and review](FRIEND.md).

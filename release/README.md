@@ -1,6 +1,8 @@
-# Release workspace
+# WarpPact release documentation
 
-E07 is the sole deployment/evidence publisher after F0. No Preprod manifest exists until approved deployment and canonical inclusion (`E07-D`). F0 fixtures never supply release identities.
+Start with the [V2 release index](v2/README.md) for current verification and Preprod evidence, or the [V2 deployment runbook](../deploy/v2/README.md) for startup.
+
+The sections below preserve the V0.1 deployment and recovery procedures. The [published V0.1 manifest](preprod/manifest-v1.json) records the approved E07-D deployment after canonical inclusion.
 
 ## Quick Guide: Running and Testing the Full System
 

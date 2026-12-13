@@ -1,4 +1,6 @@
-# WarpPact V0.1 Submission and Release Checklist (E07-R Draft)
+# WarpPact V0.1 Submission and Release Checklist
+
+This is the V0.1 checklist. For the current candidate, use the [V2 release index](v2/README.md) and [release status](v2/release-status.md).
 
 Release verification and submission guide for Zerovant (Zerovant Labs), repository `Zerovant-Labs/warppact`. Reviewed `develop` baseline `15b614c3478c6ee9a43939b6d1fa7a4e444f582d` is the PR #84 merge. G5 and G6 passed for direct ADA fallback. G7 passed within its read-only and pairing scope. The technical lead approved preparing a disclosed partial release. G8, exact-head merge approval, G9 and the final submission SHA remain open.
 

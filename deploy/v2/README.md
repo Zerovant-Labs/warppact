@@ -1,5 +1,7 @@
 # WarpPact V2 Deployment Runbook
 
+Use this runbook to configure and start the V2 services. See the [release verification guide](../../release/v2/README.md#verify-the-release) for replay commands and the [Preprod manifest](../../release/v2/preprod-manifest-v2.json) for recorded deployment identities.
+
 ## Prerequisites
 
 1. Copy `.env.example` to `.env` and set `NETWORK=preprod`, `WARPPACT_GENESIS_HASH` (`162d29c4e1cf6b8a84f2d692e67a3ac6bc7851bc3e6e4afe64d15778bed8bd86` for Preprod), `WARPPACT_PROVIDER_PROFILE`, and `WARPPACT_BLOCKFROST_URL` matching your API key (`https://cardano-preprod.blockfrost.io/api/v0` or Demeter `/api/v0`).

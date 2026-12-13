@@ -4,38 +4,36 @@ Agent-native programmable smart-account wallet and delegated spending authorizat
 
 **Hackathon team** Zerovant (Zerovant Labs)
 
-## WarpPact V2 Overview & Honest Status
+## WarpPact V2
 
-WarpPact V2 extends the frozen V0.1 single-account prototype (`account.ak`, marker `5750`) into a multi-vault, multi-tenant smart-account platform under `blueprint/v2/registry.json`, `shared/v2/`, `off-chain/**/src/v2/`, `site/v2/`, and `deploy/v2/`:
+WarpPact gives a Cardano vault owner the ability to grant an agent bounded spending authority and recover funds independently. V2 extends the V0.1 single-account wallet into a multi-vault, multi-tenant system with an owner console, SDK and MCP integration. The confirmed Preprod drills cover the core vault lifecycle, a direct ADA gateway payment, gateway-independent recovery, and payroll lock and claim. [Preprod acceptance record](release/v2/acceptance-record-v2.md)
 
-- **Five compiled Plutus V3 validators (`Aiken v1.1.24`, marker `575032`):**
-  - `v2/core` (`484b2642be35fbe05206b2e2ac5ffd394cdc697eca8f734fc23bce8a`, `15383` B)
-  - `v2/guard` (`4b5269970ac874320bbb889182bb37992995b13b9fb8ece5a66e8003`, `7251` B, external script guard for `Create` and `Configure`)
-  - `v2/governance` (`358d4dea566004408e207e939aa173db754908c151a49fad5f5bbaf3`, `15864` B)
-  - `v2/payroll` (`617c419725caeb8b399bde6d0f86951a8d7b5a186702a1b85cd07ed3`, `6568` B)
-  - `v2/rewards` (`c764c3354b7ebbdb2226887bcba4151fc4d2bed41521c2541273223f8`, `6908` B)
-- **Local vs Live Preprod V2 Status:**
-  - **Validators & Unit/Integration Suites:** All five unapplied validators compile under the 16,384 B Preprod tx limit and pass Aiken unit tests locally (`1,080` checks); parameterized `v2/core` publication signed on Preprod measured `15,750` B (`30b761e7...`), while parameterized `v2/governance` Preprod tx size has not yet been measured on chain. `npm run build:v2` compiles all 5 service entrypoints (`observer`, `api`, `gateway`, `merchant`, `web`).
-  - **Live Preprod V2 Drills (`VERIFIED_PREPROD` for Core/Gateway/Payroll):** `v2/guard` publish (`5b354a3a...`, partner `68b85635...`) and stake registration (`fadbed5d...` on `ops/v2-l3-host`), `v2/core` publish (`46300b3a...`, partner `30b761e7...`), `Create` (`f0eb978a...`), `Fund` 100 tADA (`dadb9fed...`), `Configure` (`0eeeee4b...`), live HTTP Gateway `Pay` 2 tADA + 422 over-cap refusal + replay (`af465f2b...`), `Revoke` (`37af3669...`), Gateway-OFF `Withdraw` (`7ea8276c...`), Gateway-OFF `Close` (`a7cebed7...`), and `v2/payroll` `CreateLock` (`f99e8158...`) + `Claim` (`678dcf71...`) are confirmed on Cardano Preprod (`depth >= 3`; see [`release/v2/preprod-evidence-v2.json`](release/v2/preprod-evidence-v2.json) and [`release/v2/preprod-manifest-v2.json`](release/v2/preprod-manifest-v2.json)).
-  - **Remaining Open V2 Gaps (`NOT_RUN` / `INCOMPLETE`):** Live Preprod USDM payment (`NOT_RUN`), `v2/rewards` & `v2/governance` live Preprod transactions (`NOT_RUN`, local suites pass), hosted `x402` facilitator settlement (`INCOMPLETE` / `x402Available: false` without `WARPPACT_FACILITATOR_URL`), external `OP-01..OP-05` interviews (`NOT_RUN`, `No Current Traction Claimed`), 7-container Docker Compose boot, and archived `S1`/`S2` + `L4` clean-clone seal (`verification/v2/final/`). See [`release/v2/release-status.md`](release/v2/release-status.md) and [`release/v2/known-limitations.md`](release/v2/known-limitations.md).
-  - **Persistence Runtime:** Live `api-main.ts` and `gateway` use SQLite (`WAL`); `postgres` in `deploy/v2/compose.yaml` is reserved for future PostgreSQL deployment (`001_init.sql`..`003_guards.sql`) and has no `pg` driver wired yet.
-  - **Audit & Mainnet Disclaimers:** Contracts are unaudited (`P2` future work) and mainnet usage is unsupported.
+| I want to | Start here |
+|---|---|
+| Build or run V2 | [Deployment runbook](deploy/v2/README.md) and [SDK quickstart](site/v2/quickstart.html) |
+| Reproduce the release checks | [Release verification](release/v2/README.md#verify-the-release) |
+| Find deployed scripts, policy IDs, and transactions | [Preprod manifest](release/v2/preprod-manifest-v2.json), [transaction evidence](release/v2/preprod-evidence-v2.json), and [validator registry](blueprint/v2/registry.json) |
+| Check coverage and limitations | [Release status](release/v2/release-status.md), [requirements matrix](release/v2/requirements-matrix.md), and [known limitations](release/v2/known-limitations.md) |
+| Read the protocol design | [V2 planning and protocol index](planning/v2/README.md) |
 
 ### V2 Clean Checkout Build & Run Prerequisites
 
+Use Node 22.22.0 and Aiken 1.1.24. Generate `on-chain/plutus.json` before running the release checks that read it.
+
 ```bash
 npm ci --ignore-scripts
-(cd on-chain && aiken build)   # generates gitignored on-chain/plutus.json needed by v2/core and v2/guard
-npm run build && npm run build:v2
+just build
+npm run build:v2
 node off-chain/sdk/src/v2/cli.ts help
 ```
 
-Note: `node off-chain/sdk/src/v2/cli.ts` runs TypeScript directly under Node `v22.22.0` (there is no global `warppact-v2` bin in `package.json`). For Preprod `server-main.ts` / `deploy/v2`, publish and register `v2/guard` once on Preprod and set `WARPPACT_GUARD_REF=<txHash>#0`, and see [`deploy/v2/README.md`](deploy/v2/README.md) and [`site/v2/quickstart.html`](site/v2/quickstart.html).
+For V2 Preprod, configure the provider and the published guard reference using the [V2 deployment runbook](deploy/v2/README.md). For the documented V0.1 Preprod console, use `just frontend --with-owner` with the external runtime configuration in the [V0.1 submission checklist](release/submission-checklist.md#private-runtime-configuration-envexample).
 
-> **Honest V0.1 Status Disclosures**
-> - **Commerce (`P0-07` / `G4`):** Direct ADA payment confirmed and resource delivered (authorized fallback; not x402). x402 commerce is incomplete (`P0-07`). The hosted Preprod facilitator (`https://x402.preprod.cardanofoundation.org/verify`) rejected our script-funded payment payload (`invalid_exact_cardano_payload_phase1_invalid`). WarpPact claims no x402 compliance or settlement.
-> - **Web Wallet (`P0-09` / `G7`):** `PARTIAL` on Preprod (live G7 console verification covered read-only activity and pairing with `receipts: null`; live Preprod CIP-30 write lifecycle actions, revoke, and recovery were `NOT_RUN` on Preprod and are verified locally in Aiken-backed browser tests).
-> - **Provider Shutdown (`DEC-PROVIDER-FINAL`):** Live Preprod targets `https://cardano-preprod.blockfrost.io/api/v0` exclusively via external `BLOCKFROST_PROJECT_ID`. Blockfrost announced Preprod shutdown on `30 December 2026`.
+Live Preprod USDM, rewards and governance transactions, and external operator interviews remain `NOT_RUN`. Hosted x402 settlement remains `INCOMPLETE`. [Known limitations](release/v2/known-limitations.md)
+
+## V0.1 architecture and operator reference
+
+The numbered sections below describe the original `account.ak` / `5750` implementation and its launch, verification, and deployment evidence. V2 uses the `575032` marker and the interfaces linked above.
 
 ---
 

@@ -1,4 +1,6 @@
-# WarpPact operator runbook • WP-PLAN-R2
+# WarpPact V0.1 implementation runbook
+
+For the released wallet, start with the [V2 deployment runbook](deploy/v2/README.md) and [V2 release verification](release/v2/README.md#verify-the-release). The WP-PLAN-R2 instructions below document the original V0.1 implementation and handoff.
 
 **READY_WITH_CONDITIONAL_GATES.** Human authorization and empirical gate evidence are outstanding. Use the [freeze checklist](FREEZE-CHECKLIST.md) for sign-off and launch order. The [original operator baseline](planning/sources/SETUP-original.md) is retained for comparison. This file supplies the execution commands. All commands that create a repository, branch, build, deployment or transaction below belong to the authorized execution period.
 

@@ -1,4 +1,6 @@
-# WarpPact V0.1 • operator entry
+# WarpPact V0.1 planning archive
+
+This index preserves the original implementation plan. See the [release index](../release/README.md) for current evidence and startup instructions.
 
 **WP-PLAN-R2 • READY_WITH_CONDITIONAL_GATES • lead freeze pending.** The planning workspace contains the master directive and a proposed execution contract. There is no competition repo or F0_SHA here. Read [the freeze checklist](../FREEZE-CHECKLIST.md), [the validation result](15-PLAN-VALIDATION.md), then [the root runbook](../SETUP.md). The current [planning checkpoint](../PLANNING-PROGRESS.md) includes the completed inventory and execution dependencies.
 

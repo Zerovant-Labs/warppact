@@ -1,6 +1,6 @@
 # WarpPact V2 Acceptance Record and Honest Limitations
 
-**Release State:** `PREPROD_CORE_GATEWAY_PAYROLL_VERIFIED` (`M14B` documentation, `OP-01..OP-05` reconciliation, and `preprod-manifest-v2.json` populated with `sha: "PENDING_M14B_SEAL_MERGE"`; clean-clone `L4` replay and final release seal pending).
+**Preprod evidence** `PREPROD_CORE_GATEWAY_PAYROLL_VERIFIED`. This record describes the deployment and confirmation evidence. See [release status](release-status.md) for the verified release SHA and final replay.
 
 See reconciled `M14B` release artifacts:
 - [`release-status.md`](release-status.md) (`REP-01..REP-10` audit reconciliation)
@@ -35,7 +35,7 @@ Marker token name hex: `575032` (`WP2`). Every unapplied validator compiles unde
 | x402 Facilitator Settlement (`WARPPACT_FACILITATOR_URL`) | `INCOMPLETE` / `x402Available: false` | `merchant-main.ts` reports `x402Available: false` unless a facilitator URL is supplied; local M07 merchant-operated order profiles and direct ADA fallback pass, and live Preprod gateway direct ADA settlement is confirmed (`af465f2b...`). |
 | Live Preprod `v2/rewards` & `v2/governance` transactions | `NOT_RUN` on Preprod (local checks pass) | M11 Rewards (`M11-prep`, `M11A`, `M11B`) and M12 Governance (`M12-prep`, `M12B`) pass local Aiken/off-chain suites; live Preprod transactions were scoped to core vault, guard, gateway, and payroll. Full Preprod tx hashes and slots are recorded in [`preprod-evidence-v2.json`](preprod-evidence-v2.json). |
 | Persistence runtime | `SQLite WAL` | Live `api-main.ts` and `gateway` use SQLite (`WAL`) with tenant-isolation triggers; PostgreSQL container in `deploy/v2/compose.yaml` is reserved/unconnected today (`001_init.sql`..`003_guards.sql` DDL only). |
-| M14 reconciliation & Compose verification | `VERIFIED_PREPROD_DEVNET_AND_COMPOSE` | `M14B` reporting reconciled, batched Yaci `S1`/`S2` (`ok: true`), `M14B.test.mjs` (`5/5`), and full 7-container Docker Compose boot (`postgres`, `observer`, `api`, `gateway`, `merchant`, `web`, `site` all `healthy` + restart persistence + Playwright `6/6` site / `16/16` web routes in `verification/v2/deployment/compose-health.json`) passed; external `OP-01..OP-05` interviews, live USDM, hosted x402, and independent clean-clone L4 replay remain honestly open. |
+| M14 reconciliation & Compose verification | `VERIFIED_PREPROD_DEVNET_AND_COMPOSE` | `M14B` reporting reconciled, batched Yaci `S1`/`S2` (`ok: true`), `M14B.test.mjs` (`5/5`), and full 7-container Docker Compose boot (`postgres`, `observer`, `api`, `gateway`, `merchant`, `web`, `site` all `healthy` + restart persistence + Playwright `6/6` site / `16/16` web routes in `verification/v2/deployment/compose-health.json`) passed; external `OP-01..OP-05` interviews, live USDM, and hosted x402 remain open. The later L4 replay is recorded in [release status](release-status.md). |
 
 ### Explicit Post-Hackathon (`P2` Out-of-Scope, Not Claimed)
 

@@ -22,8 +22,8 @@ This document records all verified technical, operational, security, and commerc
 
 ## 4. Verification, CI & Console Coverage
 
-- **Batched Yaci `S1`/`S2` (`PASS`, devnet only) and clean-clone `L4` (`NOT_RUN`):** `tools/v2/chain.mjs` ran batched `S1` (`M03..M07`) and `S2` (`M09..M12`) on a local Yaci DevKit (WSL Ubuntu) with `ok: true` in `verification/v2/devnet/s1-report.json` and `s2-report.json`. Devnet only, not Preprod. A clean-clone `L4` replay by an independent reviewer has not been done.
-- **CI/ownership & Wave 2 snapshot scope:** Until final `M14B` CI/inventory alignment before merging `v2/integration -> develop -> main`, `just test-foundation`, `tools/ownership/check.mjs`, and `.github/workflows/verify.yml` remain scoped to the frozen V1 inventory, and the Wave 2 `M01B.test.mjs` snapshot (`7/13` pass on current `HEAD`) still pins pre-`lead-glue` package digests, pre-shrink `transition.ak` snippets, and pre-`M07B` import lists; current `HEAD` builds and licenses are verified by `npm run build:v2`, `tools/v2/check.mjs M00B`, and `tools/v2/lead-glue.test.mjs` (`6/6`).
+- **Verification scope:** Yaci `S1` and `S2` exercised local devnet. The final clean-clone L4 replay and GitHub gate results are recorded in [release status](release-status.md). The earlier Wave 2 M01B snapshots pin earlier source fragments and package digests. For current build and release commands, see the [release index](README.md#verify-the-release).
+- **Dependency advisories:** `npm ci --ignore-scripts` reported 18 advisories at release verification, including seven high and two critical. The published lockfile was used for the replay.
 - **Web console live Preprod CIP-30 coverage:** All 16 `/v2/*` routes pass local Playwright + mock Koios tests (`M13B` `42/42`), with live CIP-30/API mutations wired on `vaults`, `policies`, `security` recovery, `activity` receipts, and `settings` enrollment; secondary convenience controls on remaining tabs are view/bootstrap scoped, and live browser CIP-30 wallet signing on Preprod was not executed separately from the settlement CLI/gateway run.
 
 ## 5. Commercial Validation
