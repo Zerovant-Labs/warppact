@@ -801,7 +801,7 @@ test('C-BIZ-07: threshold, unique execution, owner rotation invalidation, and de
     validityUpperMs: String(fix.clock() + 60_000n),
     expiryMs: String(fix.clock() + 300_000n),
   });
-  assert.equal(startPlan.nextState.paused, false);
+  assert.equal(startPlan.nextState.paused, true);
   assert.ok(startPlan.nextState.pending);
 
   const pendingEval = evaluateRecoveryTimelock(startPlan.nextState, String(fix.clock() + 60_000n));
@@ -850,7 +850,7 @@ test('C-BIZ-07: threshold, unique execution, owner rotation invalidation, and de
   assert.equal(exitPlan.payouts[0].ownerPrincipalReturned, '100000000');
 });
 
-test('C-INV-13: duplicate votes fail, recovery waits, M09B reconciliation passes, and Aiken v2/governance 18/18 green', async (t) => {
+test('C-INV-13: duplicate votes fail, recovery waits, M09B reconciliation passes, and Aiken v2/governance checks green', async (t) => {
   const fix = await createLiveGovernanceFixture(t);
 
   const prop = await fix.bridge.openProposal({

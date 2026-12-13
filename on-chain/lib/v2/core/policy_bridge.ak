@@ -1,9 +1,10 @@
 //// Bridge between WarpPact V2 core types and v2/policy/{eval,time}.
 ////
-//// Maps only the targeted records needed for Create, Configure, and Pay
-//// validation into v2/policy/types so v2/core enforces exact v2/policy
-//// windows, UTC hours, fee rounding, caps, configure immutability, and
-//// counter updates while keeping execution units and script size bounded.
+//// Enforces the v2/policy rules directly on core records. Translating every
+//// record into v2/policy/types inside the script cost about 6 KB, which kept
+//// v2/core above the 16384 byte transaction limit. The `to_policy_*`
+//// converters below are used by tests only: they compare this module with the
+//// reference evaluator in v2/policy/eval.
 
 use aiken/cbor
 use aiken/collection/list
@@ -11,18 +12,14 @@ use aiken/crypto.{VerificationKeyHash}
 use aiken/primitive/bytearray
 use cardano/address.{Address}
 use cardano/assets.{PolicyId}
+use contracts_library/smart_wallet/checks
 use v2/core/types.{
-  AssetId, AssetThreshold, Counter, Fee, Grant, HourSpan, Merchant, Owners,
-  Rule, Settings, VaultState, Window, compare_counter_key, is_positive_uint,
+  AssetId, AssetThreshold, Counter, Fee, Grant, HourSpan, Merchant, Owners, Rule,
+  Settings, VaultState, Window, compare_counter_key, is_positive_uint,
+  is_valid_grants, is_valid_settings, kind_day, kind_life, kind_month, kind_week,
 }
-use v2/policy/eval
 use v2/policy/time
 use v2/policy/types as pt
-
-/// 32-byte vault id: 28-byte marker policy right-padded with four zero bytes.
-fn vault_id_bytes(own_policy: PolicyId) -> ByteArray {
-  bytearray.concat(own_policy, #"00000000")
-}
 
 /// Canonical CBOR byte representation of a Plutus Address (40..76 bytes).
 pub fn address_to_bytes(addr: Address) -> ByteArray {
@@ -97,7 +94,7 @@ pub fn to_policy_settings(s: Settings) -> pt.Settings {
   }
 }
 
-fn to_policy_grant(g: Grant) -> pt.Grant {
+pub fn to_policy_grant(g: Grant) -> pt.Grant {
   pt.Grant {
     id: g.id,
     key: g.key,
@@ -109,7 +106,7 @@ fn to_policy_grant(g: Grant) -> pt.Grant {
   }
 }
 
-fn to_policy_counter(c: Counter) -> pt.Counter {
+pub fn to_policy_counter(c: Counter) -> pt.Counter {
   pt.Counter {
     scope: c.scope,
     id: c.id,
@@ -121,53 +118,140 @@ fn to_policy_counter(c: Counter) -> pt.Counter {
   }
 }
 
-fn from_policy_counter(c: pt.Counter) -> Counter {
-  Counter {
-    scope: c.scope,
-    id: c.id,
-    asset: AssetId { policy: c.asset.policy, name: c.asset.name },
-    kind: c.kind,
-    index: c.index,
-    spent: c.spent,
-    count: c.count,
+/// Period index of `t_ms` under a window admitted by `is_valid_settings` or
+/// `is_valid_grants`, so kind and length are already known to be in range.
+fn period_of(w: Window, t_ms: Int) -> Int {
+  if w.kind == kind_day {
+    time.day_index(t_ms)
+  } else if w.kind == kind_week {
+    time.week_index(t_ms)
+  } else if w.kind == kind_month {
+    time.month_index(t_ms)
+  } else {
+    ( t_ms - w.anchor_ms ) / w.length_ms
   }
 }
 
-/// Validate initial VaultState settings/recovery at Create against v2/policy/eval.
-pub fn validate_create_state(d: VaultState) -> Bool {
-  let rec_ok =
-    when d.recovery is {
-      None -> True
-      Some(r) -> is_positive_uint(r.delay_ms)
-    }
-  rec_ok && eval.is_valid_settings(to_policy_settings(d.settings))
+/// True when `limit` is absent or `n` does not exceed it.
+fn within(n: Int, limit: Option<Int>) -> Bool {
+  when limit is {
+    None -> True
+    Some(lim) -> n <= lim
+  }
 }
 
-/// Validate Configure(settings, grants) against v2/policy/eval.check_configure.
-pub fn validate_configure(
-  current: VaultState,
-  next_settings: Settings,
-  next_grants: List<Grant>,
-) -> Bool {
-  let prev_p =
-    pt.State {
-      version: current.version,
-      nonce: current.nonce,
-      owners: to_policy_owners(current.owners),
-      recovery: None,
-      paused: current.paused,
-      reserve: current.reserve,
-      balances: [pt.Balance { asset: pt.ada_asset(), principal: 0, accrued: 0 }],
-      settings: to_policy_settings(current.settings),
-      grants: list.map(current.grants, to_policy_grant),
-      counters: [],
-      pending: None,
+/// One pending counter update together with the limits it must respect.
+type Charge {
+  scope: Int,
+  id: ByteArray,
+  kind: Int,
+  index: Int,
+  cap: Option<Int>,
+  uses: Option<Int>,
+}
+
+/// Every update one rule asks for: the lifetime counter, then one per window.
+/// Windows are stored in strictly ascending kind order, so the result is
+/// already in canonical counter order. Fails when a window boundary falls
+/// inside [lower, upper) or the single-payment limit or UTC hours forbid it.
+fn charges_of(
+  scope: Int,
+  id: ByteArray,
+  r: Rule,
+  debit: Int,
+  lower: Int,
+  upper: Int,
+  rest: List<Charge>,
+) -> List<Charge> {
+  expect within(debit, r.single)
+  expect
+    r.hours == [] || list.all(
+      [lower, upper - 1],
+      fn(t) {
+        let hour = time.hour_of(t)
+        list.any(r.hours, fn(h) { hour >= h.start && hour < h.end })
+      },
+    )
+  [
+    Charge { scope, id, kind: kind_life, index: 0, cap: r.total, uses: r.count },
+    ..list.foldr(
+      r.windows,
+      rest,
+      fn(w, acc) {
+        let index = period_of(w, lower)
+        expect lower >= w.anchor_ms && index == period_of(w, upper - 1)
+        [
+          Charge { scope, id, kind: w.kind, index, cap: w.cap, uses: w.count },
+          ..acc
+        ]
+      },
+    )
+  ]
+}
+
+/// Apply ordered charges to ordered counters in one pass. A counter from an
+/// older period restarts at zero; an index moving backwards fails.
+fn charge_counters(
+  counters: List<Counter>,
+  charges: List<Charge>,
+  asset: AssetId,
+  debit: Int,
+) -> List<Counter> {
+  when charges is {
+    [] -> counters
+    [x, ..xs] -> {
+      let settle = fn(spent, count, rest) {
+        let next_spent = spent + debit
+        let next_count = count + 1
+        expect and {
+            is_positive_uint(next_spent),
+            is_positive_uint(next_count),
+            within(next_spent, x.cap),
+            within(next_count, x.uses),
+          }
+        [
+          Counter {
+            scope: x.scope,
+            id: x.id,
+            asset,
+            kind: x.kind,
+            index: x.index,
+            spent: next_spent,
+            count: next_count,
+          },
+          ..charge_counters(rest, xs, asset, debit)
+        ]
+      }
+      when counters is {
+        [] -> settle(0, 0, [])
+        [c, ..cs] ->
+          when
+            compare_counter_key(
+              Counter { ..c, index: 0 },
+              Counter {
+                scope: x.scope,
+                id: x.id,
+                asset,
+                kind: x.kind,
+                index: 0,
+                spent: 0,
+                count: 0,
+              },
+            )
+          is {
+            Less -> [c, ..charge_counters(cs, charges, asset, debit)]
+            Greater -> settle(0, 0, counters)
+            Equal ->
+              if x.index == c.index {
+                settle(c.spent, c.count, cs)
+              } else {
+                expect x.index > c.index
+                settle(0, 0, cs)
+              }
+          }
+      }
     }
-  eval.check_configure(
-    prev_p,
-    to_policy_settings(next_settings),
-    list.map(next_grants, to_policy_grant),
-  )
+  }
 }
 
 fn min_int(a: Int, b: Int) -> Int {
@@ -178,72 +262,16 @@ fn min_int(a: Int, b: Int) -> Int {
   }
 }
 
-fn min_opt(a: Option<Int>, b: Option<Int>) -> Option<Int> {
-  when (a, b) is {
-    (None, x) -> x
-    (x, None) -> x
-    (Some(x), Some(y)) -> Some(min_int(x, y))
-  }
+fn rule_for(rules: List<Rule>, asset: AssetId) -> Rule {
+  expect Some(r) = list.find(rules, fn(r) { r.asset == asset })
+  r
 }
 
-fn is_target_counter(
-  c: Counter,
-  vid: ByteArray,
-  grant_id: ByteArray,
-  merchant_id: ByteArray,
-  asset: AssetId,
-) -> Bool {
-  c.asset == asset && if c.scope == 0 {
-    c.id == vid
-  } else if c.scope == 1 {
-    c.id == grant_id
-  } else {
-    c.scope == 2 && c.id == merchant_id
-  }
-}
-
-/// Partition sorted counters in one O(N) pass into (target_slice, untouched_sorted).
-fn split_counters(
-  counters: List<Counter>,
-  vid: ByteArray,
-  grant_id: ByteArray,
-  merchant_id: ByteArray,
-  asset: AssetId,
-) -> (List<pt.Counter>, List<Counter>) {
-  when counters is {
-    [] -> ([], [])
-    [c, ..rest] -> {
-      let (rel, keep) =
-        split_counters(rest, vid, grant_id, merchant_id, asset)
-      if is_target_counter(c, vid, grant_id, merchant_id, asset) {
-        ([to_policy_counter(c), ..rel], keep)
-      } else {
-        (rel, [c, ..keep])
-      }
-    }
-  }
-}
-
-/// Merge two strictly ascending sorted Counter lists in O(N).
-fn merge_sorted_counters(
-  left: List<Counter>,
-  right: List<Counter>,
-) -> List<Counter> {
-  when (left, right) is {
-    ([], r) -> r
-    (l, []) -> l
-    ([l, ..ls], [r, ..rs]) ->
-      when compare_counter_key(l, r) is {
-        Less -> [l, ..merge_sorted_counters(ls, right)]
-        _ -> [r, ..merge_sorted_counters(left, rs)]
-      }
-  }
-}
-
-/// Validate Pay policy, time window, UTC hour spans, bps fee, caps, approval
-/// quorum, and counter updates via v2/policy/{eval,time}.
-/// Returns Some((fee, debit, max_net, max_att, updated_counters)) on allow.
-pub fn validate_pay_policy(
+/// Enforce grant, merchant, window, UTC hour, cap, approval and counter rules
+/// for a Pay. Fails on any denial, otherwise returns
+/// (merchant_address, fee, debit, max_network_fee, max_attachment, counters).
+/// `policy_bridge.test.ak` checks it against v2/policy/eval.evaluate on random input.
+pub fn authorize_pay(
   own_policy: PolicyId,
   current: VaultState,
   grant_id: ByteArray,
@@ -253,163 +281,144 @@ pub fn validate_pay_policy(
   lower: Int,
   upper: Int,
   signers: List<VerificationKeyHash>,
-) -> Option<(Int, Int, Int, Int, List<Counter>)> {
-  let vid = vault_id_bytes(own_policy)
-  if current.paused || current.pending != None || !time.is_bounded_pay_interval(
+) -> (Address, Int, Int, Int, Int, List<Counter>) {
+  let settings = current.settings
+  expect Some(g) = list.find(current.grants, fn(g) { g.id == grant_id })
+  expect Some(m) = list.find(settings.merchants, fn(m) { m.id == merchant_id })
+  let vr = rule_for(settings.vault_rules, asset)
+  let gr = rule_for(g.rules, asset)
+  let mr = rule_for(m.rules, asset)
+  let fee = q * settings.fee.bps / 10000
+  let debit = q + fee
+  expect and {
+      !current.paused,
+      current.pending == None,
+      time.is_bounded_pay_interval(lower, upper),
+      g.active,
+      lower >= g.start,
+      upper <= g.end,
+      list.has(signers, g.key),
+      when g.session_key is {
+        None -> True
+        Some(sk) -> list.has(signers, sk)
+      },
+      gr.single != None,
+      gr.total != None,
+      !list.has(settings.denied_addresses, m.address_data),
+      or {
+        and {
+          within(debit, vr.approval_above),
+          within(debit, gr.approval_above),
+          within(debit, mr.approval_above),
+        },
+        checks.members_signed(
+          settings.approval_owners.keys,
+          settings.approval_owners.threshold,
+          signers,
+        ),
+      },
+    }
+  let charges = charges_of(
+    0,
+    bytearray.concat(own_policy, #"00000000"),
+    vr,
+    debit,
     lower,
     upper,
-  ) {
-    None
-  } else {
-    when
-      (
-        list.find(current.grants, fn(g) { g.id == grant_id }),
-        list.find(current.settings.merchants, fn(m) { m.id == merchant_id }),
-        list.find(current.settings.vault_rules, fn(r) { r.asset == asset }),
-        eval.compute_fee(current.settings.fee.bps, q),
+    charges_of(
+      1,
+      g.id,
+      gr,
+      debit,
+      lower,
+      upper,
+      charges_of(2, m.id, mr, debit, lower, upper, []),
+    ),
+  )
+  let counters = charge_counters(current.counters, charges, asset, debit)
+  expect list.length(counters) <= 60
+  (
+    m.address_data,
+    fee,
+    debit,
+    min_int(vr.max_network_fee, min_int(gr.max_network_fee, mr.max_network_fee)),
+    min_int(vr.max_attachment, min_int(gr.max_attachment, mr.max_attachment)),
+    counters,
+  )
+}
+
+fn windows_frozen(prev: List<Window>, next: List<Window>) -> Bool {
+  list.all(
+    prev,
+    fn(p) {
+      list.any(
+        next,
+        fn(n) {
+          n.kind == p.kind && n.anchor_ms == p.anchor_ms && n.length_ms == p.length_ms
+        },
       )
-    is {
-      (Some(g), Some(m), Some(vr), Some((fee, debit))) ->
-        when
-          (
-            list.find(g.rules, fn(r) { r.asset == asset }),
-            list.find(m.rules, fn(r) { r.asset == asset }),
-          )
-        is {
-          (Some(gr), Some(mr)) -> {
-            let p_vr_hours = list.map(vr.hours, to_policy_hour)
-            let p_gr_hours = list.map(gr.hours, to_policy_hour)
-            let p_mr_hours = list.map(mr.hours, to_policy_hour)
-            let sk_ok =
-              when g.session_key is {
-                None -> True
-                Some(sk) -> list.has(signers, sk)
-              }
-            let app_above =
-              min_opt(
-                vr.approval_above,
-                min_opt(gr.approval_above, mr.approval_above),
-              )
-            let approval_ok =
-              when app_above is {
-                None -> True
-                Some(th) ->
-                  if debit > th {
-                    eval.has_threshold(
-                      to_policy_owners(current.settings.approval_owners),
-                      signers,
-                    )
-                  } else {
-                    True
-                  }
-              }
-            let single_ok =
-              when (vr.single, gr.single, mr.single) is {
-                (sv, Some(sg), sm) -> {
-                  let v_ok =
-                    when sv is {
-                      None -> True
-                      Some(lim) -> debit <= lim
-                    }
-                  let m_ok =
-                    when sm is {
-                      None -> True
-                      Some(lim) -> debit <= lim
-                    }
-                  v_ok && debit <= sg && m_ok
-                }
-                _ -> False
-              }
-            let denied =
-              list.has(current.settings.denied_addresses, m.address_data)
-            if !g.active || !list.has(signers, g.key) || !sk_ok || !approval_ok || lower < g.start || upper > g.end || denied || gr.total == None || !single_ok || !time.hours_allowed(
-              p_vr_hours,
-              lower,
-              upper,
-            ) || !time.hours_allowed(p_gr_hours, lower, upper) || !time.hours_allowed(
-              p_mr_hours,
-              lower,
-              upper,
-            ) {
-              None
-            } else {
-              let (rel_cs, keep_cs) =
-                split_counters(
-                  current.counters,
-                  vid,
-                  g.id,
-                  m.id,
-                  asset,
-                )
-              let p_vr = to_policy_rule(vr)
-              let p_gr = to_policy_rule(gr)
-              let p_mr = to_policy_rule(mr)
-              when
-                eval.apply_scope_counters(
-                  rel_cs,
-                  0,
-                  vid,
-                  p_vr,
-                  debit,
-                  lower,
-                  upper,
-                )
-              is {
-                None -> None
-                Some(cs1) ->
-                  when
-                    eval.apply_scope_counters(
-                      cs1,
-                      1,
-                      g.id,
-                      p_gr,
-                      debit,
-                      lower,
-                      upper,
-                    )
-                  is {
-                    None -> None
-                    Some(cs2) ->
-                      when
-                        eval.apply_scope_counters(
-                          cs2,
-                          2,
-                          m.id,
-                          p_mr,
-                          debit,
-                          lower,
-                          upper,
-                        )
-                      is {
-                        None -> None
-                        Some(cs3) -> {
-                          let updated_rel =
-                            list.map(eval.sort_counters(cs3), from_policy_counter)
-                          let merged = merge_sorted_counters(keep_cs, updated_rel)
-                          if list.length(merged) <= 60 {
-                            let max_net =
-                              min_int(
-                                vr.max_network_fee,
-                                min_int(gr.max_network_fee, mr.max_network_fee),
-                              )
-                            let max_att =
-                              min_int(
-                                vr.max_attachment,
-                                min_int(gr.max_attachment, mr.max_attachment),
-                              )
-                            Some((fee, debit, max_net, max_att, merged))
-                          } else {
-                            None
-                          }
-                        }
-                      }
-                  }
-              }
+    },
+  )
+}
+
+fn rules_frozen(prev: List<Rule>, next: List<Rule>) -> Bool {
+  list.all(
+    prev,
+    fn(p) {
+      list.any(
+        next,
+        fn(n) { n.asset == p.asset && windows_frozen(p.windows, n.windows) },
+      )
+    },
+  )
+}
+
+/// Configure invariants: the next settings and grants are valid, and nothing a
+/// counter or an earlier commitment refers to is dropped or redefined.
+pub fn validate_configure(
+  prev: Settings,
+  prev_grants: List<Grant>,
+  next: Settings,
+  next_grants: List<Grant>,
+) -> Bool {
+  and {
+    is_valid_settings(next),
+    is_valid_grants(next_grants),
+    next.fee.bps == prev.fee.bps,
+    next.fee.destination == prev.fee.destination,
+    list.all(
+      prev.fee.threshold_by_asset,
+      fn(t) { list.has(next.fee.threshold_by_asset, t) },
+    ),
+    rules_frozen(prev.vault_rules, next.vault_rules),
+    list.all(
+      prev.merchants,
+      fn(p) {
+        list.any(
+          next.merchants,
+          fn(n) {
+            n.id == p.id && n.address_data == p.address_data && rules_frozen(
+              p.rules,
+              n.rules,
+            )
+          },
+        )
+      },
+    ),
+    list.all(
+      prev_grants,
+      fn(p) {
+        list.any(
+          next_grants,
+          fn(n) {
+            and {
+              n.id == p.id,
+              p.active || !n.active && n.key == p.key && n.session_key == p.session_key,
+              rules_frozen(p.rules, n.rules),
             }
-          }
-          _ -> None
-        }
-      _ -> None
-    }
+          },
+        )
+      },
+    ),
   }
 }

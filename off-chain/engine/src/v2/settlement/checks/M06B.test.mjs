@@ -462,7 +462,7 @@ test('M06B live M03B+M04B+M02B wiring: referenceScriptUtxo under Conway 16384 ma
     initialOwners: { threshold: '1', keys: [owner.keyHash] },
     network: 'preprod',
   });
-  assert.ok(descriptor.code.length / 2 > 16384, 'Real compiled v2/core exceeds 16384 B without reference script');
+  assert.ok(descriptor.code.length / 2 < 16384, 'Compiled v2/core must fit a Conway deployment transaction');
 
   const refScriptUtxo = buildVaultReferenceScriptUtxo({
     txHash: '06'.repeat(32),
@@ -474,6 +474,20 @@ test('M06B live M03B+M04B+M02B wiring: referenceScriptUtxo under Conway 16384 ma
     slot: TEST_TIP_SLOT,
   });
   scripts.setReferenceScriptUtxo(descriptor.account, refScriptUtxo);
+  assert.throws(() => scripts.setGuardReferenceScriptUtxo(refScriptUtxo), {
+    code: 'POLICY',
+    reason: 'SCRIPT_IDENTITY_MISMATCH',
+  });
+  const guardRefUtxo = buildVaultReferenceScriptUtxo({
+    txHash: '07'.repeat(32),
+    outputIndex: 0,
+    address: owner.address,
+    lovelace: '60000000',
+    scriptHash: descriptor.settingsGuard.scriptHash,
+    block: BLK_A,
+    slot: TEST_TIP_SLOT,
+  });
+  scripts.setGuardReferenceScriptUtxo(guardRefUtxo);
 
   const scope = {
     network: PREPROD_GENESIS_DIGEST,
@@ -668,6 +682,16 @@ test('M06B live coSignWitness approvalAbove, Close with fee.destination === firs
     slot: TEST_TIP_SLOT,
   });
   scripts.setReferenceScriptUtxo(descriptor.account, refScriptUtxo);
+  const guardRefUtxo = buildVaultReferenceScriptUtxo({
+    txHash: '07'.repeat(32),
+    outputIndex: 0,
+    address: owner.address,
+    lovelace: '60000000',
+    scriptHash: descriptor.settingsGuard.scriptHash,
+    block: BLK_A,
+    slot: TEST_TIP_SLOT,
+  });
+  scripts.setGuardReferenceScriptUtxo(guardRefUtxo);
 
   const { engine } = createLiveSettlementEngine({
     network: 'preprod',

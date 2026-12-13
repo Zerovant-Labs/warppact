@@ -12,7 +12,7 @@ import {
   encodeEnvelope as encodeCoreEnvelope,
   ownersHash as coreOwnersHash,
 } from '../../../../../on-chain/lib/v2/core/index.ts';
-import { applyCoreBlueprintParams } from '../../../../../on-chain/lib/v2/core/tx-builder.ts';
+import { applyCoreBlueprintParams, loadCoreGuard } from '../../../../../on-chain/lib/v2/core/tx-builder.ts';
 import {
   createPolicy as createPolicyInstance,
   evaluateState as evaluatePolicyState,
@@ -109,6 +109,17 @@ export interface PolicyEvaluator extends Policy {
   requiresApproval?(state: State, act: Action): boolean | null | Promise<boolean | null>;
 }
 
+/**
+ * `v2/guard`, the withdrawal script shared by all vaults. Create and Configure
+ * run it next to the vault script; no other action does.
+ */
+export type SettingsGuardScript = {
+  readonly scriptHash: string;
+  readonly code: string;
+  readonly version: 'V3';
+  readonly referenceScriptUtxo?: ProviderUtxo;
+};
+
 export type VaultScriptDescriptor = {
   readonly account: string;
   readonly scriptHash: string;
@@ -121,11 +132,13 @@ export type VaultScriptDescriptor = {
   readonly seedRef: string;
   readonly initialOwnersHash32: string;
   readonly referenceScriptUtxo?: ProviderUtxo;
+  readonly settingsGuard?: SettingsGuardScript;
 };
 
 export interface LiveVaultScriptRegistry extends VaultScriptRegistry {
   register(descriptor: VaultScriptDescriptor): void;
   setReferenceScriptUtxo(account: string, referenceScriptUtxo: ProviderUtxo): void;
+  setGuardReferenceScriptUtxo(referenceScriptUtxo: ProviderUtxo): void;
   deriveDescriptor(params: {
     readonly genesis32: string;
     readonly seedRef: string;
@@ -164,6 +177,15 @@ export function createLiveVaultScriptRegistry(options?: {
   readonly initialDescriptors?: readonly VaultScriptDescriptor[];
 }): LiveVaultScriptRegistry {
   const byAccount = new Map<string, VaultScriptDescriptor>();
+  let guardReferenceScriptUtxo: ProviderUtxo | undefined;
+
+  const withGuardReference = (descriptor: VaultScriptDescriptor): VaultScriptDescriptor =>
+    descriptor.settingsGuard && guardReferenceScriptUtxo
+      ? {
+          ...descriptor,
+          settingsGuard: { ...descriptor.settingsGuard, referenceScriptUtxo: guardReferenceScriptUtxo },
+        }
+      : descriptor;
 
   const deriveDescriptor = (params: {
     readonly genesis32: string;
@@ -198,9 +220,14 @@ export function createLiveVaultScriptRegistry(options?: {
       seedRef: params.seedRef,
       initialOwnersHash32,
       ...(params.referenceScriptUtxo ? { referenceScriptUtxo: params.referenceScriptUtxo } : {}),
+      settingsGuard: {
+        scriptHash: applied.guard.scriptHash,
+        code: applied.guard.compiledCode,
+        version: 'V3',
+      },
     };
     byAccount.set(descriptor.account, descriptor);
-    return descriptor;
+    return withGuardReference(descriptor);
   };
 
   const register = (descriptor: VaultScriptDescriptor): void => {
@@ -231,12 +258,22 @@ export function createLiveVaultScriptRegistry(options?: {
       }
       byAccount.set(account, { ...existing, referenceScriptUtxo });
     },
+    setGuardReferenceScriptUtxo(referenceScriptUtxo: ProviderUtxo): void {
+      if (referenceScriptUtxo.referenceScriptHash !== loadCoreGuard(options?.plutusJsonPath).scriptHash) {
+        throw new SettlementError(
+          'POLICY',
+          'SCRIPT_IDENTITY_MISMATCH',
+          'Reference script UTxO hash does not match the v2/guard script'
+        );
+      }
+      guardReferenceScriptUtxo = referenceScriptUtxo;
+    },
     resolveVaultScript(scope: Scope): VaultScriptDescriptor {
       const found = byAccount.get(scope.account);
       if (!found) {
         throw new SettlementError('ABSENT', 'VAULT_NOT_FOUND', `Vault script descriptor not registered for ${scope.account}`);
       }
-      return found;
+      return withGuardReference(found);
     },
     resolveCreateScript(params): VaultScriptDescriptor {
       return deriveDescriptor(params);

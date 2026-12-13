@@ -14,6 +14,7 @@ import {
   signedKeyHashes,
   spend,
   validity,
+  withdrawal,
   type BuiltTx,
   type TxBuilderOptions,
   type TxPart,
@@ -67,6 +68,7 @@ import {
   parseAddress,
   requirePaymentKeyAddress,
   requireVaultScriptAddress,
+  scriptRewardAddress,
 } from './address.ts';
 import {
   evaluateCollateralSelection,
@@ -90,6 +92,7 @@ import {
   type VaultScriptDescriptor,
   type VaultScriptRegistry,
 } from './contracts.ts';
+import { encodeGuardRedeemer } from '../../../../../on-chain/lib/v2/core/tx-builder.ts';
 import { SettlementError, toSettlementError } from './errors.ts';
 
 interface CstReadItems {
@@ -820,6 +823,22 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
       }
       collateralExcluded.add(params.referenceScriptUtxo.ref);
     }
+    // Create and Configure also run the shared v2/guard script.
+    const settingsGuard =
+      params.action.name === 'Create' || params.action.name === 'Configure'
+        ? params.descriptor.settingsGuard
+        : undefined;
+    const guardRefUtxo = settingsGuard?.referenceScriptUtxo;
+    if (settingsGuard && guardRefUtxo) {
+      if (guardRefUtxo.referenceScriptHash !== settingsGuard.scriptHash) {
+        throw new SettlementError(
+          'POLICY',
+          'SCRIPT_IDENTITY_MISMATCH',
+          'Guard reference script UTxO hash does not match the guard scriptHash'
+        );
+      }
+      collateralExcluded.add(guardRefUtxo.ref);
+    }
 
     // Pre-check collateral with conservative fee floor (actual collateral check runs again post-build).
     const initialCollateral = evaluateCollateralSelection(
@@ -834,6 +853,7 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
     const excluded = new Set<string>();
     if (params.vaultInput) excluded.add(params.vaultInput.ref);
     if (params.referenceScriptUtxo) excluded.add(params.referenceScriptUtxo.ref);
+    if (guardRefUtxo) excluded.add(guardRefUtxo.ref);
     excluded.add(params.collateralInput.ref);
 
     // 4. Select external inputs according to action type.
@@ -1001,6 +1021,31 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
       );
     }
 
+    if (settingsGuard) {
+      let guardMesh: Utxo | undefined;
+      if (guardRefUtxo) {
+        guardMesh = {
+          ...toSettlementMeshUtxo(guardRefUtxo),
+          script: {
+            type: 'plutus',
+            version: 'V3',
+            code: settingsGuard.code,
+            hash: settingsGuard.scriptHash,
+          },
+        };
+        knownUtxos.push(guardMesh);
+      }
+      parts.push(
+        withdrawal.plutus({
+          script: guardMesh
+            ? { reference: guardMesh, scriptHash: settingsGuard.scriptHash, version: 'V3' }
+            : { code: settingsGuard.code, version: 'V3' },
+          amount: 0n,
+          redeemer: { data: { type: 'CBOR', content: encodeGuardRedeemer(params.descriptor.scriptHash) } },
+        })
+      );
+    }
+
     if (nextVaultValue !== null && nextDatumHex !== null) {
       parts.push(
         output({
@@ -1117,24 +1162,36 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
     });
     const rawBody = verified.prototype.body as unknown as Record<string, unknown>;
     for (const [k, v] of Object.entries(rawBody)) {
-      if (v !== undefined && v !== null && !ALLOWED_TX_BODY_KEYS.has(k)) {
+      if (v !== undefined && v !== null && !ALLOWED_TX_BODY_KEYS.has(k) && !(settingsGuard && k === 'withdrawals')) {
         throw new SettlementError('POLICY', 'CONSERVATION_VIOLATION', `Unexpected transaction body field ${k}`);
       }
     }
-    if (params.referenceScriptUtxo) {
+    if (settingsGuard) {
+      const withdrawals = Object.entries((rawBody.withdrawals ?? {}) as Record<string, unknown>);
       if (
-        verified.referenceInputs.length !== 1 ||
-        `${verified.referenceInputs[0].txHash}#${verified.referenceInputs[0].outputIndex}` !==
-          params.referenceScriptUtxo.ref
+        withdrawals.length !== 1 ||
+        String(withdrawals[0][1]) !== '0' ||
+        withdrawals[0][0] !== scriptRewardAddress(settingsGuard.scriptHash, 0)
       ) {
-        throw new SettlementError(
-          'POLICY',
-          'SCRIPT_IDENTITY_MISMATCH',
-          'Built transaction reference inputs do not match expected referenceScriptUtxo'
-        );
+        throw new SettlementError('POLICY', 'POLICY_VIOLATION', 'Built withdrawals differ from the zero guard withdrawal');
       }
-    } else if (verified.referenceInputs.length !== 0) {
+    }
+    const expectedReferences = [params.referenceScriptUtxo?.ref, guardRefUtxo?.ref].filter(
+      (ref): ref is string => ref !== undefined
+    );
+    const actualReferences = verified.referenceInputs.map(i => `${i.txHash}#${i.outputIndex}`);
+    if (expectedReferences.length === 0 && actualReferences.length !== 0) {
       throw new SettlementError('POLICY', 'POLICY_VIOLATION', 'Unexpected reference inputs in built transaction');
+    }
+    if (
+      actualReferences.length !== expectedReferences.length ||
+      expectedReferences.some(ref => !actualReferences.includes(ref))
+    ) {
+      throw new SettlementError(
+        'POLICY',
+        'SCRIPT_IDENTITY_MISMATCH',
+        'Built transaction reference inputs do not match expected reference script UTxOs'
+      );
     }
 
     const expectedSignersSorted = [...params.signerKeyHashes].sort();
@@ -1256,16 +1313,20 @@ export function createSettlementEngine(config: SettlementEngineConfig): Settleme
 
     const partsInfo = readTxParts(built.tx);
     const scripts = partsInfo.decoded.witnessSet().plutusV3Scripts()?.values() ?? [];
-    if (params.referenceScriptUtxo) {
-      if (scripts.length !== 0) {
-        throw new SettlementError(
-          'POLICY',
-          'SCRIPT_IDENTITY_MISMATCH',
-          'Reference-script transaction must not embed Plutus V3 script in witness set'
-        );
-      }
-    } else if (scripts.length !== 1 || scripts[0].hash().toString().toLowerCase() !== params.descriptor.scriptHash) {
-      throw new SettlementError('POLICY', 'SCRIPT_IDENTITY_MISMATCH', 'Built Plutus V3 script hash mismatch');
+    const expectedScripts = [
+      ...(params.referenceScriptUtxo ? [] : [params.descriptor.scriptHash]),
+      ...(settingsGuard && !guardRefUtxo ? [settingsGuard.scriptHash] : []),
+    ].sort();
+    const actualScripts = scripts.map(script => script.hash().toString().toLowerCase()).sort();
+    if (
+      actualScripts.length !== expectedScripts.length ||
+      actualScripts.some((hash, idx) => hash !== expectedScripts[idx])
+    ) {
+      throw new SettlementError(
+        'POLICY',
+        'SCRIPT_IDENTITY_MISMATCH',
+        'Built transaction embeds Plutus V3 scripts other than the expected ones'
+      );
     }
 
     return {

@@ -318,7 +318,7 @@ describe('M04B toolchain, UPLC budget guard, and build hygiene', () => {
 
     const bpPath = getTempBlueprintPath()
     const bp = loadCoreBlueprint(bpPath)
-    assert.equal(bp.compiledBytes, 27360)
+    assert.ok(bp.compiledBytes < 16384, `v2/core no longer fits one transaction: ${bp.compiledBytes}`)
 
     const tsFiles = readdirSync(POLICY_DIR)
       .filter((f) => f.endsWith('.ts'))
@@ -1557,8 +1557,7 @@ describe('M04B DI wiring with M05B Gateway and M06B SettlementEngine', () => {
     })
     await assert.rejects(() => engine.build(read, overIntent), { code: 'POLICY' })
 
-    // M06-prep builder currently embeds descriptor.code inline without referenceScriptUtxo,
-    // so building with 27360-byte v2/core triggers Mesh 16384-byte maxTxSize until M06B adds ref scripts.
+    // The real v2/core is small enough to be attached inline to a payment.
     const lowIntent = parseIntent({
       key: '33333333-3333-4333-8333-333333333333',
       rail: 'direct',
@@ -1568,10 +1567,8 @@ describe('M04B DI wiring with M05B Gateway and M06B SettlementEngine', () => {
       resource: null,
       quoteId: null,
     })
-    await assert.rejects(
-      () => engine.build(read, lowIntent),
-      /16384 bytes|maximum transaction size/i,
-    )
+    const inlineDraft = await engine.build(read, lowIntent)
+    assert.equal(inlineDraft.preview.q, '1000000')
 
     // With compact Plutus V3 script matching real createCore codecs and real createPolicy,
     // verify full SettlementEngine build -> sign -> approver co-sign -> submit flow end-to-end.

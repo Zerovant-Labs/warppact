@@ -20,6 +20,7 @@ import {
   recordPolicySnapshot,
   rotateVaultOwners as rotateOrgVaultOwners,
 } from '../org/src/base/index.ts';
+import { PolicyError, evaluateState } from '../../on-chain/lib/v2/policy/evaluator.ts';
 import type { DbAdapter, TenantScope } from '../org/src/base/index.ts';
 import type { TreasuryService } from '../org/src/treasury/index.ts';
 import {
@@ -463,7 +464,42 @@ function resolveActionQuorum(state: State, action: Action): {
   }
 }
 
+function bumpVersion(state: State): string {
+  const nextVersion = BigInt(state.version) + 1n;
+  if (nextVersion > MAX_UINT) {
+    failGovernance('POLICY', 'UINT63_OVERFLOW', 'Version overflow');
+  }
+  return String(nextVersion);
+}
+
+/**
+ * Pay and Configure follow the v2/policy evaluator, the same rules the
+ * validators enforce: counters, lifetime totals, windows, hours, and what a
+ * Configure may not drop.
+ */
+function applyVaultPolicy(
+  account: string | undefined,
+  state: State,
+  action: Action,
+  env: GovernanceEnvelope,
+  lowerMs: bigint,
+  upperMs: bigint,
+): State {
+  if (account === undefined) {
+    failGovernance('INVALID', 'ACCOUNT_REQUIRED', `${env.action.name} needs the vault account to key its counters`);
+  }
+  try {
+    return evaluateState(state, action, String(lowerMs), String(upperMs), account);
+  } catch (err) {
+    if (err instanceof PolicyError) {
+      failGovernance(err.code, err.reason, err.message);
+    }
+    throw err;
+  }
+}
+
 export function deriveNextStateForAction(params: {
+  readonly account?: string;
   readonly genesis: string;
   readonly ref: string;
   readonly state: State;
@@ -571,18 +607,7 @@ export function deriveNextStateForAction(params: {
       if (act.settings.fee.bps !== state.settings.fee.bps) {
         failGovernance('POLICY', 'FEE_BPS_IMMUTABLE', 'Configure cannot alter immutable fee.bps');
       }
-      const nextVersion = BigInt(state.version) + 1n;
-      if (nextVersion > MAX_UINT) {
-        failGovernance('POLICY', 'UINT63_OVERFLOW', 'Version overflow');
-      }
-      return parseState({
-        ...state,
-        version: String(nextVersion),
-        nonce: nextNonce,
-        paused: act.paused,
-        settings: act.settings,
-        grants: act.grants,
-      });
+      return applyVaultPolicy(params.account, state, act, env, lowerMs, upperMs);
     }
 
     case 'Pay': {
@@ -632,12 +657,7 @@ export function deriveNextStateForAction(params: {
           failGovernance('AUTH', 'DELEGATE_SIGNER_MISMATCH', 'Delegate signer set does not match grant');
         }
       }
-      const nextBalances = debitPrincipalAndAccrue(state.balances, act.asset, debit, fee);
-      return parseState({
-        ...state,
-        nonce: nextNonce,
-        balances: nextBalances,
-      });
+      return applyVaultPolicy(params.account, state, act, env, lowerMs, upperMs);
     }
 
     case 'Withdraw': {
@@ -696,13 +716,9 @@ export function deriveNextStateForAction(params: {
           'existingRecoveryOwners',
         );
       }
-      const nextVersion = BigInt(state.version) + 1n;
-      if (nextVersion > MAX_UINT) {
-        failGovernance('POLICY', 'UINT63_OVERFLOW', 'Version overflow');
-      }
       return parseState({
         ...state,
-        version: String(nextVersion),
+        version: bumpVersion(state),
         nonce: nextNonce,
         owners: act.owners,
         recovery: act.recovery,
@@ -724,7 +740,9 @@ export function deriveNextStateForAction(params: {
       );
       return parseState({
         ...state,
+        version: bumpVersion(state),
         nonce: nextNonce,
+        paused: true,
         pending: {
           newOwners: act.newOwners,
           startMs: String(upperMs),
@@ -739,7 +757,9 @@ export function deriveNextStateForAction(params: {
       verifyDistinctSignerQuorum(state.owners, env.signers, 'owners');
       return parseState({
         ...state,
+        version: bumpVersion(state),
         nonce: nextNonce,
+        paused: false,
         pending: null,
       });
     }
@@ -762,15 +782,12 @@ export function deriveNextStateForAction(params: {
         cosigners.length > 0 ? cosigners : state.pending.newOwners.keys,
         'incomingOwners',
       );
-      const nextVersion = BigInt(state.version) + 1n;
-      if (nextVersion > MAX_UINT) {
-        failGovernance('POLICY', 'UINT63_OVERFLOW', 'Version overflow');
-      }
       return parseState({
         ...state,
-        version: String(nextVersion),
+        version: bumpVersion(state),
         nonce: nextNonce,
         owners: state.pending.newOwners,
+        paused: false,
         grants: state.grants.map((g) => ({ ...g, active: false })),
         pending: null,
       });
@@ -1122,6 +1139,7 @@ export class GovernanceCoordinator {
     };
 
     const nextState = deriveNextStateForAction({
+      account: this.scope.account,
       genesis: this.genesis,
       ref: this.ref,
       state: this.currentState,

@@ -13,6 +13,9 @@ import {
   applyCoreBlueprintParams,
   buildCancelTx,
   buildConfigureTx,
+  buildDeployScriptTx,
+  buildRegisterGuardTx,
+  loadCoreGuard,
   buildCreateTx,
   buildFinishTx,
   buildFundTx,
@@ -35,6 +38,7 @@ import { evaluateState } from '../../policy/evaluator.ts';
 
 const require = createRequire(import.meta.url);
 const meshTx = require('@meshsdk/transaction');
+const meshCst = require('@meshsdk/core-cst');
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -179,6 +183,58 @@ function buildAdmissionFixtures() {
   };
 }
 
+function guardRefUtxo(fx) {
+  const { compiledCode, scriptHash } = fx.applied.guard;
+  return {
+    txHash: '67'.repeat(32),
+    outputIndex: 0,
+    address: fx.a1.bech32,
+    value: { lovelace: 60_000_000n },
+    script: { type: 'plutus', version: 'V3', code: compiledCode, hash: scriptHash },
+  };
+}
+
+test('C-V2-04: vault, guard and governance scripts each fit in one signed Conway deployment transaction', async () => {
+  const fx = buildAdmissionFixtures();
+  const payer = {
+    changeAddress: fx.a4.bech32,
+    utxos: [{ txHash: '88'.repeat(32), outputIndex: 0, address: fx.a4.bech32, value: { lovelace: 200_000_000n } }],
+  };
+  const config = { network: 'preprod', params: CONWAY_CORE_PROTOCOL_PARAMS };
+  const cbor = encodeCoreParameters({
+    genesis32: '99'.repeat(32),
+    seed: `${'44'.repeat(32)}#0`,
+    initialOwnersHash32: 'aa'.repeat(32),
+  });
+  const blueprint = JSON.parse(fs.readFileSync(path.join(onChainDir, 'plutus.json'), 'utf8'));
+  const governanceCode = meshCst.normalizePlutusScript(
+    meshCst.applyParamsToScript(
+      blueprint.validators.find((v) => v.title === 'v2/governance.governance.spend').compiledCode,
+      [cbor.genesis32, cbor.seed, cbor.initialOwnersHash32],
+      'CBOR',
+    ),
+    'DoubleCBOR',
+  );
+  const governance = {
+    compiledCode: governanceCode,
+    scriptHash: meshCst.deserializePlutusScript(governanceCode, 'V3').hash().toString(),
+  };
+  for (const script of [fx.applied, fx.applied.guard, governance]) {
+    const built = await buildDeployScriptTx({
+      compiledCode: script.compiledCode,
+      holderAddress: fx.a1.bech32,
+      payer,
+      config,
+    });
+    const signed = await built.sign({ signers: [meshTx.keySigner('44'.repeat(32))] });
+    const bytes = signed.signedTx.length / 2;
+    assert.ok(bytes <= 16384, `deployment transaction takes ${bytes} bytes`);
+    assert.equal(built.outputs[0].script.hash, script.scriptHash);
+  }
+  const registration = await buildRegisterGuardTx({ guard: fx.applied.guard, payer, config });
+  assert.ok(registration.tx.length / 2 < 1000);
+});
+
 test('C-V2-04: full Aiken check, blueprint constructors 0..11, parameter parity, and strict tsc pass', () => {
   const fullRes = runAiken(['check']);
   const fullReport = JSON.parse(fullRes.stdout);
@@ -199,8 +255,25 @@ test('C-V2-04: full Aiken check, blueprint constructors 0..11, parameter parity,
 
   const bp = loadCoreBlueprint();
   assert.deepEqual(bp.allTitles, ['v2/core.core.mint', 'v2/core.core.spend', 'v2/core.core.else']);
-  assert.equal(bp.compiledBytes, 27360);
+  const measured = JSON.parse(fs.readFileSync(path.join(coreDir, 'measurements.json'), 'utf8'));
+  assert.equal(bp.compiledBytes, measured.compiledScript.unparameterizedBytes);
+  assert.equal(bp.validator.hash, measured.compiledScript.unparameterizedHash);
+  const guardHashSource = fs.readFileSync(path.join(coreDir, 'guard_hash.ak'), 'utf8');
+  assert.match(
+    guardHashSource,
+    new RegExp(`#"${loadCoreGuard().scriptHash}"`),
+    'guard_hash.ak does not match the compiled v2/guard script',
+  );
   assert.equal(MARKER_NAME_HEX, '575032');
+  const registry = JSON.parse(
+    fs.readFileSync(path.join(coreDir, '../../../../blueprint/v2/registry.json'), 'utf8'),
+  );
+  const compiled = JSON.parse(fs.readFileSync(bp.plutusJsonPath, 'utf8')).validators;
+  for (const entry of registry.artifacts) {
+    const validator = compiled.find((v) => v.title === entry.titles[0]);
+    assert.equal(validator?.hash, entry.hash, `registry.json is out of date for ${entry.name}`);
+    assert.equal(validator.compiledCode.length / 2, entry.sizeBytes);
+  }
 
   const rawBp = JSON.parse(fs.readFileSync(bp.plutusJsonPath, 'utf8'));
   const actionSchema = rawBp.definitions['v2/core/types/Action'];
@@ -252,8 +325,7 @@ test('C-V2-04: full Aiken check, blueprint constructors 0..11, parameter parity,
 test('C-GAP-07: worst-case admission datum <= 8192 bytes, Ref-Script Pay budget <= 90%, and negative policy checks reject', async () => {
   const fx = buildAdmissionFixtures();
   const measurements = JSON.parse(fs.readFileSync(path.join(coreDir, 'measurements.json'), 'utf8'));
-  assert.equal(measurements.compiledScript.unparameterizedBytes, 27360);
-  assert.ok(measurements.waveBBlockers.length >= 1);
+  assert.ok(measurements.compiledScript.parameterizedSampleBytes < 16384);
 
   for (const [count, expectedBytes] of [
     [0, 3279],
@@ -294,6 +366,7 @@ test('C-GAP-07: worst-case admission datum <= 8192 bytes, Ref-Script Pay budget 
     params: CONWAY_CORE_PROTOCOL_PARAMS,
     costModels: DEFAULT_CORE_COST_MODELS,
     referenceScriptUtxo: refScriptUtxo,
+    guardReferenceScriptUtxo: guardRefUtxo(fx),
   };
 
   // Positive 60-counter worst-case Ref-Script Pay under Conway maxTxSize = 16384
@@ -637,6 +710,7 @@ test('C-WP-01 & C-INV-01: authority, Configure freeze/tombstone, Withdraw recipi
     params: CONWAY_CORE_PROTOCOL_PARAMS,
     costModels: DEFAULT_CORE_COST_MODELS,
     referenceScriptUtxo: refScriptUtxo,
+    guardReferenceScriptUtxo: guardRefUtxo(fx),
   };
 
   // Positive Configure: tombstone grant g2 preserving counters
@@ -653,6 +727,8 @@ test('C-WP-01 & C-INV-01: authority, Configure freeze/tombstone, Withdraw recipi
     config: refCfg,
   });
   assert.equal(cfgOk.nextState.counters.length, 60);
+  assert.ok(cfgOk.txBytes <= 16384);
+  assert.ok(Number(cfgOk.exUnits.mem) <= 0.95 * Number(CONWAY_CORE_PROTOCOL_PARAMS.maxTxExMem), `Configure mem ${cfgOk.exUnits.mem}`);
   assert.deepEqual(cfgOk.nextState.counters, fx.baseState.counters);
 
   // Negative Configure: dropping a grant instead of tombstoning fails off-chain & on-chain
@@ -759,6 +835,7 @@ test('C-WP-01 & C-INV-01: authority, Configure freeze/tombstone, Withdraw recipi
       value: { lovelace: 150_000_000n },
       script: { type: 'plutus', version: 'V3', code: s1RefApplied.compiledCode, hash: s1RefApplied.scriptHash },
     },
+    guardReferenceScriptUtxo: guardRefUtxo(fx),
   });
   assert.equal(s1Ref.steps.length, 7);
   for (const s of s1Ref.steps) {

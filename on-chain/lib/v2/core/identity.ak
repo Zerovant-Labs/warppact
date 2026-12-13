@@ -8,18 +8,17 @@
 
 use aiken/collection/dict
 use aiken/collection/list
-use aiken/collection/pairs
+use aiken/primitive/bytearray
 use cardano/address.{Address, Script, VerificationKey}
 use cardano/assets.{Assets, PolicyId}
 use cardano/transaction.{
-  InlineDatum, Input, Output, OutputReference, Spend, Transaction,
+  InlineDatum, Input, Output, OutputReference, Transaction,
 }
-use aiken/primitive/bytearray
 use v2/core/composition
-use v2/core/policy_bridge
+use v2/core/guard.{guarded}
 use v2/core/types.{
-  Close, SpendEnvelope, VaultState, ada_asset, is_hash32, is_uint,
-  is_well_formed_state, marker_name, owners_hash,
+  VaultState, ada_asset, is_hash32, is_well_formed_state, marker_name,
+  owners_hash,
 }
 
 /// Unstaked script address of vault H.
@@ -73,11 +72,7 @@ pub fn expected_value(h: PolicyId, d: VaultState) -> Assets {
 /// instance `h`: unstaked script address, library-resolved singleton marker
 /// #"575032", no reference script, matching inline datum, ADA balance present,
 /// no balance entry under own marker policy, and exact value multiset match.
-pub fn check_account_output(
-  output: Output,
-  h: PolicyId,
-  d: VaultState,
-) -> Bool {
+pub fn check_account_output(output: Output, h: PolicyId, d: VaultState) -> Bool {
   expect output.address == account_address(h)
   expect composition.resolve_marker_nft(output, h) == Some(marker_name)
   expect None = output.reference_script
@@ -136,7 +131,10 @@ pub fn only_key_inputs(inputs: List<Input>) -> Bool {
 }
 
 /// True when no input other than `own_ref` is locked by a script.
-pub fn only_own_script_input(inputs: List<Input>, own_ref: OutputReference) -> Bool {
+pub fn only_own_script_input(
+  inputs: List<Input>,
+  own_ref: OutputReference,
+) -> Bool {
   list.all(
     inputs,
     fn(input) {
@@ -152,9 +150,8 @@ pub fn only_own_script_input(inputs: List<Input>, own_ref: OutputReference) -> B
 
 /// Mint Create (constructor 0): bind parameters, consume seed, verify initial
 /// owners hash & threshold signature (plus vault_nft.validate when 1-of-1),
-/// mint exactly +1 marker "WP2" and nothing else, produce one unstaked inline
-/// output at own script with version=0, nonce=0, unpaused, empty grants and
-/// counters, pending=None, zero accruals, and exact value match.
+/// mint exactly +1 marker "WP2" and nothing else, and produce one authentic
+/// vault output. v2/guard checks that its state is a valid starting state.
 pub fn validate_create(
   genesis32: ByteArray,
   seed: OutputReference,
@@ -162,74 +159,40 @@ pub fn validate_create(
   own_policy: PolicyId,
   tx: Transaction,
 ) -> Bool {
-  let params_ok = and {
-      is_hash32(genesis32),
-      is_hash32(seed.transaction_id),
-      is_uint(seed.output_index),
-      is_hash32(initial_owners_hash32),
-    }
-  let seed_spent =
-    list.any(tx.inputs, fn(input) { input.output_reference == seed })
-  expect [account] =
-    list.filter(
-      tx.outputs,
-      fn(output) { pays_to_script(output.address, own_policy) },
-    )
-  let d = account_state(account, own_policy)
-  let single_nft_ok =
-    when d.owners.keys is {
-      [single_owner] ->
-        if d.owners.threshold == 1 {
-          composition.single_owner_vault_nft(tx, own_policy, single_owner)
-        } else {
-          False
-        }
-      _ -> True
-    }
+  expect [account] = list.filter(
+    tx.outputs,
+    fn(output) { pays_to_script(output.address, own_policy) },
+  )
+  expect InlineDatum(raw) = account.datum
+  expect d: VaultState = raw
   and {
-    params_ok?,
-    seed_spent?,
+    is_hash32(genesis32)?,
+    list.any(tx.inputs, fn(input) { input.output_reference == seed })?,
     only_key_inputs(tx.inputs)?,
     mints_exactly(tx.mint, own_policy, 1)?,
+    check_successor_output(account, own_policy, d)?,
     (owners_hash(d.owners) == initial_owners_hash32)?,
     composition.threshold_signed(d.owners, tx)?,
-    single_nft_ok?,
-    (d.version == 0)?,
-    (d.nonce == 0)?,
-    (!d.paused)?,
-    (d.grants == [])?,
-    (d.counters == [])?,
-    (d.pending == None)?,
-    list.all(d.balances, fn(b) { b.accrued == 0 })?,
-    policy_bridge.validate_create_state(d)?,
+    when d.owners.keys is {
+      [single_owner] ->
+        composition.single_owner_vault_nft(tx, own_policy, single_owner)
+      _ -> True
+    }?,
     composition.check_no_hidden_outflows(tx)?,
-    (tx.withdrawals == [])?,
+    guarded(tx, own_policy)?,
   }
 }
 
-/// Mint Close (constructor 6): library burn predicate, exactly -1 marker
-/// "WP2" and nothing else, owner threshold signature, one authentic input of
-/// own instance spent with SpendEnvelope { action: Close, .. }, and no output
-/// left at own script payment credential.
+/// Mint Close (constructor 6): exactly -1 marker "WP2" and nothing else.
+/// The marker can only come from the vault input, and the spend side accepts
+/// burning it for Close alone, so every other Close rule is enforced there.
 pub fn validate_destroy(own_policy: PolicyId, tx: Transaction) -> Bool {
-  let library_burn = composition.verify_marker_burn(own_policy, tx)
-  expect [account_input] =
-    list.filter(
+  and {
+    composition.verify_marker_burn(own_policy, tx)?,
+    mints_exactly(tx.mint, own_policy, -1)?,
+    list.any(
       tx.inputs,
       fn(input) { pays_to_script(input.output.address, own_policy) },
-    )
-  let current = account_state(account_input.output, own_policy)
-  expect Some(raw_redeemer) =
-    pairs.get_first(tx.redeemers, Spend(account_input.output_reference))
-  expect env: SpendEnvelope = raw_redeemer
-  and {
-    library_burn?,
-    mints_exactly(tx.mint, own_policy, -1)?,
-    composition.threshold_signed(current.owners, tx)?,
-    (env.action == Close)?,
-    list.all(
-      tx.outputs,
-      fn(output) { !pays_to_script(output.address, own_policy) },
     )?,
   }
 }

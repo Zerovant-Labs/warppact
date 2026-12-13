@@ -273,11 +273,10 @@ pub fn is_valid_stake_credential(sc: StakeCredential) -> Bool {
 
 /// True when an Address has valid payment and optional stake credentials.
 pub fn is_valid_address(addr: Address) -> Bool {
-  let stake_ok =
-    when addr.stake_credential is {
-      None -> True
-      Some(sc) -> is_valid_stake_credential(sc)
-    }
+  let stake_ok = when addr.stake_credential is {
+    None -> True
+    Some(sc) -> is_valid_stake_credential(sc)
+  }
   is_valid_credential(addr.payment_credential) && stake_ok
 }
 
@@ -380,11 +379,7 @@ pub fn is_unique_sorted(
     [] -> True
     [x] -> valid(x)
     [x, y, ..rest] ->
-      valid(x) && cmp(x, y) == Less && is_unique_sorted(
-        [y, ..rest],
-        valid,
-        cmp,
-      )
+      valid(x) && cmp(x, y) == Less && is_unique_sorted([y, ..rest], valid, cmp)
   }
 }
 
@@ -545,11 +540,10 @@ pub fn is_well_formed_settings(s: Settings) -> Bool {
 }
 
 pub fn is_well_formed_grant(g: Grant) -> Bool {
-  let session_ok =
-    when g.session_key is {
-      None -> True
-      Some(k) -> is_hash28(k)
-    }
+  let session_ok = when g.session_key is {
+    None -> True
+    Some(k) -> is_hash28(k)
+  }
   and {
     is_hash32(g.id),
     is_hash28(g.key),
@@ -605,4 +599,56 @@ pub fn is_well_formed_state(s: VaultState) -> Bool {
     is_well_formed_counters(s.counters),
     is_well_formed_pending_opt(s.pending),
   }
+}
+
+/// Rule bounds a vault accepts from its owners: hour spans are non-empty and
+/// inside one UTC day, and window lengths fit their kind. Applied on top of
+/// `is_well_formed_rules`.
+fn rules_in_bounds(rs: List<Rule>) -> Bool {
+  list.all(
+    rs,
+    fn(r) {
+      list.all(r.hours, fn(h) { h.start < h.end && h.end <= 24 }) && list.all(
+        r.windows,
+        fn(w) {
+          if w.kind == kind_day {
+            w.length_ms == 0 || w.length_ms == 86400000
+          } else if w.kind == kind_week {
+            w.length_ms == 0 || w.length_ms == 604800000
+          } else if w.kind == kind_month {
+            True
+          } else {
+            w.length_ms >= 3600000 && w.length_ms <= 31622400000
+          }
+        },
+      )
+    },
+  )
+}
+
+/// Settings accepted at Create and Configure.
+pub fn is_valid_settings(s: Settings) -> Bool {
+  and {
+    is_well_formed_settings(s),
+    rules_in_bounds(s.vault_rules),
+    list.all(s.merchants, fn(m) { rules_in_bounds(m.rules) }),
+    list.length(list.unique(list.map(s.merchants, fn(m) { m.address_data }))) == list.length(
+      s.merchants,
+    ),
+  }
+}
+
+/// Grants accepted at Configure: every rule has finite single and lifetime
+/// limits, and an active grant has a non-empty interval.
+pub fn is_valid_grants(gs: List<Grant>) -> Bool {
+  is_well_formed_grants(gs) && list.all(
+    gs,
+    fn(g) {
+      and {
+        !g.active || g.start < g.end,
+        rules_in_bounds(g.rules),
+        list.all(g.rules, fn(r) { r.single != None && r.total != None }),
+      }
+    },
+  )
 }
