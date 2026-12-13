@@ -1,3 +1,5 @@
+> Current V2 documentation: [platform guides](../../docs/v2/index.md), [API](../../docs/v2/api/reference.md) and [verification limits](../../docs/v2/gaps.md). The V0.1 material below is retained for historical context.
+
 # WarpPact wallet engine
 
 Owner E02, WP-PLAN-R2. E02-T01 implements `createWalletEngine({provider, signer, descriptors, clock})` as the canonical `WalletPort`. It reads marker-bearing account outputs, decodes V1 typed Plutus Data, calculates integer principal and remaining authority, and produces direct or supplied-quote previews. Account reads report `reserved: null`: gateway reservations are outside this chain view.

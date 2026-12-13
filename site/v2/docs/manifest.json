@@ -1,0 +1,199 @@
+{
+  "sourceRevision": "2e2ebe4",
+  "pages": 38,
+  "diagrams": 9,
+  "inputs": [
+    {
+      "path": "docs/v2/index.md",
+      "sha256": "fbda5211c57b56b7e1afdc5462c6d9fbd4ef3cb050d7f8ab6957baf755b1e960"
+    },
+    {
+      "path": "docs/v2/api/reference.md",
+      "sha256": "3adccdf5fdf5565d3bf985e25854a86668097eaab0f1673b9925d631788515fd"
+    },
+    {
+      "path": "docs/v2/api/schemas.md",
+      "sha256": "f5e83f24528a8d46fc1c1b516548db55a1498c1b7d272e9314ee8bd5249756bd"
+    },
+    {
+      "path": "docs/v2/architecture.md",
+      "sha256": "31ce5ddf933f852b53094239d8e5ed0cd846003e182d3277190d0ea247ee0846"
+    },
+    {
+      "path": "docs/v2/coverage.md",
+      "sha256": "5cfc7965715670f6bdd28ebdf18b4a788bbcc42907d6365d3ce33f80038298d0"
+    },
+    {
+      "path": "docs/v2/developer/cli.md",
+      "sha256": "95b2ce52a99880daac556bef29bef14510862aaee5577158ea547340888f4696"
+    },
+    {
+      "path": "docs/v2/developer/console.md",
+      "sha256": "872dcb5de3b3c002e631a3200826cc8595112246b54210926f796690ab550f06"
+    },
+    {
+      "path": "docs/v2/developer/interfaces.md",
+      "sha256": "50ab88c3c6091a9bcd1e33283ac49e8ac5a8db16c3f74702c7c4292467a7584c"
+    },
+    {
+      "path": "docs/v2/developer/mcp.md",
+      "sha256": "ce2ce46d99a3aa9706982b044d60a7186ee07343abaae66e6f0e24bab1045176"
+    },
+    {
+      "path": "docs/v2/developer/sdk.md",
+      "sha256": "e865b51b60514435ec02939595f7ccdde270609dc80284fef3350bc5cf0023af"
+    },
+    {
+      "path": "docs/v2/developer/x402.md",
+      "sha256": "e4e3b3ad3e0064f9096b9aef241c9646ee6dfac569552345284daffd4a6940f2"
+    },
+    {
+      "path": "docs/v2/gaps.md",
+      "sha256": "af4a0aaf4031b3940667fb906ac9ed2820afea8565c0823c65a19768bfe634e9"
+    },
+    {
+      "path": "docs/v2/operations/configuration.md",
+      "sha256": "04c42e8b39fbc83ac8c33a66926edd456ddc1c3269b36a855ff323b179a69a50"
+    },
+    {
+      "path": "docs/v2/operations/recovery.md",
+      "sha256": "c305405cd16f228c48270834e47c403f76f70efdaab1b5382f849b2892dd41b9"
+    },
+    {
+      "path": "docs/v2/operations/self-hosting.md",
+      "sha256": "7e48aeab10c3a9695936a97d79855238b6e8e0c1a591c84752741613c63e9fc0"
+    },
+    {
+      "path": "docs/v2/operations/verification.md",
+      "sha256": "e5eb2354bfda7b1640f00e00ca9eb4c2b768b45707ac5645ddc9ef894583c6ba"
+    },
+    {
+      "path": "docs/v2/products/accounts.md",
+      "sha256": "36738464ad041c2d67a4177936a17aac352296c55641818dee796473ce157a98"
+    },
+    {
+      "path": "docs/v2/products/agents.md",
+      "sha256": "6a90d27c6340706b60c18d6c8fe59212cc6832d29cb068b1a354fc0892f2f64c"
+    },
+    {
+      "path": "docs/v2/products/commerce.md",
+      "sha256": "8fedc61a5a82413d448d4ac596cfc4953b86ca20c1ad44e67031df0c5f09ec95"
+    },
+    {
+      "path": "docs/v2/products/governance.md",
+      "sha256": "acc75063b3a626ceb2b761cdd689d86ef613e1f548f195c9aa01d52feca3a5f0"
+    },
+    {
+      "path": "docs/v2/products/organizations.md",
+      "sha256": "737fad29bd22fa9057253e2d5afbd3c356549f43dd07c8fe4429fe4753fad76c"
+    },
+    {
+      "path": "docs/v2/products/payroll.md",
+      "sha256": "61686b3218635f1d3ef725499f827fd2448d8051b5101dc3d9aa04ff83c6bdb0"
+    },
+    {
+      "path": "docs/v2/products/reporting.md",
+      "sha256": "806bf77a4cb1d449c669e8a1626b302b57233be4af81b0f176d70aeec872c9fd"
+    },
+    {
+      "path": "docs/v2/products/rewards.md",
+      "sha256": "073c849cbb3c3a774683481928670ee2ca7735a09bb51ee5c670578c61b16735"
+    },
+    {
+      "path": "docs/v2/products/treasury.md",
+      "sha256": "59a26e37dcd283a30554ccf3bea0537de22a7cde7e06cb2b2db727f1f0e6cb46"
+    },
+    {
+      "path": "docs/v2/protocol/accounting.md",
+      "sha256": "2a43e4202b57d27a4502c889be0246b43c690c8602cfb3ca89d80f8184535f41"
+    },
+    {
+      "path": "docs/v2/protocol/contracts.md",
+      "sha256": "b757fb91c9b753d74d3b0e26411fef69d6c05151325a54be3d42044d9b0f64f9"
+    },
+    {
+      "path": "docs/v2/security.md",
+      "sha256": "2af388807bb11dd00df25ac55b6a086960df15cff407dc93d32cb1f7cde5f696"
+    },
+    {
+      "path": "docs/v2/tutorials/agents.md",
+      "sha256": "005fbb15c04c9437dbaff562a99c78599a6de1fb10a915f588e2bd3502c8b072"
+    },
+    {
+      "path": "docs/v2/tutorials/governance.md",
+      "sha256": "d3e5e37162630f171a149ee11840a3b4efe123ecf7fefb3583983bede3d01e83"
+    },
+    {
+      "path": "docs/v2/tutorials/payroll.md",
+      "sha256": "3320302424df0dc8fff2fc4150ede560d1c0053d774a580d2e932c983cad45b6"
+    },
+    {
+      "path": "docs/v2/tutorials/rewards.md",
+      "sha256": "8e632be6eed55cb1cf9187e1c242e7a2e14b7d667ece923d24c819e166e16ddd"
+    },
+    {
+      "path": "docs/v2/tutorials/treasury.md",
+      "sha256": "934444f295b8fc132f303d8f430f479d100a323e367aa694efe9cd35e908a8a6"
+    },
+    {
+      "path": "docs/v2/validation.md",
+      "sha256": "949fa061376a5b58bf4729d6e1ae8fea4d088d77867c4707bcf76a274e14efe7"
+    },
+    {
+      "path": "docs/v2/tutorials/index.md",
+      "sha256": "0a7249cf53770bb54d516e113c1ab0e69aab5649c8f1c5378ccb240de2e81668"
+    },
+    {
+      "path": "docs/legacy/index.md",
+      "sha256": "0299eb29133a7bef91e78ddfc9e9fdd9f3f4e192935bd062cf085210959df1b9"
+    },
+    {
+      "path": "docs/legacy/README-v0.1.md",
+      "sha256": "018aebb931d3ee82b7b00b6b27cf8b6dba199d354575f53793659c464c9de876"
+    },
+    {
+      "path": "docs/README.md",
+      "sha256": "06f55e1e796488f5c3d9de4500ff273b2dc3254b1f4ff1e2c5c6fbadff3787fc"
+    },
+    {
+      "path": "docs/v2/api/mcp.openapi.json",
+      "sha256": "532913f8b188736f4d204550d29c827570f9e6e726b529c62f5e319d3d44a71d"
+    },
+    {
+      "path": "docs/v2/api/merchant.openapi.json",
+      "sha256": "8d36f32da8f840963c31406a596ce5e4aafb74c2311f7e7f42aa2d6e27db72c3"
+    },
+    {
+      "path": "docs/v2/api/observer.openapi.json",
+      "sha256": "301593409464f151993b34c2c8e5593b1fa27325082bf2d84916650e9b14f142"
+    },
+    {
+      "path": "docs/v2/api/openapi.json",
+      "sha256": "9933d2b5dc33396cf5dc52012a3bf487c4f03650774507042836a056f6819dbf"
+    },
+    {
+      "path": "docs/v2/api/org.openapi.json",
+      "sha256": "759d0de441cdebf303e8b5b0022c10867f309ea3770dc07f0e965e6d3310d02d"
+    },
+    {
+      "path": "docs/v2/api/routes.json",
+      "sha256": "d334aad64719a554cc7c95168960fdd209b99635c0c7b82a8a22975d3e97c1fa"
+    },
+    {
+      "path": "docs/v2/api/web.openapi.json",
+      "sha256": "710e77b64f9dab4d48d1ab7e3654498e5846bf1625b5c82ad4a419b163bd95bd"
+    },
+    {
+      "path": "docs/tools/build.mjs",
+      "sha256": "03448ae0c30ec72f4b87ea9d229853c58a2146f7c15caccf03f414566f4b622a"
+    },
+    {
+      "path": "docs/tools/portal.css",
+      "sha256": "1c8619944782bf48cdd1b0acb10fb9a077553ad8cc21f740465ada075e31d01a"
+    },
+    {
+      "path": "docs/tools/portal.js",
+      "sha256": "539b6a4353c901f5ff6506067fdec4f24e9c8f55e709175e20ea4caa765534f8"
+    }
+  ]
+}

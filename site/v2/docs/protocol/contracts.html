@@ -1,0 +1,154 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"><title>V2 smart-contract reference · WarpPact V2 Docs</title><link rel="stylesheet" href="../portal.css"><script src="../search-index.js" defer></script><script src="../portal.js" defer></script></head><body><a class="skip" href="#main">Skip to content</a><header class="top"><a class="brand" href="../index.html">WarpPact / Documentation</a><span class="version">V2 · Preprod prototype</span><nav aria-label="Version and site"><a href="../../index.html">Website</a><a href="../index.html">V2 docs</a><a href="../legacy/index.html">V0.1 archive</a></nav></header><div class="layout"><aside class="sidebar"><label for="search">Search documentation</label><input type="search" id="search" placeholder="Product, endpoint, error…" autocomplete="off"><p id="search-status" role="status" aria-live="polite">Search V2 documentation</p><ul id="results" aria-label="Search results"></ul><details id="contents" open><summary>Documentation contents</summary><nav aria-label="Documentation"><ul><li><a href="../index.html">Start</a></li><li><a href="../architecture.html">Architecture</a></li><li><a href="../products/accounts.html">Smart accounts &amp; vaults</a></li><li><a href="../products/organizations.html">Organizations &amp; identities</a></li><li><a href="../products/treasury.html">Treasury &amp; budgets</a></li><li><a href="../products/payroll.html">Payroll &amp; vesting</a></li><li><a href="../products/rewards.html">Rewards &amp; campaigns</a></li><li><a href="../products/governance.html">Multisig governance</a></li><li><a href="../products/agents.html">Agents &amp; policies</a></li><li><a href="../products/commerce.html">Commerce &amp; settlement</a></li><li><a href="../products/reporting.html">Analytics &amp; reporting</a></li><li><a href="../protocol/accounting.html">Financial semantics</a></li><li><a href="../protocol/contracts.html" aria-current="page">Five validators</a></li><li><a href="../api/reference.html">API reference</a></li><li><a href="../api/schemas.html">Wire schemas</a></li><li><a href="../developer/console.html">Web console</a></li><li><a href="../developer/sdk.html">TypeScript SDK</a></li><li><a href="../developer/cli.html">CLI</a></li><li><a href="../developer/mcp.html">MCP &amp; OAuth</a></li><li><a href="../developer/x402.html">x402</a></li><li><a href="../developer/interfaces.html">Source interfaces</a></li><li><a href="../tutorials/index.html">Business tutorials</a></li><li><a href="../security.html">Security</a></li><li><a href="../operations/self-hosting.html">Self-hosting</a></li><li><a href="../operations/configuration.html">Environment</a></li><li><a href="../operations/recovery.html">Reconciliation &amp; recovery</a></li><li><a href="../operations/verification.html">Verification</a></li><li><a href="../coverage.html">Coverage</a></li><li><a href="../validation.html">Validation report</a></li><li><a href="../gaps.html">Remaining gaps</a></li><li><a href="../legacy/index.html">V0.1 archive</a></li></ul></nav></details></aside><main id="main" tabindex="-1"><p class="eyebrow">Source 2e2ebe4 · inspected 13 December 2026</p><article><h1 id="v2-smart-contract-reference"><a class="section-link" href="#v2-smart-contract-reference">V2 smart-contract reference</a></h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#unapplied-artifact-hashes">Unapplied artifact hashes</a></li><li><a href="#core-and-guard">Core and Guard</a></li><li><a href="#payroll">Payroll</a></li><li><a href="#rewards">Rewards</a></li><li><a href="#governance">Governance</a></li></ul></nav><p>All five artifacts are Plutus V3, compiled with Aiken <code>v1.1.24</code>. <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/blueprint/v2/registry.json">Registry</a> is authoritative for unapplied script hashes and sizes. These are not parameterized deployment IDs. A script smaller than a transaction size limit does not establish that its signed publication transaction fits the limit.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable reference table"><table>
+<thead>
+<tr>
+<th>Artifact</th>
+<th align="right">Unapplied size</th>
+<th>Parameters</th>
+<th>Responsibility</th>
+<th>Release scope</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Core</td>
+<td align="right">15,383 B</td>
+<td>genesis32, seed, initial_owners_hash32</td>
+<td>Vault marker, value conservation and financial transitions</td>
+<td>Core lifecycle verified Preprod</td>
+</tr>
+<tr>
+<td>Guard</td>
+<td align="right">7,251 B</td>
+<td>none</td>
+<td>External script validation for Create/Configure</td>
+<td>Published/registered Preprod</td>
+</tr>
+<tr>
+<td>Payroll</td>
+<td align="right">6,568 B</td>
+<td>genesis32, seed</td>
+<td>Beneficiary lock creation, vesting claims, final burn/payout</td>
+<td>CreateLock/Claim verified Preprod</td>
+</tr>
+<tr>
+<td>Rewards</td>
+<td align="right">6,908 B</td>
+<td>genesis32, seed, attestor_vk</td>
+<td>Funded pool, attestation verification, nullifier replay rejection</td>
+<td>Local/devnet; Preprod not run</td>
+</tr>
+<tr>
+<td>Governance</td>
+<td align="right">15,864 B</td>
+<td>genesis32, seed, initial_owners_hash32</td>
+<td>Core semantics plus proposal binding and signer quorum</td>
+<td>Local/devnet; Preprod not run</td>
+</tr>
+</tbody></table></div>
+<p>Parameterized core publication measured 15,750 B in one signed Preprod transaction. Governance parameterized Preprod transaction size remains unmeasured. <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/release/v2/acceptance-record-v2.md">Release acceptance</a> and <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/release/v2/preprod-manifest-v2.json">manifest</a> identify observed deployments.</p>
+<h2 id="unapplied-artifact-hashes"><a class="section-link" href="#unapplied-artifact-hashes">Unapplied artifact hashes</a></h2><p>These exact registry hashes identify compiled templates, not parameterized vault IDs.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable reference table"><table>
+<thead>
+<tr>
+<th>Artifact</th>
+<th>Script hash</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>v2/core</code></td>
+<td><code>484b2642be35fbe05206b2e2ac5ffd394cdc697eca8f734fc23bce8a</code></td>
+</tr>
+<tr>
+<td><code>v2/governance</code></td>
+<td><code>358d4dea566004408e207e939aa173db754908c151a49fad5f5bbaf3</code></td>
+</tr>
+<tr>
+<td><code>v2/guard</code></td>
+<td><code>4b5269970ac874320bbb889182bb37992995b13b9fb8ece5a66e8003</code></td>
+</tr>
+<tr>
+<td><code>v2/payroll</code></td>
+<td><code>617c419725caeb8b399bde6d0f86951a8d7b5a186702a1b85cd07ed3</code></td>
+</tr>
+<tr>
+<td><code>v2/rewards</code></td>
+<td><code>c764c3354b7ebbdb2226887bcba451fc4d2bed41521c2541273223f8</code></td>
+</tr>
+</tbody></table></div>
+<h2 id="core-and-guard"><a class="section-link" href="#core-and-guard">Core and Guard</a></h2><p><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/on-chain/validators/v2/core.ak">Core validator</a>, <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/on-chain/validators/v2/guard.ak">Guard validator</a>, <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/on-chain/lib/v2/core/types.ak">state types</a> and <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/on-chain/lib/v2/core/tx-builder.ts">builder</a> define the ABI. Envelope fields are <code>ref</code>, <code>version</code>, <code>nonce</code>, <code>reserveIncrease</code>, <code>action</code>. Constructor indices are fixed:</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable reference table"><table>
+<thead>
+<tr>
+<th align="right">Index</th>
+<th>Action</th>
+<th>Authority / state effect</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="right">0</td>
+<td>Create</td>
+<td>Initial owners; unique seed and singleton marker mint</td>
+</tr>
+<tr>
+<td align="right">1</td>
+<td>Fund</td>
+<td>Owner; add exact asset principal and explicit reserve</td>
+</tr>
+<tr>
+<td align="right">2</td>
+<td>Configure</td>
+<td>Owner + Guard; settings/grants/pause, preserve counters</td>
+</tr>
+<tr>
+<td align="right">3</td>
+<td>Pay</td>
+<td>Active delegate/session and any required approval quorum; debit principal, accrue fee, update counters</td>
+</tr>
+<tr>
+<td align="right">4</td>
+<td>Withdraw</td>
+<td>Owner; principal payout</td>
+</tr>
+<tr>
+<td align="right">5</td>
+<td>Sweep</td>
+<td>Owner; accrued fee payout</td>
+</tr>
+<tr>
+<td align="right">6</td>
+<td>Close</td>
+<td>Owner; marker burn and complete prescribed payouts</td>
+</tr>
+<tr>
+<td align="right">7</td>
+<td>Rotate</td>
+<td>Current/incoming owner quorums; recovery consent where required</td>
+</tr>
+<tr>
+<td align="right">8</td>
+<td>Start</td>
+<td>Recovery/incoming quorum; pause and start delayed change</td>
+</tr>
+<tr>
+<td align="right">9</td>
+<td>Cancel</td>
+<td>Current owners; cancel pending recovery</td>
+</tr>
+<tr>
+<td align="right">10</td>
+<td>Finish</td>
+<td>Recovery/incoming quorum after delay; replace owners, disable grants</td>
+</tr>
+<tr>
+<td align="right">11</td>
+<td>Allocate</td>
+<td>Owner; target address + datum hash + exact quantity</td>
+</tr>
+</tbody></table></div>
+<p>Continuing transitions consume the current authenticated state and produce the expected successor; stale output reference/version/nonce cannot authorize another spend. Configuration/owner-control changes increment version as defined by the transition; every successful continuing transition advances nonce. Pending recovery permits only Cancel/Finish. The Guard is not a second balance ledger: it carries required Create/Configure validation through its script credential and reference witness. Preprod needs its published unspent reference script and registration.</p>
+<p>ContractsLibrary <code>0.2.0</code> is substantively composed in <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/on-chain/lib/v2/core/composition.ak">composition.ak</a>: marker resolution/mint/burn, threshold member signatures, fee caps, allow/deny recipient logic, hidden outflow and allowed asset checks. This reuse is not an audit claim.</p>
+<h2 id="payroll"><a class="section-link" href="#payroll">Payroll</a></h2><p><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/on-chain/validators/v2/payroll.ak">Validator</a> uses the <code>LOCK</code> NFT and <a href="../api/schemas.html">Lock schema</a>. Spend actions are Claim constructor <code>0</code> and Complete constructor <code>1</code>. Mint actions create/burn the lock marker. No early cancellation action exists; the exported <code>buildCancelAtBoundaryDraft</code> delegates to Complete at the end boundary, paying all remaining entitlement to the beneficiary. It does not seize vested funds. Partial claims require the beneficiary, final completion has beneficiary/locker authorization rules and reserve return to the first sorted locker owner.</p>
+<h2 id="rewards"><a class="section-link" href="#rewards">Rewards</a></h2><p><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/on-chain/validators/v2/rewards.ak">Validator</a> and <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/rewards/src/codec.ts">codec</a> define pool marker <code>575032</code> under the campaign&#39;s own policy. The attestor verification key is a parameter; its hash appears in pool state. Redeem verifies entitlement, beneficiary and remaining amount, inserts a nullifier and preserves reserve; Revoke inserts a blocked nullifier; Close pays the prescribed owners after expiry and burns the marker. Used/revoked capacity is bounded; no unbounded campaign history is stored in the datum.</p>
+<h2 id="governance"><a class="section-link" href="#governance">Governance</a></h2><p><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/on-chain/validators/v2/governance.ak">Validator</a> and <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/governance/codec.ts">codec</a> bind the proposal digest and expiry to the exact core transition context. Duplicate/nonowner signatures do not count. Rotation invalidates old context; recovery freezes normal spending. Organization API proposal records use a separate database representation and cannot replace the on-chain governance envelope.</p>
+<p>No V0.1 in-place upgrade is provided. Independent owner exit then new V2 funding is the migration path. See <a href="../security.html">security</a>, <a href="../protocol/accounting.html">accounting</a> and <a href="../developer/interfaces.html">generated interfaces</a>.</p>
+</article><footer>Unaudited prototype · Mainnet unsupported · <a href="../gaps.html">Verification limits</a><p class="source-link"><a href="../source/docs/v2/protocol/contracts.md">Markdown source</a> · Application source links pin the inspected baseline.</p></footer></main></div></body></html>

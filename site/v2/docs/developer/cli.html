@@ -1,0 +1,238 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"><title>CLI reference · WarpPact V2 Docs</title><link rel="stylesheet" href="../portal.css"><script src="../search-index.js" defer></script><script src="../portal.js" defer></script></head><body><a class="skip" href="#main">Skip to content</a><header class="top"><a class="brand" href="../index.html">WarpPact / Documentation</a><span class="version">V2 · Preprod prototype</span><nav aria-label="Version and site"><a href="../../index.html">Website</a><a href="../index.html">V2 docs</a><a href="../legacy/index.html">V0.1 archive</a></nav></header><div class="layout"><aside class="sidebar"><label for="search">Search documentation</label><input type="search" id="search" placeholder="Product, endpoint, error…" autocomplete="off"><p id="search-status" role="status" aria-live="polite">Search V2 documentation</p><ul id="results" aria-label="Search results"></ul><details id="contents" open><summary>Documentation contents</summary><nav aria-label="Documentation"><ul><li><a href="../index.html">Start</a></li><li><a href="../architecture.html">Architecture</a></li><li><a href="../products/accounts.html">Smart accounts &amp; vaults</a></li><li><a href="../products/organizations.html">Organizations &amp; identities</a></li><li><a href="../products/treasury.html">Treasury &amp; budgets</a></li><li><a href="../products/payroll.html">Payroll &amp; vesting</a></li><li><a href="../products/rewards.html">Rewards &amp; campaigns</a></li><li><a href="../products/governance.html">Multisig governance</a></li><li><a href="../products/agents.html">Agents &amp; policies</a></li><li><a href="../products/commerce.html">Commerce &amp; settlement</a></li><li><a href="../products/reporting.html">Analytics &amp; reporting</a></li><li><a href="../protocol/accounting.html">Financial semantics</a></li><li><a href="../protocol/contracts.html">Five validators</a></li><li><a href="../api/reference.html">API reference</a></li><li><a href="../api/schemas.html">Wire schemas</a></li><li><a href="../developer/console.html">Web console</a></li><li><a href="../developer/sdk.html">TypeScript SDK</a></li><li><a href="../developer/cli.html" aria-current="page">CLI</a></li><li><a href="../developer/mcp.html">MCP &amp; OAuth</a></li><li><a href="../developer/x402.html">x402</a></li><li><a href="../developer/interfaces.html">Source interfaces</a></li><li><a href="../tutorials/index.html">Business tutorials</a></li><li><a href="../security.html">Security</a></li><li><a href="../operations/self-hosting.html">Self-hosting</a></li><li><a href="../operations/configuration.html">Environment</a></li><li><a href="../operations/recovery.html">Reconciliation &amp; recovery</a></li><li><a href="../operations/verification.html">Verification</a></li><li><a href="../coverage.html">Coverage</a></li><li><a href="../validation.html">Validation report</a></li><li><a href="../gaps.html">Remaining gaps</a></li><li><a href="../legacy/index.html">V0.1 archive</a></li></ul></nav></details></aside><main id="main" tabindex="-1"><p class="eyebrow">Source 2e2ebe4 · inspected 13 December 2026</p><article><h1 id="cli-reference"><a class="section-link" href="#cli-reference">CLI reference</a></h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#extended-commands-and-dispatch">Extended commands and dispatch</a></li></ul></nav><p>Run from the repository root using Node 22.22.0:</p>
+<div class="code-block"><button class="copy" type="button" aria-label="Copy code example">Copy code</button><pre><code class="language-sh">node off-chain/sdk/src/v2/cli.ts help
+node off-chain/sdk/src/v2/cli.ts balance --network &quot;$DOC_NETWORK&quot; --org &quot;$DOC_ORG&quot; --account &quot;$DOC_ACCOUNT&quot;</code></pre></div><p>There is no installed global <code>warppact-v2</code> bin in package.json. <code>WP_GATEWAY_URL</code> or <code>WP_GATEWAY_PORT</code> chooses one service origin. <code>WP_TOKEN_FILE</code> takes precedence over <code>WP_AGENT_TOKEN_FILE</code>; the existing token file must be private (0600 on POSIX). For human commands select the organization API origin and a human session file. Agent credentials never gain business administration through CLI flags.</p>
+<p>Seven agent commands: select, balance, permissions, preview, pay, status, receipt. Select supports cursor/limit. Other commands require vault scope. Preview/pay take one of --intent or --intent-file; pay also requires --digest. Status takes --op and optional --wait-ms; receipt takes --receipt. Output defaults to JSON; --format human is available. No secret/token/signing-key flags are allowed.</p>
+<p><code>recovery-plan --input file</code> is local plan generation without gateway credentials, and <code>payroll-claimable --input lock.json --at-ms timestamp</code> calculates claimability. Neither submits transactions.</p>
+<h2 id="extended-commands-and-dispatch"><a class="section-link" href="#extended-commands-and-dispatch">Extended commands and dispatch</a></h2><p>The source command enum and dispatcher below are generated verbatim so each accepted flag/input maps to the actual SDK method. Some convenience commands target unregistered extended page URLs; <a href="../developer/sdk.html">SDK gaps</a> apply. Proposal-execute marks database state only.</p>
+<div class="code-block"><button class="copy" type="button" aria-label="Copy code example">Copy code</button><pre><code class="language-ts">export const EXTENDED_CLI_VERBS = [
+  &#39;org-enroll&#39;,
+  &#39;org-health&#39;,
+  &#39;member-list&#39;,
+  &#39;member-add&#39;,
+  &#39;member-status&#39;,
+  &#39;member-assign&#39;,
+  &#39;vault-list&#39;,
+  &#39;vault-register&#39;,
+  &#39;vault-rotate&#39;,
+  &#39;vault-projections&#39;,
+  &#39;agent-list&#39;,
+  &#39;agent-register&#39;,
+  &#39;agent-provision&#39;,
+  &#39;agent-rotate&#39;,
+  &#39;agent-status&#39;,
+  &#39;agent-authorize&#39;,
+  &#39;merchant-list&#39;,
+  &#39;merchant-register&#39;,
+  &#39;merchant-quote&#39;,
+  &#39;merchant-fetch&#39;,
+  &#39;policy-list&#39;,
+  &#39;policy-snapshot&#39;,
+  &#39;treasury-list&#39;,
+  &#39;expense-list&#39;,
+  &#39;expense-create&#39;,
+  &#39;journal-record&#39;,
+  &#39;payroll-list&#39;,
+  &#39;payroll-claimable&#39;,
+  &#39;campaign-list&#39;,
+  &#39;proposal-list&#39;,
+  &#39;proposal-create&#39;,
+  &#39;proposal-vote&#39;,
+  &#39;proposal-execute&#39;,
+  &#39;proposal-cancel&#39;,
+  &#39;analytics-overview&#39;,
+  &#39;analytics-summary&#39;,
+  &#39;report-journal&#39;,
+] as const;
+
+</code></pre></div><div class="code-block"><button class="copy" type="button" aria-label="Copy code example">Copy code</button><pre><code class="language-ts">    case &#39;org-enroll&#39;: {
+      if (!flags.name || !cmd.network) throw new WarpPactV2Error(&#39;INVALID&#39;);
+      return client.orgs.enroll({ name: flags.name, network: hexHash(cmd.network) });
+    }
+    case &#39;org-health&#39;:
+      return client.orgs.health(oBase());
+    case &#39;member-list&#39;:
+      return client.orgs.members.list(oBase(), selectOpts());
+    case &#39;member-add&#39;:
+      return client.orgs.members.add(oBase(), {
+        userId: uuidV4(flags.user),
+        role: flags.role as Parameters&lt;typeof client.orgs.members.add&gt;[1][&#39;role&#39;],
+        ...(flags.status
+          ? { status: flags.status as Parameters&lt;typeof client.orgs.members.add&gt;[1][&#39;status&#39;] }
+          : {}),
+      });
+    case &#39;member-status&#39;:
+      return client.orgs.members.updateStatus(
+        oBase(),
+        uuidV4(flags.user),
+        flags.status as Parameters&lt;typeof client.orgs.members.updateStatus&gt;[2],
+      );
+    case &#39;member-assign&#39;:
+      return client.orgs.members.assignVault(oBase(), uuidV4(flags.user), hexKey(cmd.account));
+    case &#39;vault-list&#39;:
+      return client.vaults.list(oBase(), selectOpts());
+    case &#39;vault-register&#39;: {
+      if (!flags.input) throw new WarpPactV2Error(&#39;INVALID&#39;);
+      const body = strictPlainJsonObject(readJsonBounded(flags.input, deps.readInputJson));
+      return client.vaults.register(
+        oBase(),
+        body as Parameters&lt;typeof client.vaults.register&gt;[1],
+      );
+    }
+    case &#39;vault-rotate&#39;: {
+      if (!flags.input) throw new WarpPactV2Error(&#39;INVALID&#39;);
+      const body = strictPlainJsonObject(readJsonBounded(flags.input, deps.readInputJson));
+      return client.vaults.rotateOwners(
+        vBase(),
+        body as Parameters&lt;typeof client.vaults.rotateOwners&gt;[1],
+      );
+    }
+    case &#39;vault-projections&#39;:
+      return client.vaults.projections(vBase(), selectOpts());
+    case &#39;agent-list&#39;:
+      return client.agents.list(vBase(), selectOpts());
+    case &#39;agent-register&#39;: {
+      if (!flags.input) throw new WarpPactV2Error(&#39;INVALID&#39;);
+      const body = strictPlainJsonObject(readJsonBounded(flags.input, deps.readInputJson));
+      return client.agents.register(
+        vBase(),
+        body as Parameters&lt;typeof client.agents.register&gt;[1],
+      );
+    }
+    case &#39;agent-provision&#39;: {
+      if (!flags.expiry) throw new WarpPactV2Error(&#39;INVALID&#39;);
+      const res = await client.agents.provision(vBase(), uuidV4(flags.principal), {
+        expiry: c.amount(flags.expiry),
+      });
+      if (flags[&#39;out-token-file&#39;]) {
+        writeTokenSecurely(flags[&#39;out-token-file&#39;], res.token, deps.writeTokenFile);
+      }
+      return res;
+    }
+    case &#39;agent-rotate&#39;: {
+      if (!flags.expiry) throw new WarpPactV2Error(&#39;INVALID&#39;);
+      const res = await client.agents.rotate(vBase(), uuidV4(flags.principal), {
+        expiry: c.amount(flags.expiry),
+        ...(flags[&#39;old-credential&#39;] ? { oldCredentialId: uuidV4(flags[&#39;old-credential&#39;]) } : {}),
+        ...(flags[&#39;new-key-hash&#39;] ? { newKeyHash: hexHash(flags[&#39;new-key-hash&#39;]) } : {}),
+      });
+      if (flags[&#39;out-token-file&#39;]) {
+        writeTokenSecurely(flags[&#39;out-token-file&#39;], res.token, deps.writeTokenFile);
+      }
+      return res;
+    }
+    case &#39;agent-status&#39;:
+      return client.agents.updateStatus(
+        vBase(),
+        uuidV4(flags.principal),
+        flags.status as Parameters&lt;typeof client.agents.updateStatus&gt;[2],
+      );
+    case &#39;agent-authorize&#39;:
+      if (!flags.verb) throw new WarpPactV2Error(&#39;INVALID&#39;);
+      return client.agents.authorize(vBase(), flags.verb);
+    case &#39;merchant-list&#39;:
+      return client.merchants.list(oBase(), selectOpts());
+    case &#39;merchant-register&#39;:
+      if (!flags.label) throw new WarpPactV2Error(&#39;INVALID&#39;);
+      return client.merchants.register(oBase(), {
+        id: hexHash(flags.id),
+        address: flags.address ?? &#39;&#39;,
+        label: flags.label,
+      });
+    case &#39;merchant-quote&#39;: {
+      const b = vBase();
+      if (!flags.resource) throw new WarpPactV2Error(&#39;INVALID&#39;);
+      return client.merchants.commerce.probeChallenge(
+        {
+          network: b.network,
+          org: b.org,
+          account: b.account,
+          principal: uuidV4(flags.principal),
+        },
+        flags.resource,
+        uuidV4(flags[&#39;intent-key&#39;]),
+      );
+    }
+    case &#39;merchant-fetch&#39;: {
+      if (!flags.resource) throw new WarpPactV2Error(&#39;INVALID&#39;);
+      return client.merchants.commerce.fetchPaidResource({
+        resourceUrl: flags.resource,
+        quoteId: uuidV4(flags.quote),
+        paymentSignature: flags.signature,
+        expectedResourceHash: flags[&#39;resource-hash&#39;],
+      });
+    }
+    case &#39;policy-list&#39;:
+      return client.policies.list(oBase(), orgQueryOpts());
+    case &#39;policy-snapshot&#39;: {
+      if (!flags.input) throw new WarpPactV2Error(&#39;INVALID&#39;);
+      const body = strictPlainJsonObject(readJsonBounded(flags.input, deps.readInputJson));
+      return client.policies.recordSnapshot(
+        vBase(),
+        body as Parameters&lt;typeof client.policies.recordSnapshot&gt;[1],
+      );
+    }
+    case &#39;treasury-list&#39;:
+      return client.treasury.list(oBase(), orgQueryOpts());
+    case &#39;expense-list&#39;:
+      return client.treasury.listExpenses(vBase(), selectOpts());
+    case &#39;expense-create&#39;:
+      if (!flags.category) throw new WarpPactV2Error(&#39;INVALID&#39;);
+      return client.treasury.createExpense(vBase(), {
+        ...(flags.id ? { id: uuidV4(flags.id) } : {}),
+        op: uuidV4(flags.op),
+        category: flags.category,
+        ...(flags.status
+          ? { status: flags.status as Parameters&lt;typeof client.treasury.createExpense&gt;[1][&#39;status&#39;] }
+          : {}),
+      });
+    case &#39;journal-record&#39;: {
+      if (!flags.input) throw new WarpPactV2Error(&#39;INVALID&#39;);
+      const body = strictPlainJsonObject(readJsonBounded(flags.input, deps.readInputJson));
+      return client.treasury.recordJournalLegs(
+        vBase(),
+        body.legs as Parameters&lt;typeof client.treasury.recordJournalLegs&gt;[1],
+      );
+    }
+    case &#39;payroll-list&#39;:
+      return client.payroll.listLocks(oBase(), orgQueryOpts());
+    case &#39;campaign-list&#39;:
+      return client.rewards.listPools(oBase(), orgQueryOpts());
+    case &#39;proposal-list&#39;:
+      return client.governance.listProposals(vBase(), selectOpts());
+    case &#39;proposal-create&#39;: {
+      if (!flags.input) throw new WarpPactV2Error(&#39;INVALID&#39;);
+      const body = strictPlainJsonObject(readJsonBounded(flags.input, deps.readInputJson));
+      return client.governance.createProposal(
+        vBase(),
+        body as Parameters&lt;typeof client.governance.createProposal&gt;[1],
+      );
+    }
+    case &#39;proposal-vote&#39;: {
+      if (!flags.input) throw new WarpPactV2Error(&#39;INVALID&#39;);
+      const body = strictPlainJsonObject(readJsonBounded(flags.input, deps.readInputJson));
+      return client.governance.castVote(
+        vBase(),
+        hexHash(flags.digest),
+        body as Parameters&lt;typeof client.governance.castVote&gt;[2],
+      );
+    }
+    case &#39;proposal-execute&#39;:
+      return client.governance.executeProposal(vBase(), hexHash(flags.digest));
+    case &#39;proposal-cancel&#39;:
+      return client.governance.cancelProposal(vBase(), hexHash(flags.digest));
+    case &#39;analytics-overview&#39;:
+      return client.analytics.overview(oBase(), orgQueryOpts());
+    case &#39;analytics-summary&#39;:
+      return client.analytics.summary(oBase(), orgQueryOpts());
+    case &#39;report-journal&#39;: {
+      const reportFmt = flags[&#39;report-format&#39;] ?? &#39;json&#39;;
+      if (reportFmt === &#39;csv&#39;) {
+        return client.reports.journalCsv(oBase(), orgQueryOpts());
+      }
+      if (reportFmt !== &#39;json&#39;) throw new WarpPactV2Error(&#39;INVALID&#39;);
+      return client.reports.journalJson(oBase(), orgQueryOpts());
+    }
+  }
+}
+
+</code></pre></div></article><footer>Unaudited prototype · Mainnet unsupported · <a href="../gaps.html">Verification limits</a><p class="source-link"><a href="../source/docs/v2/developer/cli.md">Markdown source</a> · Application source links pin the inspected baseline.</p></footer></main></div></body></html>
