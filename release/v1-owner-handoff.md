@@ -8,6 +8,7 @@ Use a fresh clone, the toolchain from release/submission-checklist.md and Playwr
 
 ```sh
 npm ci
+npm run build --workspace @warppact/v1
 npm run build:packages
 node --test --test-concurrency=1 --test-name-pattern='owner activity|rollback_receipt|activity_receipt|rollback_timeout|stale_and_pending|gateway_pairing|owner_journey|actions_paused_when_unconfirmed|revoke_pending_not_effective|t03_fails_closed' verification/E04/E04-T01.test.mjs verification/E06/E06-T01.test.mjs verification/E06/E06-T02.test.mjs verification/E06/E06-T02-gateway.test.mjs verification/E06/E06-T03.test.mjs
 node --test verification/E07/E07-T03.test.mjs
