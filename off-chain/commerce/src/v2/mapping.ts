@@ -201,6 +201,10 @@ export class CodecVectorRegistry {
     return found;
   }
 
+  approvedVectors(): readonly NetworkVector[] {
+    return Array.from(this.#networksByGenesis.values()).filter((v) => v.approved);
+  }
+
   verifyX402Network(genesisHash: string, x402Network: unknown): NetworkVector {
     const vec = this.resolveNetwork(genesisHash);
     if (x402Network !== vec.x402Network) {

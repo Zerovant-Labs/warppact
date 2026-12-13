@@ -186,6 +186,7 @@ export type QuoteStore = {
   putReceipt(scope: Scope, receipt: Receipt, quoteId: string): void;
   getReceiptByOp(scope: Scope, opId: string): Receipt | undefined;
   getReceiptByQuote(scope: Scope, quoteId: string): Receipt | undefined;
+  listReceiptsByVault(org: string, network: string, account: string, limit?: number): readonly Receipt[];
   close(): void;
 };
 
@@ -400,6 +401,16 @@ export function openQuoteStore(dbPath: string): QuoteStore {
         .get(checked.org, checked.network, checked.account, quoteId) as { data?: string } | undefined;
       return row?.data ? (parseJsonStrict(row.data) as Receipt) : undefined;
     },
+    listReceiptsByVault(org, network, account, limit = 100) {
+      assertUuid4(org, 'org');
+      assertHex64(network, 'network');
+      assertHex56(account, 'account');
+      const bounded = Math.max(1, Math.min(200, Math.trunc(limit)));
+      const rows = db
+        .prepare('SELECT data FROM receipt WHERE org=? AND network=? AND account=? ORDER BY rowid DESC LIMIT ?')
+        .all(org, network, account, bounded) as Array<{ data: string }>;
+      return rows.map((row) => parseJsonStrict(row.data) as Receipt);
+    },
     close() {
       if (!closed) {
         closed = true;
@@ -416,7 +427,10 @@ export function openQuoteStore(dbPath: string): QuoteStore {
 
 export type MerchantOrderStore = {
   getOrder(quoteId: string): StoredOrder | undefined;
+  getOrderByOpId(opId: string): StoredOrder | undefined;
+  getOrderByReceiptId(receiptId: string): StoredOrder | undefined;
   getOrderByIntent(scope: Scope, intentKey: string): StoredOrder | undefined;
+  listOrdersByVault(org: string, network: string, account: string, limit?: number): readonly StoredOrder[];
   issueOrder(entry: {
     scope: Scope;
     id: string;
@@ -556,6 +570,12 @@ export function openMerchantStore(dbPath: string): MerchantOrderStore {
         expires_at_ms INTEGER NOT NULL,
         consumed_at_ms INTEGER
       ) STRICT;
+      CREATE INDEX IF NOT EXISTS orders_op_id
+        ON orders(op_id);
+      CREATE INDEX IF NOT EXISTS orders_receipt_id
+        ON orders(receipt_id);
+      CREATE INDEX IF NOT EXISTS orders_vault_updated
+        ON orders(org, network, account, updated_at_ms DESC);
       COMMIT;
       PRAGMA wal_checkpoint(TRUNCATE);`);
   } catch {
@@ -654,6 +674,14 @@ export function openMerchantStore(dbPath: string): MerchantOrderStore {
       assertUuid4(quoteId, 'quoteId');
       return toOrder(db.prepare('SELECT * FROM orders WHERE id=?').get(quoteId) as Record<string, unknown> | undefined);
     },
+    getOrderByOpId(opId) {
+      assertUuid4(opId, 'opId');
+      return toOrder(db.prepare('SELECT * FROM orders WHERE op_id=?').get(opId) as Record<string, unknown> | undefined);
+    },
+    getOrderByReceiptId(receiptId) {
+      assertUuid4(receiptId, 'receiptId');
+      return toOrder(db.prepare('SELECT * FROM orders WHERE receipt_id=?').get(receiptId) as Record<string, unknown> | undefined);
+    },
     getOrderByIntent(s, intentKey) {
       const checked = assertScope(s);
       assertUuid4(intentKey, 'intentKey');
@@ -662,6 +690,16 @@ export function openMerchantStore(dbPath: string): MerchantOrderStore {
           .prepare('SELECT * FROM orders WHERE org=? AND network=? AND account=? AND intent=?')
           .get(checked.org, checked.network, checked.account, intentKey) as Record<string, unknown> | undefined
       );
+    },
+    listOrdersByVault(org, network, account, limit = 100) {
+      assertUuid4(org, 'org');
+      assertHex64(network, 'network');
+      assertHex56(account, 'account');
+      const bounded = Math.max(1, Math.min(200, Math.trunc(limit)));
+      const rows = db
+        .prepare('SELECT * FROM orders WHERE org=? AND network=? AND account=? ORDER BY updated_at_ms DESC, id DESC LIMIT ?')
+        .all(org, network, account, bounded) as Array<Record<string, unknown>>;
+      return rows.map((row) => toOrder(row)!);
     },
     issueOrder(entry) {
       const checked = assertScope(entry.scope);
@@ -741,12 +779,8 @@ export function openMerchantStore(dbPath: string): MerchantOrderStore {
           fail('CONFLICT', 'Order already claimed with a different transaction or proof', order.opId);
         }
         const collision = db
-          .prepare(
-            'SELECT id FROM orders WHERE org=? AND network=? AND account=? AND (tx=? OR proof_hash=?) AND id!=?'
-          )
-          .get(order.org, order.network, order.account, input.tx, input.proofHash, order.id) as
-          | { id?: string }
-          | undefined;
+          .prepare('SELECT id FROM orders WHERE network=? AND (tx=? OR proof_hash=?) AND id!=?')
+          .get(order.network, input.tx, input.proofHash, order.id) as { id?: string } | undefined;
         if (collision) {
           fail('CONFLICT', 'Transaction or proof already used by another order in this vault', order.opId);
         }
@@ -872,7 +906,7 @@ export function openMerchantStore(dbPath: string): MerchantOrderStore {
           network: String(row.network),
           org: String(row.org),
           account: String(row.account),
-          ownerKeyHash: String(row.ownerKeyHash),
+          ownerKeyHash: String(row.owner_key_hash),
           issuedAtMs: String(row.issued_at_ms),
           expiresAtMs: String(row.expires_at_ms),
           consumedAtMs: null,
@@ -923,6 +957,214 @@ export function openMerchantStore(dbPath: string): MerchantOrderStore {
           expiresAtMs: String(row.expires_at_ms),
           consumedAtMs: String(input.nowMs),
         };
+      });
+    },
+    close() {
+      if (!closed) {
+        closed = true;
+        try {
+          db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+        } catch {
+          // Ignore checkpoint errors during close.
+        }
+        db.close();
+      }
+    },
+  };
+}
+
+export type FacilitatorClaimStatus = 'claimed' | 'submitted' | 'confirmed' | 'rejected' | 'failed';
+
+export type StoredFacilitatorClaim = {
+  readonly network: string;
+  readonly txHash: string;
+  readonly txSha256: string;
+  readonly reqDigest: string;
+  readonly payer: string;
+  readonly payTo: string;
+  readonly asset: string;
+  readonly amount: string;
+  readonly status: FacilitatorClaimStatus;
+  readonly errorReason: string | null;
+  readonly createdAtMs: string;
+  readonly updatedAtMs: string;
+};
+
+export type FacilitatorStore = {
+  getClaim(network: string, txHash: string): StoredFacilitatorClaim | undefined;
+  claimForSettlement(entry: {
+    network: string;
+    txHash: string;
+    txSha256: string;
+    reqDigest: string;
+    payer: string;
+    payTo: string;
+    asset: string;
+    amount: string;
+    nowMs: bigint;
+  }): { readonly kind: 'acquired' | 'already-settled'; readonly claim: StoredFacilitatorClaim };
+  markOutcome(input: {
+    network: string;
+    txHash: string;
+    status: Exclude<FacilitatorClaimStatus, 'claimed'>;
+    errorReason?: string | null;
+    nowMs: bigint;
+  }): StoredFacilitatorClaim;
+  releaseClaim(network: string, txHash: string): void;
+  close(): void;
+};
+
+export function openFacilitatorStore(dbPath: string): FacilitatorStore {
+  const db = openHardenedSqlite(dbPath);
+  try {
+    db.exec(`BEGIN IMMEDIATE;
+      CREATE TABLE IF NOT EXISTS facilitator_claims (
+        network TEXT NOT NULL,
+        tx_hash TEXT NOT NULL,
+        tx_sha256 TEXT NOT NULL,
+        req_digest TEXT NOT NULL,
+        payer TEXT NOT NULL,
+        pay_to TEXT NOT NULL,
+        asset TEXT NOT NULL,
+        amount TEXT NOT NULL,
+        status TEXT NOT NULL,
+        error_reason TEXT,
+        created_at_ms INTEGER NOT NULL,
+        updated_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (network, tx_hash)
+      ) STRICT;
+      COMMIT;
+      PRAGMA wal_checkpoint(TRUNCATE);`);
+  } catch {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // Ignore rollback failure.
+    }
+    try {
+      db.close();
+    } catch {
+      // Ignore close failure.
+    }
+    fail('UNKNOWN', 'Failed to initialize facilitator store schema', null, true);
+  }
+
+  let closed = false;
+  const tx = <T>(work: () => T): T => {
+    if (closed) fail('UNKNOWN', 'Facilitator store is closed');
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const out = work();
+      db.exec('COMMIT');
+      return out;
+    } catch (err) {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // Ignore rollback failure.
+      }
+      throw err;
+    }
+  };
+
+  const toClaim = (row: Record<string, unknown> | undefined): StoredFacilitatorClaim | undefined => {
+    if (!row) return undefined;
+    return {
+      network: String(row.network),
+      txHash: String(row.tx_hash),
+      txSha256: String(row.tx_sha256),
+      reqDigest: String(row.req_digest),
+      payer: String(row.payer),
+      payTo: String(row.pay_to),
+      asset: String(row.asset),
+      amount: String(row.amount),
+      status: String(row.status) as FacilitatorClaimStatus,
+      errorReason: row.error_reason === null ? null : String(row.error_reason),
+      createdAtMs: String(row.created_at_ms),
+      updatedAtMs: String(row.updated_at_ms),
+    };
+  };
+
+  return {
+    getClaim(network, txHash) {
+      assertHex64(txHash, 'txHash');
+      return toClaim(
+        db.prepare('SELECT * FROM facilitator_claims WHERE network=? AND tx_hash=?').get(network, txHash) as
+          | Record<string, unknown>
+          | undefined
+      );
+    },
+    claimForSettlement(entry) {
+      assertHex64(entry.txHash, 'txHash');
+      assertHex64(entry.txSha256, 'txSha256');
+      assertHex64(entry.reqDigest, 'reqDigest');
+      assertPositiveAmount(entry.amount, 'amount');
+      return tx(() => {
+        const existing = toClaim(
+          db
+            .prepare('SELECT * FROM facilitator_claims WHERE network=? AND tx_hash=?')
+            .get(entry.network, entry.txHash) as Record<string, unknown> | undefined
+        );
+        if (existing) {
+          if (existing.reqDigest !== entry.reqDigest || existing.txSha256 !== entry.txSha256) {
+            fail('CONFLICT', 'Transaction already bound to a different x402 settlement request');
+          }
+          if (existing.status === 'claimed') {
+            fail('CONFLICT', 'Settlement already in progress for this transaction');
+          }
+          if (existing.status === 'submitted' || existing.status === 'confirmed') {
+            return { kind: 'already-settled', claim: existing };
+          }
+          fail('CONFLICT', 'Transaction settlement previously rejected or failed');
+        }
+        db.prepare(
+          `INSERT INTO facilitator_claims(network,tx_hash,tx_sha256,req_digest,payer,pay_to,asset,amount,status,error_reason,created_at_ms,updated_at_ms)
+           VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`
+        ).run(
+          entry.network,
+          entry.txHash,
+          entry.txSha256,
+          entry.reqDigest,
+          entry.payer,
+          entry.payTo,
+          entry.asset,
+          entry.amount,
+          'claimed',
+          null,
+          Number(entry.nowMs),
+          Number(entry.nowMs)
+        );
+        const created = toClaim(
+          db
+            .prepare('SELECT * FROM facilitator_claims WHERE network=? AND tx_hash=?')
+            .get(entry.network, entry.txHash) as Record<string, unknown> | undefined
+        )!;
+        return { kind: 'acquired', claim: created };
+      });
+    },
+    markOutcome(input) {
+      assertHex64(input.txHash, 'txHash');
+      return tx(() => {
+        const res = db
+          .prepare('UPDATE facilitator_claims SET status=?, error_reason=?, updated_at_ms=? WHERE network=? AND tx_hash=?')
+          .run(input.status, input.errorReason ?? null, Number(input.nowMs), input.network, input.txHash);
+        if (res.changes !== 1) {
+          fail('ABSENT', 'Unknown facilitator settlement claim');
+        }
+        return toClaim(
+          db
+            .prepare('SELECT * FROM facilitator_claims WHERE network=? AND tx_hash=?')
+            .get(input.network, input.txHash) as Record<string, unknown> | undefined
+        )!;
+      });
+    },
+    releaseClaim(network, txHash) {
+      assertHex64(txHash, 'txHash');
+      tx(() => {
+        db.prepare("DELETE FROM facilitator_claims WHERE network=? AND tx_hash=? AND status='claimed'").run(
+          network,
+          txHash
+        );
       });
     },
     close() {
