@@ -1,7 +1,9 @@
-// V2 Gateway: scoped router, 4-vault FIFO scheduler, WAL FULL SQLite store, and isolated signer boundary.
-import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+// V2 Gateway: scoped HTTP/programmatic router, 4-vault FIFO scheduler, WAL FULL SQLite store, and isolated signer boundary.
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { createServer as createHttpServer, type IncomingMessage, type Server as HttpServer, type ServerResponse } from 'node:http';
+import { createConnection, createServer as createNetServer, type AddressInfo, type Socket } from 'node:net';
+import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import {
   amount as amountCodec,
@@ -187,6 +189,93 @@ export type CredentialRecord = {
   readonly updatedAtMs: number;
 };
 
+export const WALLET_VERBS_V2 = [
+  'select',
+  'balance',
+  'permissions',
+  'preview',
+  'pay',
+  'status',
+  'receipt',
+] as const;
+
+export type WalletVerbV2 = (typeof WALLET_VERBS_V2)[number];
+
+export type VaultType = 'dedicated' | 'shared' | 'treasury';
+
+export type VaultManifestInput = {
+  readonly vaultType: VaultType;
+  readonly address: string;
+  readonly version: string;
+  readonly marker: string;
+  readonly ownerSetHash: string;
+  readonly creationTx: string;
+  readonly point: Point;
+};
+
+export type VaultManifest = VaultManifestInput & {
+  readonly account: string;
+  readonly network: string;
+  readonly org: string;
+};
+
+export type VaultManifestPage = {
+  readonly items: readonly VaultManifest[];
+  readonly next: string | null;
+};
+
+export type AssetAmount = {
+  readonly asset: { readonly policy: string; readonly name: string };
+  readonly q: string;
+};
+
+export type BalanceSnapshot = {
+  readonly data: {
+    readonly state: GatewayReadState;
+    readonly available: readonly AssetAmount[];
+    readonly reserved: readonly AssetAmount[];
+  };
+  readonly point: Point;
+  readonly confidence: Read['confidence'];
+};
+
+export type GatewayReadState = Read['state'];
+
+export type PermissionsSnapshot = {
+  readonly data: {
+    readonly grant: GatewayReadState['grants'][number] | null;
+    readonly rules: readonly GatewayReadState['settings']['vaultRules'][number][];
+  };
+  readonly point: Point;
+  readonly confidence: Read['confidence'];
+};
+
+export type AuthenticatedCaller = {
+  readonly scope: Pick<Scope, 'network' | 'org' | 'principal'> & { readonly account?: string };
+  readonly credentialId: string;
+  readonly verbs?: readonly string[];
+};
+
+export type CallerAuthPort = {
+  authenticate(input: {
+    readonly authorization: string | undefined;
+    readonly network: string;
+    readonly org: string;
+    readonly account?: string;
+    readonly verb: string;
+  }): Promise<AuthenticatedCaller>;
+};
+
+export type VaultDirectoryPort = {
+  selectVaults(input: {
+    readonly network: string;
+    readonly org: string;
+    readonly account?: string;
+    readonly after?: string;
+    readonly limit: number;
+  }): Promise<VaultManifestPage>;
+};
+
 export type SignerPort = {
   sign(s: Scope, draft: Draft): Promise<Witness>;
 };
@@ -205,6 +294,7 @@ export type GatewayV2Deps = {
   readonly organization: Organization;
   readonly signer: SignerPort;
   readonly policy?: Policy | null;
+  readonly policyForVault?: ((s: Scope) => Policy | null) | null;
   readonly independentObserver?: Pick<Engine, 'read' | 'observe'> | null;
   readonly dataDir: string;
   readonly sealingKey?: Buffer;
@@ -213,8 +303,17 @@ export type GatewayV2Deps = {
   readonly maxActiveVaults?: number;
   readonly minConfirmBlocks?: number;
   readonly requireRegisteredVault?: boolean;
+  readonly requireRegisteredCredential?: boolean;
+  readonly strictPolicyRequired?: boolean;
+  readonly strictObserverRequired?: boolean;
   readonly verifyPreviewDigest?: boolean;
+  readonly verifyDigest?: ((s: Scope, i: Intent, digest: string, preview: Preview) => boolean) | null;
+  readonly readinessCheck?: (() => Promise<{ readonly ready: boolean; readonly reason?: string }>) | null;
   readonly verbs?: {
+    readonly select?: string;
+    readonly balance?: string;
+    readonly permissions?: string;
+    readonly preview?: string;
     readonly execute?: string;
     readonly get?: string;
     readonly receipt?: string;
@@ -223,7 +322,12 @@ export type GatewayV2Deps = {
 };
 
 export type IsolatedSignerOptions = {
-  readonly signers: ReadonlyMap<string, (draft: Draft) => Promise<Witness>>;
+  readonly signers?: ReadonlyMap<string, (draft: Draft) => Promise<Witness>>;
+  readonly custody?: SealedKeyCustody;
+  readonly signWithKey?: (s: Scope, keyBytes: Uint8Array, draft: Draft) => Promise<Witness>;
+  readonly expectedNetwork?: string;
+  readonly verifyDraft?: (s: Scope, draft: Draft) => Promise<void> | void;
+  readonly verifyBodyHash?: (bodyHex: string) => string;
   readonly clock?: () => bigint;
   readonly maxNetworkFee?: bigint;
   readonly maxAttachment?: bigint;
@@ -296,7 +400,8 @@ export interface GatewayV2 extends Gateway {
   tenantKey(s: Pick<Scope, 'network' | 'org'>): string;
   registerVault(
     s: Pick<Scope, 'network' | 'org' | 'account'>,
-    initialStatus?: VaultStatus
+    initialStatus?: VaultStatus,
+    manifest?: VaultManifestInput
   ): VaultRecord;
   transitionVault(
     s: Pick<Scope, 'network' | 'org' | 'account'>,
@@ -304,12 +409,32 @@ export interface GatewayV2 extends Gateway {
   ): VaultRecord;
   getVault(s: Pick<Scope, 'network' | 'org' | 'account'>): VaultRecord | null;
   listVaults(tenant?: Pick<Scope, 'network' | 'org'>): readonly VaultRecord[];
+  setVaultManifest(
+    s: Pick<Scope, 'network' | 'org' | 'account'>,
+    manifest: VaultManifestInput
+  ): VaultManifest;
+  getVaultManifest(s: Pick<Scope, 'network' | 'org' | 'account'>): VaultManifest | null;
+  selectVaults(
+    tenant: Pick<Scope, 'network' | 'org'>,
+    options?: { readonly account?: string; readonly afterAccount?: string; readonly limit?: number }
+  ): { readonly items: readonly VaultManifest[]; readonly nextAccount: string | null };
   provisionCredential(
     s: Scope,
     credentialId: string,
     secretHash: string,
-    expiryMs: string
+    expiryMs: string,
+    verbs?: readonly string[]
   ): CredentialRecord;
+  issueBearerToken(
+    s: Scope,
+    expiryMs: string,
+    options?: { readonly credentialId?: string; readonly pepper?: Uint8Array; readonly verbs?: readonly string[] }
+  ): { readonly credentialId: string; readonly token: string; readonly expiryMs: string; readonly record: CredentialRecord };
+  authenticateBearer(
+    authorizationHeader: unknown,
+    target: { readonly network: string; readonly org: string; readonly account?: string; readonly verb?: string },
+    pepper?: Uint8Array
+  ): AuthenticatedCaller;
   rotateCredential(
     s: Scope,
     oldCredentialId: string,
@@ -320,6 +445,16 @@ export interface GatewayV2 extends Gateway {
   revokeCredential(s: Scope, credentialId?: string): number;
   listCredentials(s: Scope): readonly Omit<CredentialRecord, 'keyHash'>[];
   verifyCredential(s: Scope, credentialId: string, secretHash: string): boolean;
+  balanceSnapshot(s: Scope): Promise<BalanceSnapshot>;
+  permissionsSnapshot(s: Scope): Promise<PermissionsSnapshot>;
+  previewIntent(s: Scope, i: Intent): Promise<Preview>;
+  receiptById(s: Scope, receiptId: string): Promise<Receipt>;
+  healthStatus(): Promise<{
+    readonly ok: boolean;
+    readonly ready: boolean;
+    readonly reason?: string;
+    readonly router: RouterStats;
+  }>;
   inspectVault(s: Pick<Scope, 'network' | 'org' | 'account'>): VaultSnapshot;
   availableBalance(
     s: Scope,
@@ -478,6 +613,25 @@ CREATE TABLE credentials (
 CREATE INDEX credentials_by_principal ON credentials(principal, v);
 `;
 
+const REGISTRY_MIGRATION_V2 = `
+CREATE TABLE IF NOT EXISTS vault_manifests (
+  v TEXT PRIMARY KEY,
+  network TEXT NOT NULL,
+  org TEXT NOT NULL,
+  account TEXT NOT NULL,
+  manifest_json TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS credential_verbs (
+  v TEXT NOT NULL,
+  principal TEXT NOT NULL,
+  id TEXT NOT NULL,
+  verbs_json TEXT NOT NULL,
+  PRIMARY KEY (v, principal, id)
+) STRICT;
+`;
+
 const VAULT_MIGRATION_V1 = `
 CREATE TABLE operation (
   v TEXT NOT NULL,
@@ -562,13 +716,13 @@ CREATE TABLE receipt (
 ) STRICT;
 `;
 
-function applyMigration(db: DatabaseSync, name: string, sql: string): void {
+function applyMigrationStep(db: DatabaseSync, version: number, name: string, sql: string): void {
   const hash = sha256Hex(sql);
   runTx(db, () => {
     db.exec(
       'CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, sha256 TEXT NOT NULL) STRICT'
     );
-    const existing = db.prepare('SELECT name, sha256 FROM schema_migrations WHERE version = 1').get() as
+    const existing = db.prepare('SELECT name, sha256 FROM schema_migrations WHERE version = ?').get(version) as
       | { name: string; sha256: string }
       | undefined;
     if (existing) {
@@ -578,8 +732,378 @@ function applyMigration(db: DatabaseSync, name: string, sql: string): void {
       return;
     }
     db.exec(sql);
-    db.prepare('INSERT INTO schema_migrations(version, name, sha256) VALUES (1, ?, ?)').run(name, hash);
+    db.prepare('INSERT INTO schema_migrations(version, name, sha256) VALUES (?, ?, ?)').run(version, name, hash);
   });
+}
+
+function applyMigration(db: DatabaseSync, name: string, sql: string): void {
+  applyMigrationStep(db, 1, name, sql);
+}
+
+const FORBIDDEN_JSON_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
+const ADDRESS_HEX_RE = /^(?:[a-f0-9]{2}){29,128}$/;
+const CREDENTIAL_BEARER_RE =
+  /^Bearer (wp2\.([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})\.[A-Za-z0-9_-]{43})$/;
+const CURSOR_TOKEN_RE = /^[A-Za-z0-9._~-]{1,512}$/;
+const DEFAULT_IPC_FRAME_BYTES = 131_072;
+
+export function hmacSha256Hex(key: Uint8Array, domain: string, payload: string): string {
+  return createHmac('sha256', key).update(`${domain}\n${payload}`).digest('hex');
+}
+
+export function hmacSha256Base64Url(key: Uint8Array, domain: string, payload: string): string {
+  return createHmac('sha256', key).update(`${domain}\n${payload}`).digest('base64url');
+}
+
+export function canonicalJson(value: unknown): string {
+  if (value === null || typeof value === 'boolean' || typeof value === 'string') {
+    return JSON.stringify(value);
+  }
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) {
+      throw new GatewayFailure('INVALID', null, false);
+    }
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => canonicalJson(item)).join(',')}]`;
+  }
+  if (typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    const keys = Object.keys(obj).sort();
+    const parts: string[] = [];
+    for (const k of keys) {
+      if (obj[k] === undefined) continue;
+      parts.push(`${JSON.stringify(k)}:${canonicalJson(obj[k])}`);
+    }
+    return `{${parts.join(',')}}`;
+  }
+  throw new GatewayFailure('INVALID', null, false);
+}
+
+export function parseJsonStrict(text: string, maxBytes = 131_072, maxDepth = 32): unknown {
+  if (typeof text !== 'string' || Buffer.byteLength(text, 'utf8') > maxBytes) {
+    throw new GatewayFailure('INVALID', null, false);
+  }
+  let idx = 0;
+  const skipWs = (): void => {
+    while (idx < text.length) {
+      const ch = text[idx];
+      if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r') {
+        idx += 1;
+      } else {
+        break;
+      }
+    }
+  };
+  const readString = (): string => {
+    const start = idx;
+    idx += 1;
+    while (idx < text.length) {
+      const ch = text[idx];
+      idx += 1;
+      if (ch === '"') {
+        try {
+          return JSON.parse(text.slice(start, idx)) as string;
+        } catch {
+          throw new GatewayFailure('INVALID', null, false);
+        }
+      }
+      if (ch === '\\') {
+        if (idx >= text.length) {
+          throw new GatewayFailure('INVALID', null, false);
+        }
+        idx += 1;
+      } else if (ch.charCodeAt(0) < 0x20) {
+        throw new GatewayFailure('INVALID', null, false);
+      }
+    }
+    throw new GatewayFailure('INVALID', null, false);
+  };
+  const readValue = (depth: number): unknown => {
+    if (depth > maxDepth) {
+      throw new GatewayFailure('INVALID', null, false);
+    }
+    skipWs();
+    if (idx >= text.length) {
+      throw new GatewayFailure('INVALID', null, false);
+    }
+    const ch = text[idx];
+    if (ch === '"') return readString();
+    if (ch === '{') {
+      idx += 1;
+      skipWs();
+      const out: Record<string, unknown> = {};
+      if (idx < text.length && text[idx] === '}') {
+        idx += 1;
+        return out;
+      }
+      for (;;) {
+        skipWs();
+        if (idx >= text.length || text[idx] !== '"') {
+          throw new GatewayFailure('INVALID', null, false);
+        }
+        const key = readString();
+        if (FORBIDDEN_JSON_KEYS.has(key) || Object.hasOwn(out, key)) {
+          throw new GatewayFailure('INVALID', null, false);
+        }
+        skipWs();
+        if (idx >= text.length || text[idx] !== ':') {
+          throw new GatewayFailure('INVALID', null, false);
+        }
+        idx += 1;
+        out[key] = readValue(depth + 1);
+        skipWs();
+        if (idx >= text.length) {
+          throw new GatewayFailure('INVALID', null, false);
+        }
+        if (text[idx] === '}') {
+          idx += 1;
+          return out;
+        }
+        if (text[idx] !== ',') {
+          throw new GatewayFailure('INVALID', null, false);
+        }
+        idx += 1;
+      }
+    }
+    if (ch === '[') {
+      idx += 1;
+      skipWs();
+      const arr: unknown[] = [];
+      if (idx < text.length && text[idx] === ']') {
+        idx += 1;
+        return arr;
+      }
+      for (;;) {
+        arr.push(readValue(depth + 1));
+        skipWs();
+        if (idx >= text.length) {
+          throw new GatewayFailure('INVALID', null, false);
+        }
+        if (text[idx] === ']') {
+          idx += 1;
+          return arr;
+        }
+        if (text[idx] !== ',') {
+          throw new GatewayFailure('INVALID', null, false);
+        }
+        idx += 1;
+      }
+    }
+    if (text.startsWith('true', idx)) {
+      idx += 4;
+      return true;
+    }
+    if (text.startsWith('false', idx)) {
+      idx += 5;
+      return false;
+    }
+    if (text.startsWith('null', idx)) {
+      idx += 4;
+      return null;
+    }
+    const numMatch = /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/.exec(text.slice(idx));
+    if (numMatch) {
+      idx += numMatch[0].length;
+      const n = Number(numMatch[0]);
+      if (!Number.isFinite(n)) {
+        throw new GatewayFailure('INVALID', null, false);
+      }
+      return n;
+    }
+    throw new GatewayFailure('INVALID', null, false);
+  };
+
+  const parsed = readValue(0);
+  skipWs();
+  if (idx !== text.length) {
+    throw new GatewayFailure('INVALID', null, false);
+  }
+  return parsed;
+}
+
+function validatePointStrict(input: unknown): Point {
+  if (!input || typeof input !== 'object' || Object.getPrototypeOf(input) !== Object.prototype) {
+    throw new GatewayFailure('INVALID', null, false);
+  }
+  const obj = input as Record<string, unknown>;
+  if (Object.keys(obj).length !== 2 || !Object.hasOwn(obj, 'slot') || !Object.hasOwn(obj, 'block')) {
+    throw new GatewayFailure('INVALID', null, false);
+  }
+  let slot: string;
+  try {
+    slot = amountCodec(obj.slot);
+  } catch {
+    throw new GatewayFailure('INVALID', null, false);
+  }
+  if (typeof obj.block !== 'string' || !HEX64_RE.test(obj.block)) {
+    throw new GatewayFailure('INVALID', null, false);
+  }
+  return { slot, block: obj.block };
+}
+
+function validateVaultManifestInput(input: unknown): VaultManifestInput {
+  if (!input || typeof input !== 'object' || Object.getPrototypeOf(input) !== Object.prototype) {
+    throw new GatewayFailure('INVALID', null, false);
+  }
+  const obj = input as Record<string, unknown>;
+  const allowed = ['vaultType', 'address', 'version', 'marker', 'ownerSetHash', 'creationTx', 'point'];
+  if (Object.keys(obj).length !== allowed.length || !allowed.every((k) => Object.hasOwn(obj, k))) {
+    throw new GatewayFailure('INVALID', null, false);
+  }
+  if (obj.vaultType !== 'dedicated' && obj.vaultType !== 'shared' && obj.vaultType !== 'treasury') {
+    throw new GatewayFailure('INVALID', null, false);
+  }
+  if (typeof obj.address !== 'string' || !ADDRESS_HEX_RE.test(obj.address)) {
+    throw new GatewayFailure('INVALID', null, false);
+  }
+  let version: string;
+  try {
+    version = amountCodec(obj.version);
+  } catch {
+    throw new GatewayFailure('INVALID', null, false);
+  }
+  if (obj.marker !== '575032') {
+    throw new GatewayFailure('INVALID', null, false);
+  }
+  if (typeof obj.ownerSetHash !== 'string' || !HEX64_RE.test(obj.ownerSetHash)) {
+    throw new GatewayFailure('INVALID', null, false);
+  }
+  if (typeof obj.creationTx !== 'string' || !HEX64_RE.test(obj.creationTx)) {
+    throw new GatewayFailure('INVALID', null, false);
+  }
+  return {
+    vaultType: obj.vaultType,
+    address: obj.address,
+    version,
+    marker: obj.marker,
+    ownerSetHash: obj.ownerSetHash,
+    creationTx: obj.creationTx,
+    point: validatePointStrict(obj.point),
+  };
+}
+
+function normalizeWalletVerbStrict(verb: unknown): WalletVerbV2 {
+  if (typeof verb !== 'string' || verb.length === 0) {
+    throw new GatewayFailure('INVALID', null, false);
+  }
+  const stripped = verb.startsWith('wallet.') ? verb.slice('wallet.'.length) : verb;
+  if (!(WALLET_VERBS_V2 as readonly string[]).includes(stripped)) {
+    throw new GatewayFailure('SCOPE', null, false);
+  }
+  return stripped as WalletVerbV2;
+}
+
+function normalizeVerbList(verbs?: readonly string[]): readonly WalletVerbV2[] | null {
+  if (verbs === undefined) return null;
+  if (!Array.isArray(verbs) || verbs.length === 0 || verbs.length > WALLET_VERBS_V2.length) {
+    throw new GatewayFailure('INVALID', null, false);
+  }
+  const seen = new Set<WalletVerbV2>();
+  for (const v of verbs) {
+    seen.add(normalizeWalletVerbStrict(v));
+  }
+  return Array.from(seen).sort();
+}
+
+export type SealedKeyCustody = {
+  registerKey(s: Pick<Scope, 'network' | 'org' | 'account'>, rawKey: Uint8Array): void;
+  hasKey(s: Pick<Scope, 'network' | 'org' | 'account'>): boolean;
+  revokeKey(s: Pick<Scope, 'network' | 'org' | 'account'>): boolean;
+  signWithKey<T>(
+    s: Pick<Scope, 'network' | 'org' | 'account'>,
+    fn: (keyBytes: Uint8Array) => Promise<T> | T
+  ): Promise<T>;
+  close(): void;
+};
+
+export function createSealedKeyCustody(masterKey?: Buffer): SealedKeyCustody {
+  const key = Buffer.from(masterKey ?? randomBytes(32));
+  if (key.length !== 32) {
+    throw new Error('SealedKeyCustody masterKey must be 32 bytes');
+  }
+  const entries = new Map<string, { iv: Buffer; tag: Buffer; cipher: Buffer }>();
+  let closed = false;
+
+  function validateVaultRef(s: Pick<Scope, 'network' | 'org' | 'account'>): string {
+    if (!s || !HEX64_RE.test(s.network) || !UUID_RE.test(s.org) || !/^[a-f0-9]{56}$/.test(s.account)) {
+      throw new GatewayFailure('INVALID', null, false);
+    }
+    return vaultId(s);
+  }
+
+  return {
+    registerKey(s, rawKey) {
+      if (closed) throw new GatewayFailure('UNKNOWN', null, true);
+      const v = validateVaultRef(s);
+      if (!(rawKey instanceof Uint8Array) || rawKey.byteLength < 32 || rawKey.byteLength > 128) {
+        throw new GatewayFailure('INVALID', null, false);
+      }
+      const iv = randomBytes(12);
+      const cipherObj = createCipheriv('aes-256-gcm', key, iv);
+      cipherObj.setAAD(Buffer.from(v, 'utf8'));
+      const encrypted = Buffer.concat([cipherObj.update(rawKey), cipherObj.final()]);
+      const tag = cipherObj.getAuthTag();
+      const prev = entries.get(v);
+      if (prev) {
+        prev.iv.fill(0);
+        prev.tag.fill(0);
+        prev.cipher.fill(0);
+      }
+      entries.set(v, { iv, tag, cipher: encrypted });
+    },
+
+    hasKey(s) {
+      if (closed) return false;
+      const v = validateVaultRef(s);
+      return entries.has(v);
+    },
+
+    revokeKey(s) {
+      const v = validateVaultRef(s);
+      const entry = entries.get(v);
+      if (!entry) return false;
+      entry.iv.fill(0);
+      entry.tag.fill(0);
+      entry.cipher.fill(0);
+      entries.delete(v);
+      return true;
+    },
+
+    async signWithKey<T>(
+      s: Pick<Scope, 'network' | 'org' | 'account'>,
+      fn: (keyBytes: Uint8Array) => Promise<T> | T
+    ): Promise<T> {
+      if (closed) throw new GatewayFailure('UNKNOWN', null, true);
+      const v = validateVaultRef(s);
+      const entry = entries.get(v);
+      if (!entry) {
+        throw new GatewayFailure('SCOPE', null, false);
+      }
+      const decipher = createDecipheriv('aes-256-gcm', key, entry.iv);
+      decipher.setAAD(Buffer.from(v, 'utf8'));
+      decipher.setAuthTag(entry.tag);
+      const raw = Buffer.concat([decipher.update(entry.cipher), decipher.final()]);
+      try {
+        return await fn(raw);
+      } finally {
+        raw.fill(0);
+      }
+    },
+
+    close() {
+      if (closed) return;
+      closed = true;
+      for (const entry of entries.values()) {
+        entry.iv.fill(0);
+        entry.tag.fill(0);
+        entry.cipher.fill(0);
+      }
+      entries.clear();
+      key.fill(0);
+    },
+  };
 }
 
 function mapPortFailure(err: unknown, fallback: FailureCode, op: string | null = null): GatewayFailure {
@@ -612,6 +1136,7 @@ export function createIsolatedSignerAdapter(options: IsolatedSignerOptions): Sig
   const maxNetworkFee = options.maxNetworkFee ?? 10_000_000n;
   const maxAttachment = options.maxAttachment ?? 10_000_000n;
   const maxCollateral = options.maxCollateral ?? 10_000_000n;
+  const busyVaults = new Set<string>();
 
   return {
     async sign(s: Scope, draft: Draft): Promise<Witness> {
@@ -624,7 +1149,15 @@ export function createIsolatedSignerAdapter(options: IsolatedSignerOptions): Sig
         throw new GatewayFailure('INVALID', null, false);
       }
 
+      if (options.expectedNetwork !== undefined && validScope.network !== options.expectedNetwork) {
+        throw new GatewayFailure('SCOPE', null, false);
+      }
+
       if (!HEX64_RE.test(draft.bodyHash) || !HEX_BYTES_RE.test(draft.bodyHex)) {
+        throw new GatewayFailure('INVALID', null, false);
+      }
+
+      if (options.verifyBodyHash && options.verifyBodyHash(draft.bodyHex) !== draft.bodyHash) {
         throw new GatewayFailure('INVALID', null, false);
       }
 
@@ -640,50 +1173,376 @@ export function createIsolatedSignerAdapter(options: IsolatedSignerOptions): Sig
       }
 
       const v = vaultId(validScope);
-      const handler = options.signers.get(v) ?? options.signers.get(validScope.account);
-      if (!handler) {
-        throw new GatewayFailure('SCOPE', null, false);
+      if (busyVaults.has(v)) {
+        throw new GatewayFailure('CONFLICT', null, true);
       }
+      busyVaults.add(v);
 
-      // If signers were keyed by account across vaults, reject if the map has an explicit different vault key.
-      if (!options.signers.has(v)) {
-        for (const key of options.signers.keys()) {
-          if (key.includes(':') && key.endsWith(`:${validScope.account}`) && key !== v) {
-            throw new GatewayFailure('SCOPE', null, false);
+      try {
+        if (options.verifyDraft) {
+          try {
+            await options.verifyDraft(validScope, draft);
+          } catch (err) {
+            throw mapPortFailure(err, 'POLICY', null);
           }
         }
-      }
 
-      let witness: Witness;
-      try {
-        witness = await handler(draft);
-      } catch (err) {
-        throw mapPortFailure(err, 'POLICY', null);
-      }
+        let witness: Witness;
+        if (options.custody && options.signWithKey) {
+          try {
+            witness = await options.custody.signWithKey(validScope, (keyBytes) =>
+              options.signWithKey!(validScope, keyBytes, draft)
+            );
+          } catch (err) {
+            throw mapPortFailure(err, 'POLICY', null);
+          }
+        } else if (options.signers) {
+          const handler = options.signers.get(v) ?? options.signers.get(validScope.account);
+          if (!handler) {
+            throw new GatewayFailure('SCOPE', null, false);
+          }
+          // If signers were keyed by account across vaults, reject if the map has an explicit different vault key.
+          if (!options.signers.has(v)) {
+            for (const key of options.signers.keys()) {
+              if (key.includes(':') && key.endsWith(`:${validScope.account}`) && key !== v) {
+                throw new GatewayFailure('SCOPE', null, false);
+              }
+            }
+          }
+          try {
+            witness = await handler(draft);
+          } catch (err) {
+            throw mapPortFailure(err, 'POLICY', null);
+          }
+        } else {
+          throw new GatewayFailure('SCOPE', null, false);
+        }
 
-      if (
-        !witness ||
-        typeof witness.bodyHash !== 'string' ||
-        witness.bodyHash !== draft.bodyHash ||
-        typeof witness.witnessSetHex !== 'string' ||
-        !HEX_BYTES_RE.test(witness.witnessSetHex)
-      ) {
-        throw new GatewayFailure('POLICY', null, false);
-      }
+        if (
+          !witness ||
+          typeof witness.bodyHash !== 'string' ||
+          witness.bodyHash !== draft.bodyHash ||
+          typeof witness.witnessSetHex !== 'string' ||
+          !HEX_BYTES_RE.test(witness.witnessSetHex)
+        ) {
+          throw new GatewayFailure('POLICY', null, false);
+        }
 
-      return {
-        bodyHash: witness.bodyHash,
-        witnessSetHex: witness.witnessSetHex,
-      };
+        return {
+          bodyHash: witness.bodyHash,
+          witnessSetHex: witness.witnessSetHex,
+        };
+      } finally {
+        busyVaults.delete(v);
+      }
     },
   };
+}
+
+export function defaultSignerIpcPath(dir: string, name = 'signer.sock'): string {
+  if (process.platform === 'win32') {
+    return `\\\\.\\pipe\\wp2-${sha256Hex(`${dir}:${name}`).slice(0, 24)}`;
+  }
+  return join(dir, name);
+}
+
+function readSocketFrames(socket: Socket, timeoutMs: number, maxFrameBytes = DEFAULT_IPC_FRAME_BYTES) {
+  let buffer = '';
+  let failure: Error | null = null;
+  let waiting: (() => void) | null = null;
+  const stop = (err: Error) => {
+    failure ??= err;
+    socket.destroy();
+    waiting?.();
+  };
+  const timer = setTimeout(() => stop(new GatewayFailure('UNKNOWN', null, true)), timeoutMs);
+  socket.setEncoding('utf8');
+  socket.on('data', (chunk: string) => {
+    buffer += chunk;
+    if (Buffer.byteLength(buffer, 'utf8') > maxFrameBytes + 1) {
+      stop(new GatewayFailure('INVALID', null, false));
+      return;
+    }
+    waiting?.();
+  });
+  socket.on('error', (err) => {
+    failure ??= err;
+    waiting?.();
+  });
+  socket.on('close', () => {
+    clearTimeout(timer);
+    failure ??= new GatewayFailure('UNKNOWN', null, true);
+    waiting?.();
+  });
+
+  return {
+    async read(): Promise<Record<string, unknown>> {
+      for (;;) {
+        const newline = buffer.indexOf('\n');
+        if (newline >= 0) {
+          const line = buffer.slice(0, newline);
+          buffer = buffer.slice(newline + 1);
+          const parsed = parseJsonStrict(line, maxFrameBytes, 16);
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            throw new GatewayFailure('INVALID', null, false);
+          }
+          return parsed as Record<string, unknown>;
+        }
+        if (failure) throw failure;
+        await new Promise<void>((resolve) => {
+          waiting = resolve;
+        });
+        waiting = null;
+      }
+    },
+    write(payload: unknown): void {
+      socket.write(`${JSON.stringify(payload)}\n`);
+    },
+    done(): void {
+      clearTimeout(timer);
+    },
+  };
+}
+
+function signIpcMac(secret: Buffer, direction: 'req' | 'res', nonce: string, payload: unknown): string {
+  return hmacSha256Hex(secret, `wp2-signer-${direction}`, `${nonce}\n${canonicalJson(payload)}`);
+}
+
+function verifyIpcMac(expectedHex: string, actual: unknown): boolean {
+  if (typeof actual !== 'string' || !HEX64_RE.test(actual)) {
+    return false;
+  }
+  const expectedBuf = Buffer.from(expectedHex, 'hex');
+  const actualBuf = Buffer.from(actual, 'hex');
+  return expectedBuf.length === actualBuf.length && timingSafeEqual(expectedBuf, actualBuf);
+}
+
+export type SignerIpcServerOptions = {
+  readonly socketPath: string;
+  readonly secret: Buffer;
+  readonly signer: SignerPort;
+  readonly timeoutMs?: number;
+  readonly socketMode?: 0o600 | 0o660;
+};
+
+export type SignerIpcHandle = {
+  readonly socketPath: string;
+  close(): Promise<void>;
+};
+
+export async function startSignerIpcServer(options: SignerIpcServerOptions): Promise<SignerIpcHandle> {
+  if (!Buffer.isBuffer(options.secret) || options.secret.length !== 32) {
+    throw new Error('IPC secret must be 32 bytes');
+  }
+  const isNamedPipe = process.platform === 'win32' && options.socketPath.startsWith('\\\\.\\pipe\\');
+  if (!isNamedPipe) {
+    const parent = statSync(dirname(options.socketPath));
+    if (typeof process.getuid === 'function') {
+      if ((parent.mode & 0o027) !== 0 || parent.uid !== process.getuid()) {
+        throw new Error('Signer socket directory must be private');
+      }
+    }
+    try {
+      const st = lstatSync(options.socketPath);
+      if (st.isSocket()) {
+        rmSync(options.socketPath, { force: true });
+      } else {
+        throw new Error('Signer socket path occupied by non-socket file');
+      }
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') {
+        throw err;
+      }
+    }
+  }
+
+  const openSockets = new Set<Socket>();
+  const timeoutMs = options.timeoutMs ?? 30_000;
+  const server = createNetServer((socket) => {
+    openSockets.add(socket);
+    socket.on('close', () => openSockets.delete(socket));
+    const channel = readSocketFrames(socket, timeoutMs);
+    const nonce = randomBytes(32).toString('hex');
+    channel.write({ v: 2, nonce });
+    void (async () => {
+      try {
+        const frame = await channel.read();
+        const { mac, ...request } = frame;
+        if (!verifyIpcMac(signIpcMac(options.secret, 'req', nonce, request), mac)) {
+          socket.destroy();
+          return;
+        }
+        let response: Record<string, unknown>;
+        try {
+          if (
+            Object.keys(request).length !== 4 ||
+            request.v !== 2 ||
+            request.method !== 'sign' ||
+            !request.scope ||
+            !request.draft ||
+            typeof request.draft !== 'object'
+          ) {
+            throw new GatewayFailure('POLICY', null, false);
+          }
+          const validScope = scopeCodec(request.scope);
+          const rawDraft = request.draft as Record<string, unknown>;
+          if (
+            Object.keys(rawDraft).length !== 3 ||
+            !Object.hasOwn(rawDraft, 'preview') ||
+            !Object.hasOwn(rawDraft, 'bodyHex') ||
+            !Object.hasOwn(rawDraft, 'bodyHash')
+          ) {
+            throw new GatewayFailure('INVALID', null, false);
+          }
+          const validDraft: Draft = {
+            preview: previewCodec(rawDraft.preview),
+            bodyHex: String(rawDraft.bodyHex),
+            bodyHash: String(rawDraft.bodyHash),
+          };
+          const witness = await options.signer.sign(validScope, validDraft);
+          response = { v: 2, ok: true, witness };
+        } catch (err) {
+          const failure = mapPortFailure(err, 'POLICY', null);
+          response = {
+            v: 2,
+            ok: false,
+            code: failure.code,
+            op: failure.op,
+            retryable: failure.retryable,
+          };
+        }
+        channel.write({ ...response, mac: signIpcMac(options.secret, 'res', nonce, response) });
+        socket.end();
+      } catch {
+        socket.destroy();
+      } finally {
+        channel.done();
+      }
+    })();
+  });
+  server.maxConnections = 16;
+
+  await new Promise<void>((resolve, reject) => {
+    const onError = (err: Error) => {
+      server.removeListener('listening', onListening);
+      reject(err);
+    };
+    const onListening = () => {
+      server.removeListener('error', onError);
+      resolve();
+    };
+    server.once('error', onError);
+    server.once('listening', onListening);
+    if (!isNamedPipe) {
+      const prevUmask = process.umask(0o177);
+      try {
+        server.listen(options.socketPath);
+      } finally {
+        process.umask(prevUmask);
+      }
+    } else {
+      server.listen(options.socketPath);
+    }
+  });
+  if (!isNamedPipe && typeof process.getuid === 'function') {
+    chmodSync(options.socketPath, options.socketMode ?? 0o600);
+  }
+
+  return {
+    socketPath: options.socketPath,
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.close(() => {
+          if (!isNamedPipe) {
+            rmSync(options.socketPath, { force: true });
+          }
+          resolve();
+        });
+        for (const s of openSockets) {
+          s.destroy();
+        }
+      }),
+  };
+}
+
+export function createSignerIpcClient(options: {
+  readonly socketPath: string;
+  readonly secret: Buffer;
+  readonly timeoutMs?: number;
+}): SignerPort {
+  if (!Buffer.isBuffer(options.secret) || options.secret.length !== 32) {
+    throw new Error('IPC secret must be 32 bytes');
+  }
+  const timeoutMs = options.timeoutMs ?? 30_000;
+
+  return {
+    async sign(s: Scope, draft: Draft): Promise<Witness> {
+      const validScope = scopeCodec(s);
+      const validDraft: Draft = {
+        preview: previewCodec(draft.preview),
+        bodyHex: draft.bodyHex,
+        bodyHash: draft.bodyHash,
+      };
+      if (!HEX64_RE.test(validDraft.bodyHash) || !HEX_BYTES_RE.test(validDraft.bodyHex)) {
+        throw new GatewayFailure('INVALID', null, false);
+      }
+
+      const socket = createConnection(options.socketPath);
+      const channel = readSocketFrames(socket, timeoutMs);
+      try {
+        const hello = await channel.read();
+        if (hello.v !== 2 || typeof hello.nonce !== 'string' || !HEX64_RE.test(hello.nonce)) {
+          throw new GatewayFailure('UNKNOWN', null, true);
+        }
+        const request = { v: 2, method: 'sign', scope: validScope, draft: validDraft };
+        channel.write({ ...request, mac: signIpcMac(options.secret, 'req', hello.nonce, request) });
+        const frame = await channel.read();
+        const { mac, ...response } = frame;
+        if (!verifyIpcMac(signIpcMac(options.secret, 'res', hello.nonce, response), mac)) {
+          throw new GatewayFailure('POLICY', null, false);
+        }
+        if (response.ok !== true) {
+          const code = isFailureCode(response.code) ? response.code : 'POLICY';
+          const op = typeof response.op === 'string' && UUID_RE.test(response.op) ? response.op : null;
+          throw new GatewayFailure(code, op, Boolean(response.retryable));
+        }
+        const w = response.witness as Record<string, unknown> | undefined;
+        if (
+          !w ||
+          typeof w !== 'object' ||
+          typeof w.bodyHash !== 'string' ||
+          w.bodyHash !== validDraft.bodyHash ||
+          typeof w.witnessSetHex !== 'string' ||
+          !HEX_BYTES_RE.test(w.witnessSetHex)
+        ) {
+          throw new GatewayFailure('POLICY', null, false);
+        }
+        return {
+          bodyHash: w.bodyHash,
+          witnessSetHex: w.witnessSetHex,
+        };
+      } catch (err) {
+        if (err instanceof GatewayFailure) throw err;
+        throw new GatewayFailure('UNKNOWN', null, true);
+      } finally {
+        channel.done();
+        socket.destroy();
+      }
+    },
+  };
+}
+
+function accountLockKey(v: string): string {
+  const parts = v.split(':');
+  return parts.length === 3 ? `${parts[0]}:${parts[2]}` : v;
 }
 
 class VaultFifoRouter {
   private readonly maxActive: number;
   private readonly activeVaults = new Set<string>();
-  private readonly queuedVaults: Array<{ readonly v: string; readonly run: () => void }> = [];
+  private readonly queuedVaults: Array<{ readonly v: string; readonly accKey: string; readonly run: () => void }> = [];
   private readonly vaultBusy = new Set<string>();
+  private readonly accountBusy = new Set<string>();
   private readonly drainWaiters: Array<() => void> = [];
   private closed = false;
 
@@ -705,6 +1564,7 @@ class VaultFifoRouter {
     if (this.closed) {
       throw new GatewayFailure('UNKNOWN', null, true);
     }
+    const accKey = accountLockKey(v);
 
     await new Promise<void>((resolve, reject) => {
       const attempt = () => {
@@ -714,13 +1574,18 @@ class VaultFifoRouter {
         }
         this.activeVaults.add(v);
         this.vaultBusy.add(v);
+        this.accountBusy.add(accKey);
         resolve();
       };
 
-      if (this.activeVaults.size < this.maxActive && !this.vaultBusy.has(v)) {
+      if (
+        this.activeVaults.size < this.maxActive &&
+        !this.vaultBusy.has(v) &&
+        !this.accountBusy.has(accKey)
+      ) {
         attempt();
       } else {
-        this.queuedVaults.push({ v, run: attempt });
+        this.queuedVaults.push({ v, accKey, run: attempt });
       }
     });
 
@@ -729,6 +1594,7 @@ class VaultFifoRouter {
     } finally {
       this.activeVaults.delete(v);
       this.vaultBusy.delete(v);
+      this.accountBusy.delete(accKey);
       this.pump();
       if (this.closed && this.activeVaults.size === 0) {
         while (this.drainWaiters.length > 0) {
@@ -741,7 +1607,9 @@ class VaultFifoRouter {
   private pump(): void {
     if (this.closed) return;
     while (this.activeVaults.size < this.maxActive && this.queuedVaults.length > 0) {
-      const nextIndex = this.queuedVaults.findIndex((item) => !this.vaultBusy.has(item.v));
+      const nextIndex = this.queuedVaults.findIndex(
+        (item) => !this.vaultBusy.has(item.v) && !this.accountBusy.has(item.accKey)
+      );
       if (nextIndex === -1) break;
       const [next] = this.queuedVaults.splice(nextIndex, 1);
       next.run();
@@ -769,15 +1637,30 @@ export function createGatewayV2(deps: GatewayV2Deps): GatewayV2 {
   const maxActiveVaults = Math.max(1, Math.min(4, deps.maxActiveVaults ?? 4));
   const minConfirmBlocks = Math.max(1, deps.minConfirmBlocks ?? 1);
   const requireRegisteredVault = deps.requireRegisteredVault ?? true;
+  const requireRegisteredCredential = deps.requireRegisteredCredential ?? false;
   const verifyPreviewDigest = deps.verifyPreviewDigest ?? false;
+  if (deps.strictPolicyRequired && !deps.policy && !deps.policyForVault) {
+    throw new Error('strictPolicyRequired requires deps.policy or deps.policyForVault');
+  }
+  if (deps.strictObserverRequired && !deps.independentObserver) {
+    throw new Error('strictObserverRequired requires deps.independentObserver');
+  }
   const sealingKey = Buffer.from(deps.sealingKey ?? randomBytes(32));
   if (sealingKey.length !== 32) {
     throw new Error('sealingKey must be 32 bytes');
   }
 
+  const selectVerb = deps.verbs?.select ?? 'wallet.select';
+  const balanceVerb = deps.verbs?.balance ?? 'wallet.balance';
+  const permissionsVerb = deps.verbs?.permissions ?? 'wallet.permissions';
+  const previewVerb = deps.verbs?.preview ?? 'wallet.preview';
   const executeVerb = deps.verbs?.execute ?? 'wallet.pay';
   const getVerb = deps.verbs?.get ?? 'wallet.status';
   const receiptVerb = deps.verbs?.receipt ?? 'wallet.receipt';
+
+  function resolvePolicyPort(s: Scope): Policy | null {
+    return deps.policyForVault?.(s) ?? deps.policy ?? null;
+  }
 
   const registryDb = new DatabaseSync(join(deps.dataDir, 'registry.sqlite'));
   const vaultDbs = new Map<string, DatabaseSync>();
@@ -808,6 +1691,7 @@ export function createGatewayV2(deps: GatewayV2Deps): GatewayV2 {
   try {
     configureSqlite(registryDb);
     applyMigration(registryDb, '001-registry-v2', REGISTRY_MIGRATION_V1);
+    applyMigrationStep(registryDb, 2, '002-registry-manifests-verbs-v2', REGISTRY_MIGRATION_V2);
   } catch (err) {
     closeDbSafe(registryDb);
     throw err;
@@ -1067,6 +1951,8 @@ export function createGatewayV2(deps: GatewayV2Deps): GatewayV2 {
       if (!activeValid) {
         throw new GatewayFailure('AUTH', null, false);
       }
+    } else if (requireRegisteredCredential) {
+      throw new GatewayFailure('AUTH', null, false);
     }
   }
 
@@ -1250,7 +2136,7 @@ export function createGatewayV2(deps: GatewayV2Deps): GatewayV2 {
     if (read.confidence === 'stale') {
       return terminatePreSign('failed', 'STALE');
     }
-    if (read.state.paused) {
+    if (read.state.paused || read.state.pending !== null) {
       return terminatePreSign('rejected', 'POLICY');
     }
 
@@ -1299,16 +2185,20 @@ export function createGatewayV2(deps: GatewayV2Deps): GatewayV2 {
     if (verifyPreviewDigest && draft.preview.digest !== digest) {
       return terminatePreSign('failed', 'STALE');
     }
+    if (deps.verifyDigest && !deps.verifyDigest(s, i, digest, draft.preview)) {
+      return terminatePreSign('rejected', 'POLICY');
+    }
 
     const debit = BigInt(draft.preview.q) + BigInt(draft.preview.fee);
     if (confirmed - otherReserved < debit) {
       return terminatePreSign('rejected', 'POLICY');
     }
 
-    if (deps.policy) {
+    const activePolicy = resolvePolicyPort(s);
+    if (activePolicy) {
       try {
         await withTimeout(
-          deps.policy.evaluate(
+          activePolicy.evaluate(
             read.state,
             {
               name: 'Pay',
@@ -1488,12 +2378,13 @@ export function createGatewayV2(deps: GatewayV2Deps): GatewayV2 {
       return tenantId(s);
     },
 
-    registerVault(s, initialStatus: VaultStatus = 'registered') {
+    registerVault(s, initialStatus: VaultStatus = 'registered', manifest?: VaultManifestInput) {
       assertOpen();
       const base = parseBaseVault(s);
       if (!Object.hasOwn(VAULT_TRANSITIONS, initialStatus)) {
         throw new GatewayFailure('INVALID', null, false);
       }
+      const checkedManifest = manifest !== undefined ? validateVaultManifestInput(manifest) : null;
       const nowMs = Number(clock());
       const rec = runTx(registryDb, () => {
         const conflict = registryDb
@@ -1510,6 +2401,19 @@ export function createGatewayV2(deps: GatewayV2Deps): GatewayV2 {
             'INSERT INTO vaults(v, network, org, account, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
           )
           .run(base.v, base.network, base.org, base.account, initialStatus, nowMs, nowMs);
+        if (checkedManifest) {
+          const fullManifest: VaultManifest = {
+            ...checkedManifest,
+            account: base.account,
+            network: base.network,
+            org: base.org,
+          };
+          registryDb
+            .prepare(
+              'INSERT INTO vault_manifests(v, network, org, account, manifest_json, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
+            )
+            .run(base.v, base.network, base.org, base.account, canonicalJson(fullManifest), nowMs);
+        }
         return registryDb.prepare('SELECT * FROM vaults WHERE v = ?').get(base.v) as Record<string, unknown>;
       });
       openVaultDb(base.v);
@@ -1574,7 +2478,106 @@ export function createGatewayV2(deps: GatewayV2Deps): GatewayV2 {
       return rows.map(mapVaultRecord);
     },
 
-    provisionCredential(s, credentialId, secretHash, expiryMs) {
+    setVaultManifest(s, manifest) {
+      assertOpen();
+      const base = parseBaseVault(s);
+      const checked = validateVaultManifestInput(manifest);
+      const fullManifest: VaultManifest = {
+        ...checked,
+        account: base.account,
+        network: base.network,
+        org: base.org,
+      };
+      const nowMs = Number(clock());
+      runTx(registryDb, () => {
+        const vault = registryDb.prepare('SELECT v FROM vaults WHERE v = ?').get(base.v) as { v: string } | undefined;
+        if (!vault) {
+          throw new GatewayFailure('ABSENT', null, false);
+        }
+        registryDb
+          .prepare(
+            `INSERT INTO vault_manifests(v, network, org, account, manifest_json, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?)
+             ON CONFLICT(v) DO UPDATE SET manifest_json = excluded.manifest_json, updated_at = excluded.updated_at`
+          )
+          .run(base.v, base.network, base.org, base.account, canonicalJson(fullManifest), nowMs);
+      });
+      emit('vault.manifest_updated', base.v, null, { version: fullManifest.version });
+      return fullManifest;
+    },
+
+    getVaultManifest(s) {
+      assertOpen();
+      const base = parseBaseVault(s);
+      const row = registryDb
+        .prepare('SELECT manifest_json FROM vault_manifests WHERE v = ?')
+        .get(base.v) as { manifest_json: string } | undefined;
+      if (!row) return null;
+      return JSON.parse(row.manifest_json) as VaultManifest;
+    },
+
+    selectVaults(tenant, options) {
+      assertOpen();
+      if (!tenant || !HEX64_RE.test(tenant.network) || !UUID_RE.test(tenant.org)) {
+        throw new GatewayFailure('INVALID', null, false);
+      }
+      if (options?.account !== undefined && !/^[a-f0-9]{56}$/.test(options.account)) {
+        throw new GatewayFailure('INVALID', null, false);
+      }
+      if (options?.afterAccount !== undefined && !/^[a-f0-9]{56}$/.test(options.afterAccount)) {
+        throw new GatewayFailure('INVALID', null, false);
+      }
+      const limit = options?.limit ?? 50;
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+        throw new GatewayFailure('INVALID', null, false);
+      }
+
+      const rows = options?.account
+        ? (registryDb
+            .prepare(
+              `SELECT m.manifest_json, m.account
+               FROM vault_manifests m
+               JOIN vaults v ON v.v = m.v
+               WHERE m.network = ? AND m.org = ? AND m.account = ? AND v.status NOT IN ('revoked','retired')
+                 AND (? IS NULL OR m.account > ?)
+               ORDER BY m.account ASC
+               LIMIT ?`
+            )
+            .all(
+              tenant.network,
+              tenant.org,
+              options.account,
+              options.afterAccount ?? null,
+              options.afterAccount ?? null,
+              limit + 1
+            ) as Array<{ manifest_json: string; account: string }>)
+        : (registryDb
+            .prepare(
+              `SELECT m.manifest_json, m.account
+               FROM vault_manifests m
+               JOIN vaults v ON v.v = m.v
+               WHERE m.network = ? AND m.org = ? AND v.status NOT IN ('revoked','retired')
+                 AND (? IS NULL OR m.account > ?)
+               ORDER BY m.account ASC
+               LIMIT ?`
+            )
+            .all(
+              tenant.network,
+              tenant.org,
+              options?.afterAccount ?? null,
+              options?.afterAccount ?? null,
+              limit + 1
+            ) as Array<{ manifest_json: string; account: string }>);
+
+      const hasMore = rows.length > limit;
+      const sliced = hasMore ? rows.slice(0, limit) : rows;
+      return {
+        items: sliced.map((r) => JSON.parse(r.manifest_json) as VaultManifest),
+        nextAccount: hasMore ? sliced[sliced.length - 1].account : null,
+      };
+    },
+
+    provisionCredential(s, credentialId, secretHash, expiryMs, verbs) {
       assertOpen();
       const valid = parseScopeChecked(s);
       const v = vaultId(valid);
@@ -1586,6 +2589,7 @@ export function createGatewayV2(deps: GatewayV2Deps): GatewayV2 {
       } catch {
         throw new GatewayFailure('INVALID', null, false);
       }
+      const normalizedVerbs = normalizeVerbList(verbs);
       const nowMs = Number(clock());
       const row = runTx(registryDb, () => {
         const vault = registryDb.prepare('SELECT status FROM vaults WHERE v = ?').get(v) as
@@ -1608,12 +2612,133 @@ export function createGatewayV2(deps: GatewayV2Deps): GatewayV2 {
             "INSERT INTO credentials(v, principal, id, key_hash, status, expiry_ms, revoked_at, created_at, updated_at) VALUES (?, ?, ?, ?, 'active', ?, NULL, ?, ?)"
           )
           .run(v, valid.principal, credentialId, secretHash, expiryMs, nowMs, nowMs);
+        if (normalizedVerbs !== null) {
+          registryDb
+            .prepare('INSERT INTO credential_verbs(v, principal, id, verbs_json) VALUES (?, ?, ?, ?)')
+            .run(v, valid.principal, credentialId, JSON.stringify(normalizedVerbs));
+        }
         return registryDb
           .prepare('SELECT * FROM credentials WHERE v = ? AND principal = ? AND id = ?')
           .get(v, valid.principal, credentialId) as Record<string, unknown>;
       });
       emit('credential.provisioned', v, null, { principal: valid.principal, id: credentialId });
       return mapCredentialRecord(row);
+    },
+
+    issueBearerToken(s, expiryMs, options) {
+      assertOpen();
+      const valid = parseScopeChecked(s);
+      const credId = options?.credentialId ?? randomUUID();
+      if (!UUID_RE.test(credId)) {
+        throw new GatewayFailure('INVALID', null, false);
+      }
+      try {
+        amountCodec(expiryMs);
+      } catch {
+        throw new GatewayFailure('INVALID', null, false);
+      }
+      if (BigInt(expiryMs) <= clock()) {
+        throw new GatewayFailure('INVALID', null, false);
+      }
+      const token = `wp2.${credId}.${randomBytes(32).toString('base64url')}`;
+      const secretHash = options?.pepper
+        ? hmacSha256Hex(options.pepper, 'agent-credential', token)
+        : sha256Hex(token);
+      const record = this.provisionCredential(valid, credId, secretHash, expiryMs, options?.verbs);
+      return {
+        credentialId: credId,
+        token,
+        expiryMs,
+        record,
+      };
+    },
+
+    authenticateBearer(authorizationHeader, target, pepper) {
+      assertOpen();
+      if (!target || !HEX64_RE.test(target.network) || !UUID_RE.test(target.org)) {
+        throw new GatewayFailure('INVALID', null, false);
+      }
+      if (target.account !== undefined && !/^[a-f0-9]{56}$/.test(target.account)) {
+        throw new GatewayFailure('INVALID', null, false);
+      }
+      const reqVerb = target.verb !== undefined ? normalizeWalletVerbStrict(target.verb) : null;
+      const match =
+        typeof authorizationHeader === 'string' ? CREDENTIAL_BEARER_RE.exec(authorizationHeader) : null;
+      if (!match) {
+        throw new GatewayFailure('AUTH', null, false);
+      }
+      const fullToken = match[1];
+      const credId = match[2];
+      const presentedHash = pepper
+        ? hmacSha256Hex(pepper, 'agent-credential', fullToken)
+        : sha256Hex(fullToken);
+
+      const row = registryDb
+        .prepare(
+          `SELECT c.v, c.principal, c.id, c.key_hash, c.status, c.expiry_ms, c.revoked_at,
+                  v.network, v.org, v.account, v.status AS vault_status
+           FROM credentials c
+           JOIN vaults v ON v.v = c.v
+           WHERE c.id = ?`
+        )
+        .get(credId) as
+        | {
+            v: string;
+            principal: string;
+            id: string;
+            key_hash: string;
+            status: CredentialStatus;
+            expiry_ms: string;
+            revoked_at: number | null;
+            network: string;
+            org: string;
+            account: string;
+            vault_status: VaultStatus;
+          }
+        | undefined;
+
+      const expectedHex = row && HEX64_RE.test(row.key_hash) ? row.key_hash : '0'.repeat(64);
+      const expectedBuf = Buffer.from(expectedHex, 'hex');
+      const actualBuf = Buffer.from(presentedHash, 'hex');
+      const hashOk = expectedBuf.length === actualBuf.length && timingSafeEqual(expectedBuf, actualBuf);
+
+      if (
+        !row ||
+        !hashOk ||
+        row.status !== 'active' ||
+        row.revoked_at !== null ||
+        BigInt(row.expiry_ms) <= clock() ||
+        row.vault_status === 'revoked' ||
+        row.vault_status === 'retired'
+      ) {
+        throw new GatewayFailure('AUTH', null, false);
+      }
+
+      if (row.network !== target.network || row.org !== target.org) {
+        throw new GatewayFailure('SCOPE', null, false);
+      }
+      if (target.account !== undefined && row.account !== target.account) {
+        throw new GatewayFailure('SCOPE', null, false);
+      }
+
+      const verbRow = registryDb
+        .prepare('SELECT verbs_json FROM credential_verbs WHERE v = ? AND principal = ? AND id = ?')
+        .get(row.v, row.principal, row.id) as { verbs_json: string } | undefined;
+      const verbs = verbRow ? (JSON.parse(verbRow.verbs_json) as string[]) : [...WALLET_VERBS_V2];
+      if (reqVerb !== null && !verbs.includes(reqVerb)) {
+        throw new GatewayFailure('SCOPE', null, false);
+      }
+
+      return {
+        scope: {
+          network: row.network,
+          org: row.org,
+          account: row.account,
+          principal: row.principal,
+        },
+        credentialId: row.id,
+        verbs,
+      };
     },
 
     rotateCredential(s, oldCredentialId, newCredentialId, newSecretHash, newExpiryMs) {
@@ -1649,6 +2774,14 @@ export function createGatewayV2(deps: GatewayV2Deps): GatewayV2 {
             "INSERT INTO credentials(v, principal, id, key_hash, status, expiry_ms, revoked_at, created_at, updated_at) VALUES (?, ?, ?, ?, 'active', ?, NULL, ?, ?)"
           )
           .run(v, valid.principal, newCredentialId, newSecretHash, newExpiryMs, nowMs, nowMs);
+        const oldVerbs = registryDb
+          .prepare('SELECT verbs_json FROM credential_verbs WHERE v = ? AND principal = ? AND id = ?')
+          .get(v, valid.principal, oldCredentialId) as { verbs_json: string } | undefined;
+        if (oldVerbs) {
+          registryDb
+            .prepare('INSERT INTO credential_verbs(v, principal, id, verbs_json) VALUES (?, ?, ?, ?)')
+            .run(v, valid.principal, newCredentialId, oldVerbs.verbs_json);
+        }
         const expired = registryDb
           .prepare('SELECT * FROM credentials WHERE v = ? AND principal = ? AND id = ?')
           .get(v, valid.principal, oldCredentialId) as Record<string, unknown>;
@@ -1894,6 +3027,215 @@ export function createGatewayV2(deps: GatewayV2Deps): GatewayV2 {
       });
     },
 
+    receiptById(s, receiptId) {
+      return trackCall(async () => {
+        const validScope = parseScopeChecked(s);
+        if (typeof receiptId !== 'string' || !UUID_RE.test(receiptId)) {
+          throw new GatewayFailure('INVALID', null, false);
+        }
+        checkTenantVaultAndCredential(validScope, 'read');
+        await authorizeOrg(validScope, receiptVerb);
+        assertOpen();
+
+        const v = vaultId(validScope);
+        const db = openVaultDb(v);
+        const recRow = db
+          .prepare(
+            'SELECT r.data, r.op, o.principal FROM receipt r JOIN operation o ON o.op = r.op AND o.v = r.v WHERE r.v = ? AND r.id = ?'
+          )
+          .get(v, receiptId) as { data: string; op: string; principal: string } | undefined;
+        if (!recRow) {
+          const opRow = db
+            .prepare('SELECT op, principal, resolved FROM operation WHERE op = ? AND v = ?')
+            .get(receiptId, v) as { op: string; principal: string; resolved: number } | undefined;
+          if (opRow) {
+            if (opRow.principal !== validScope.principal) {
+              throw new GatewayFailure('SCOPE', opRow.op, false);
+            }
+            throw new GatewayFailure('CONFLICT', opRow.op, opRow.resolved === 0);
+          }
+          throw new GatewayFailure('ABSENT', null, false);
+        }
+        if (recRow.principal !== validScope.principal) {
+          throw new GatewayFailure('SCOPE', recRow.op, false);
+        }
+        return receiptCodec(JSON.parse(recRow.data));
+      });
+    },
+
+    balanceSnapshot(s) {
+      return trackCall(async () => {
+        const validScope = parseScopeChecked(s);
+        checkTenantVaultAndCredential(validScope, 'read');
+        await authorizeOrg(validScope, balanceVerb);
+        assertOpen();
+
+        const read = await withTimeout(deps.engine.read(validScope), portTimeoutMs);
+        assertOpen();
+        const v = vaultId(validScope);
+        const db = openVaultDb(v);
+        const available: AssetAmount[] = [];
+        const reserved: AssetAmount[] = [];
+        const seenAssets = new Set<string>();
+
+        for (const bal of read.state.balances) {
+          const aKey = canonicalAssetKey(bal.asset);
+          seenAssets.add(aKey);
+          const conf = BigInt(bal.principal);
+          const res = sumActiveReservations(db, v, aKey);
+          const avail = conf > res ? conf - res : 0n;
+          available.push({ asset: bal.asset, q: amountCodec(avail.toString()) });
+          reserved.push({ asset: bal.asset, q: amountCodec(res.toString()) });
+        }
+
+        const extraResRows = db
+          .prepare('SELECT asset, q FROM reservation WHERE v = ? AND active = 1')
+          .all(v) as Array<{ asset: string; q: string }>;
+        for (const r of extraResRows) {
+          if (seenAssets.has(r.asset) || available.length >= 4) continue;
+          seenAssets.add(r.asset);
+          const sep = r.asset.indexOf(':');
+          const assetObj = assetCodec({
+            policy: sep >= 0 ? r.asset.slice(0, sep) : '',
+            name: sep >= 0 ? r.asset.slice(sep + 1) : '',
+          });
+          const resTotal = sumActiveReservations(db, v, r.asset);
+          available.push({ asset: assetObj, q: '0' });
+          reserved.push({ asset: assetObj, q: amountCodec(resTotal.toString()) });
+        }
+
+        return {
+          data: {
+            state: read.state,
+            available,
+            reserved,
+          },
+          point: read.point,
+          confidence: read.confidence,
+        };
+      });
+    },
+
+    permissionsSnapshot(s) {
+      return trackCall(async () => {
+        const validScope = parseScopeChecked(s);
+        checkTenantVaultAndCredential(validScope, 'read');
+        const authGrant = await authorizeOrg(validScope, permissionsVerb);
+        assertOpen();
+
+        const read = await withTimeout(deps.engine.read(validScope), portTimeoutMs);
+        assertOpen();
+        const matchedGrant =
+          read.state.grants.find((g) => g.id === authGrant.id) ??
+          read.state.grants.find((g) => g.active) ??
+          authGrant ??
+          null;
+        const combinedRules = [...(matchedGrant?.rules ?? []), ...read.state.settings.vaultRules].slice(0, 4);
+        return {
+          data: {
+            grant: matchedGrant,
+            rules: combinedRules,
+          },
+          point: read.point,
+          confidence: read.confidence,
+        };
+      });
+    },
+
+    previewIntent(s, i) {
+      return trackCall(async () => {
+        const validScope = parseScopeChecked(s);
+        let validIntent: Intent;
+        try {
+          validIntent = intentCodec(i);
+        } catch {
+          throw new GatewayFailure('INVALID', null, false);
+        }
+        checkTenantVaultAndCredential(validScope, 'write');
+        const grant = await authorizeOrg(validScope, previewVerb);
+        assertOpen();
+
+        const v = vaultId(validScope);
+        const db = openVaultDb(v);
+        const aKey = canonicalAssetKey(validIntent.asset);
+
+        const read = await withTimeout(deps.engine.read(validScope), portTimeoutMs);
+        if (read.confidence === 'stale') {
+          throw new GatewayFailure('STALE', null, true);
+        }
+        if (read.state.paused || read.state.pending !== null) {
+          throw new GatewayFailure('POLICY', null, false);
+        }
+
+        const draft = await withTimeout(deps.engine.build(read, validIntent), portTimeoutMs);
+        let validPreview: Preview;
+        try {
+          validPreview = previewCodec(draft.preview);
+        } catch {
+          throw new GatewayFailure('POLICY', null, false);
+        }
+        if (validPreview.ref !== read.ref || validPreview.q !== validIntent.q) {
+          throw new GatewayFailure('STALE', null, true);
+        }
+        if (BigInt(validPreview.upper) <= clock()) {
+          throw new GatewayFailure('STALE', null, true);
+        }
+
+        const confirmed = confirmedAssetPrincipal(read, validIntent.asset);
+        const reserved = sumActiveReservations(db, v, aKey);
+        const debit = BigInt(validPreview.q) + BigInt(validPreview.fee);
+        if (confirmed - reserved < debit) {
+          throw new GatewayFailure('POLICY', null, false);
+        }
+
+        const activePolicy = resolvePolicyPort(validScope);
+        if (activePolicy) {
+          try {
+            await withTimeout(
+              activePolicy.evaluate(
+                read.state,
+                {
+                  name: 'Pay',
+                  grant: grant.id,
+                  merchant: validIntent.merchant,
+                  asset: validIntent.asset,
+                  q: validIntent.q,
+                  intent: hashIntent(validIntent),
+                },
+                String(clock()),
+                validPreview.upper
+              ),
+              portTimeoutMs
+            );
+          } catch (err) {
+            throw mapPortFailure(err, 'POLICY', null);
+          }
+        }
+
+        return validPreview;
+      });
+    },
+
+    async healthStatus() {
+      if (closed) {
+        return { ok: false, ready: false, reason: 'closing', router: router.stats() };
+      }
+      if (!deps.readinessCheck) {
+        return { ok: true, ready: true, router: router.stats() };
+      }
+      try {
+        const res = await withTimeout(deps.readinessCheck(), portTimeoutMs);
+        return {
+          ok: res.ready,
+          ready: res.ready,
+          ...(res.reason ? { reason: res.reason } : {}),
+          router: router.stats(),
+        };
+      } catch {
+        return { ok: false, ready: false, reason: 'readiness_unavailable', router: router.stats() };
+      }
+    },
+
     inspectVault(s) {
       assertOpen();
       const base = parseBaseVault(s);
@@ -2099,7 +3441,8 @@ export function createGatewayV2(deps: GatewayV2Deps): GatewayV2 {
               if (
                 (txPoint === null) !== (indPoint === null) ||
                 (txPoint && indPoint && txPoint.block !== indPoint.block) ||
-                indRead.confidence !== currentRead.confidence
+                indRead.confidence !== currentRead.confidence ||
+                (txPoint !== null && currentRead.confidence === 'confirmed' && indRead.ref !== currentRead.ref)
               ) {
                 const trQuarantine = transitionOp(
                   db,
@@ -2339,6 +3682,701 @@ export function createGatewayV2(deps: GatewayV2Deps): GatewayV2 {
         sealingKey.fill(0);
       })();
       return closePromise;
+    },
+  };
+}
+
+export function createRegistryAuthPort(gateway: GatewayV2, pepper?: Uint8Array): CallerAuthPort {
+  return {
+    async authenticate(input) {
+      return gateway.authenticateBearer(
+        input.authorization,
+        {
+          network: input.network,
+          org: input.org,
+          account: input.account,
+          verb: input.verb,
+        },
+        pepper
+      );
+    },
+  };
+}
+
+export type GatewayHttpServerOptions = {
+  readonly gateway: GatewayV2;
+  readonly auth?: CallerAuthPort;
+  readonly tokenPepper?: Uint8Array;
+  readonly cursorKey?: Uint8Array;
+  readonly vaultDirectory?: VaultDirectoryPort;
+  readonly maxBodyBytes?: number;
+  readonly requestTimeoutMs?: number;
+  readonly headersTimeoutMs?: number;
+  readonly allowedHosts?: readonly string[];
+  readonly allowOriginHeader?: boolean;
+  readonly requireIdempotencyKeyHeader?: boolean;
+  readonly clock?: () => bigint;
+  readonly onEvent?: (evt: SafeLogEvent) => void;
+};
+
+export type GatewayHttpHandle = {
+  readonly server: HttpServer;
+  readonly host: string;
+  readonly port: number;
+  readonly url: string;
+  close(): Promise<void>;
+};
+
+export type GatewayHttpServer = {
+  readonly server: HttpServer;
+  listen(port?: number, host?: string): Promise<GatewayHttpHandle>;
+  close(): Promise<void>;
+};
+
+const SENSITIVE_HTTP_HEADERS = new Set([
+  'authorization',
+  'idempotency-key',
+  'host',
+  'origin',
+  'content-type',
+  'content-length',
+]);
+
+function checkNoDuplicateHttpHeaders(req: IncomingMessage): void {
+  const seen = new Set<string>();
+  for (let i = 0; i < req.rawHeaders.length; i += 2) {
+    const name = req.rawHeaders[i].toLowerCase();
+    if (!SENSITIVE_HTTP_HEADERS.has(name)) continue;
+    if (seen.has(name)) {
+      throw new GatewayFailure('INVALID', null, false);
+    }
+    seen.add(name);
+  }
+}
+
+async function readBoundedJsonBody(req: IncomingMessage, maxBytes: number): Promise<unknown> {
+  const ct = req.headers['content-type'];
+  if (typeof ct !== 'string' || !/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(ct)) {
+    throw new GatewayFailure('INVALID', null, false);
+  }
+  const declaredLen = req.headers['content-length'];
+  if (typeof declaredLen === 'string') {
+    if (!/^(0|[1-9][0-9]*)$/.test(declaredLen) || Number(declaredLen) > maxBytes) {
+      throw new GatewayFailure('INVALID', null, false);
+    }
+  }
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of req) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += buf.byteLength;
+    if (total > maxBytes) {
+      throw new GatewayFailure('INVALID', null, false);
+    }
+    chunks.push(buf);
+  }
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
+  } catch {
+    throw new GatewayFailure('INVALID', null, false);
+  }
+  return parseJsonStrict(text, maxBytes, 32);
+}
+
+function encodeVaultCursor(
+  cursorKey: Uint8Array,
+  network: string,
+  org: string,
+  boundAccount: string | undefined,
+  lastAccount: string
+): string {
+  const body = canonicalJson({
+    account: boundAccount ?? null,
+    collection: 'vaults',
+    last: lastAccount,
+    network,
+    org,
+  });
+  const payload = Buffer.from(body, 'utf8').toString('base64url');
+  const sig = hmacSha256Base64Url(cursorKey, 'wp2-cursor', payload);
+  return `${payload}.${sig}`;
+}
+
+function decodeVaultCursor(
+  cursorKey: Uint8Array,
+  cursor: string,
+  network: string,
+  org: string,
+  boundAccount: string | undefined
+): string {
+  if (!CURSOR_TOKEN_RE.test(cursor)) {
+    throw new GatewayFailure('INVALID', null, false);
+  }
+  const dot = cursor.indexOf('.');
+  if (dot <= 0 || dot === cursor.length - 1 || cursor.indexOf('.', dot + 1) !== -1) {
+    throw new GatewayFailure('INVALID', null, false);
+  }
+  const payload = cursor.slice(0, dot);
+  const sig = cursor.slice(dot + 1);
+  const expectedSig = hmacSha256Base64Url(cursorKey, 'wp2-cursor', payload);
+  const sigBuf = Buffer.from(sig, 'utf8');
+  const expectedBuf = Buffer.from(expectedSig, 'utf8');
+  if (sigBuf.length !== expectedBuf.length || !timingSafeEqual(sigBuf, expectedBuf)) {
+    throw new GatewayFailure('INVALID', null, false);
+  }
+  let parsed: unknown;
+  try {
+    parsed = parseJsonStrict(Buffer.from(payload, 'base64url').toString('utf8'), 4096, 8);
+  } catch {
+    throw new GatewayFailure('INVALID', null, false);
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new GatewayFailure('INVALID', null, false);
+  }
+  const obj = parsed as Record<string, unknown>;
+  if (obj.collection !== 'vaults') {
+    throw new GatewayFailure('INVALID', null, false);
+  }
+  if (obj.network !== network || obj.org !== org) {
+    throw new GatewayFailure('SCOPE', null, false);
+  }
+  if ((obj.account ?? null) !== (boundAccount ?? null)) {
+    throw new GatewayFailure('SCOPE', null, false);
+  }
+  if (typeof obj.last !== 'string' || !/^[a-f0-9]{56}$/.test(obj.last)) {
+    throw new GatewayFailure('INVALID', null, false);
+  }
+  return obj.last;
+}
+
+function parseQueryStrict(rawUrl: string): Record<string, string> {
+  const qIdx = rawUrl.indexOf('?');
+  if (qIdx === -1) return {};
+  const params = new URLSearchParams(rawUrl.slice(qIdx + 1));
+  const out: Record<string, string> = {};
+  for (const [k, v] of params.entries()) {
+    if (Object.hasOwn(out, k) || FORBIDDEN_JSON_KEYS.has(k)) {
+      throw new GatewayFailure('INVALID', null, false);
+    }
+    out[k] = v;
+  }
+  return out;
+}
+
+function writeJsonResponse(
+  res: ServerResponse,
+  status: number,
+  body: unknown,
+  extraHeaders: Record<string, string> = {}
+): void {
+  const serialized = JSON.stringify(body);
+  const bytes = Buffer.from(serialized, 'utf8');
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'content-length': String(bytes.byteLength),
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+    'content-security-policy': "default-src 'none'",
+    ...extraHeaders,
+  });
+  res.end(bytes);
+}
+
+export function createGatewayHttpServer(options: GatewayHttpServerOptions): GatewayHttpServer {
+  const gateway = options.gateway;
+  const auth: CallerAuthPort = options.auth ?? createRegistryAuthPort(gateway, options.tokenPepper);
+  const cursorKey = Buffer.from(options.cursorKey ?? randomBytes(32));
+  if (cursorKey.length !== 32) {
+    throw new Error('cursorKey must be 32 bytes');
+  }
+  const maxBodyBytes = options.maxBodyBytes ?? 65_536;
+  const clock = options.clock ?? (() => BigInt(Date.now()));
+  const allowOriginHeader = options.allowOriginHeader ?? false;
+  const requireIdempotencyKeyHeader = options.requireIdempotencyKeyHeader ?? false;
+  const allowedHosts = options.allowedHosts ? new Set(options.allowedHosts) : null;
+  let boundPort = 0;
+  let closing = false;
+  let closed = false;
+  const activeRequests = new Set<Promise<void>>();
+
+  function emitHttpEvent(event: string, v: string | null, op: string | null, detail: unknown): void {
+    if (!options.onEvent) return;
+    options.onEvent({
+      atMs: Number(clock()),
+      event,
+      v,
+      op,
+      detail: redactSecrets(detail),
+    });
+  }
+
+  function assertAllowedHost(hostHeader: unknown): void {
+    if (typeof hostHeader !== 'string' || hostHeader.length === 0) {
+      throw new GatewayFailure('SCOPE', null, false);
+    }
+    if (allowedHosts && allowedHosts.has(hostHeader)) {
+      return;
+    }
+    if (
+      boundPort > 0 &&
+      (hostHeader === `127.0.0.1:${boundPort}` ||
+        hostHeader === `localhost:${boundPort}` ||
+        hostHeader === `[::1]:${boundPort}`)
+    ) {
+      return;
+    }
+    throw new GatewayFailure('SCOPE', null, false);
+  }
+
+  async function authenticateScope(input: {
+    readonly authorization: string | undefined;
+    readonly network: string;
+    readonly org: string;
+    readonly account?: string;
+    readonly verb: WalletVerbV2;
+  }): Promise<{ readonly caller: AuthenticatedCaller; readonly scope: Scope | null }> {
+    const caller = await auth.authenticate({
+      authorization: input.authorization,
+      network: input.network,
+      org: input.org,
+      account: input.account,
+      verb: `wallet.${input.verb}`,
+    });
+    if (!caller || !caller.scope) {
+      throw new GatewayFailure('AUTH', null, false);
+    }
+    if (caller.scope.network !== input.network || caller.scope.org !== input.org) {
+      throw new GatewayFailure('SCOPE', null, false);
+    }
+    if (
+      input.account !== undefined &&
+      caller.scope.account !== undefined &&
+      caller.scope.account !== input.account
+    ) {
+      throw new GatewayFailure('SCOPE', null, false);
+    }
+    if (caller.verbs !== undefined) {
+      const normalized = new Set(caller.verbs.map((v) => (v.startsWith('wallet.') ? v.slice(7) : v)));
+      if (!normalized.has(input.verb)) {
+        throw new GatewayFailure('SCOPE', null, false);
+      }
+    }
+    if (!UUID_RE.test(caller.scope.principal)) {
+      throw new GatewayFailure('AUTH', null, false);
+    }
+    const scopeOut =
+      input.account !== undefined
+        ? scopeCodec({
+            network: caller.scope.network,
+            org: caller.scope.org,
+            account: input.account,
+            principal: caller.scope.principal,
+          })
+        : null;
+    return { caller, scope: scopeOut };
+  }
+
+  async function routeRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    if (closing || closed) {
+      writeJsonResponse(res, 503, new GatewayFailure('UNKNOWN', null, true).toJSON(), { connection: 'close' });
+      return;
+    }
+
+    assertAllowedHost(req.headers.host);
+    checkNoDuplicateHttpHeaders(req);
+
+    const rawUrl = req.url ?? '/';
+    const qIdx = rawUrl.indexOf('?');
+    const rawPath = qIdx === -1 ? rawUrl : rawUrl.slice(0, qIdx);
+    if (rawPath.includes('%') || rawPath.includes('\\') || rawPath.includes('..') || rawPath.includes('//')) {
+      throw new GatewayFailure('INVALID', null, false);
+    }
+
+    const method = (req.method ?? 'GET').toUpperCase();
+    const query = parseQueryStrict(rawUrl);
+
+    if (method === 'GET' && (rawPath === '/health' || rawPath === '/healthz')) {
+      if (Object.keys(query).length > 0) {
+        throw new GatewayFailure('INVALID', null, false);
+      }
+      const health = await gateway.healthStatus();
+      writeJsonResponse(res, health.ok ? 200 : 503, redactSecrets(health));
+      return;
+    }
+
+    if (!allowOriginHeader && req.headers.origin !== undefined) {
+      throw new GatewayFailure('SCOPE', null, false);
+    }
+
+    if (!rawPath.startsWith('/v2/')) {
+      throw new GatewayFailure('ABSENT', null, false);
+    }
+
+    const segments = rawPath.slice(1).split('/');
+    // Expect /v2/{network}/orgs/{org}/vaults...
+    if (segments.length < 5 || segments[0] !== 'v2' || segments[2] !== 'orgs' || segments[4] !== 'vaults') {
+      throw new GatewayFailure('ABSENT', null, false);
+    }
+
+    const network = segments[1];
+    const org = segments[3];
+    if (!HEX64_RE.test(network) || !UUID_RE.test(org)) {
+      throw new GatewayFailure('INVALID', null, false);
+    }
+    const authHeader = typeof req.headers.authorization === 'string' ? req.headers.authorization : undefined;
+
+    // Collection: GET /v2/{network}/orgs/{org}/vaults
+    if (segments.length === 5) {
+      if (method !== 'GET') {
+        throw new GatewayFailure('ABSENT', null, false);
+      }
+      for (const k of Object.keys(query)) {
+        if (k !== 'after' && k !== 'limit') {
+          throw new GatewayFailure('INVALID', null, false);
+        }
+      }
+      const { caller } = await authenticateScope({
+        authorization: authHeader,
+        network,
+        org,
+        verb: 'select',
+      });
+      let limit = 50;
+      if (query.limit !== undefined) {
+        if (!/^[1-9][0-9]{0,2}$/.test(query.limit)) {
+          throw new GatewayFailure('INVALID', null, false);
+        }
+        limit = Number(query.limit);
+        if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+          throw new GatewayFailure('INVALID', null, false);
+        }
+      }
+      const afterAccount =
+        query.after !== undefined
+          ? decodeVaultCursor(cursorKey, query.after, network, org, caller.scope.account)
+          : undefined;
+
+      if (options.vaultDirectory) {
+        const dirPage = await options.vaultDirectory.selectVaults({
+          network,
+          org,
+          account: caller.scope.account,
+          after: query.after,
+          limit,
+        });
+        writeJsonResponse(res, 200, dirPage);
+        return;
+      }
+
+      const page = gateway.selectVaults(
+        { network, org },
+        {
+          account: caller.scope.account,
+          afterAccount,
+          limit,
+        }
+      );
+      const next =
+        page.nextAccount !== null
+          ? encodeVaultCursor(cursorKey, network, org, caller.scope.account, page.nextAccount)
+          : null;
+      writeJsonResponse(res, 200, { items: page.items, next });
+      return;
+    }
+
+    const account = segments[5];
+    if (!/^[a-f0-9]{56}$/.test(account)) {
+      throw new GatewayFailure('INVALID', null, false);
+    }
+
+    if (Object.keys(query).length > 0) {
+      throw new GatewayFailure('INVALID', null, false);
+    }
+
+    // GET /v2/{network}/orgs/{org}/vaults/{account}/balance
+    if (segments.length === 7 && segments[6] === 'balance' && method === 'GET') {
+      const { scope } = await authenticateScope({
+        authorization: authHeader,
+        network,
+        org,
+        account,
+        verb: 'balance',
+      });
+      const snap = await gateway.balanceSnapshot(scope!);
+      writeJsonResponse(res, 200, snap);
+      return;
+    }
+
+    // GET /v2/{network}/orgs/{org}/vaults/{account}/permissions
+    if (segments.length === 7 && segments[6] === 'permissions' && method === 'GET') {
+      const { scope } = await authenticateScope({
+        authorization: authHeader,
+        network,
+        org,
+        account,
+        verb: 'permissions',
+      });
+      const perms = await gateway.permissionsSnapshot(scope!);
+      writeJsonResponse(res, 200, perms);
+      return;
+    }
+
+    // POST /v2/{network}/orgs/{org}/vaults/{account}/preview
+    if (segments.length === 7 && segments[6] === 'preview' && method === 'POST') {
+      const { scope } = await authenticateScope({
+        authorization: authHeader,
+        network,
+        org,
+        account,
+        verb: 'preview',
+      });
+      const rawBody = await readBoundedJsonBody(req, maxBodyBytes);
+      let validIntent: Intent;
+      try {
+        validIntent = intentCodec(rawBody);
+      } catch {
+        throw new GatewayFailure('INVALID', null, false);
+      }
+      const prev = await gateway.previewIntent(scope!, validIntent);
+      writeJsonResponse(res, 200, prev);
+      return;
+    }
+
+    // POST /v2/{network}/orgs/{org}/vaults/{account}/operations
+    if (segments.length === 7 && segments[6] === 'operations' && method === 'POST') {
+      const { scope } = await authenticateScope({
+        authorization: authHeader,
+        network,
+        org,
+        account,
+        verb: 'pay',
+      });
+      const rawBody = await readBoundedJsonBody(req, maxBodyBytes);
+      if (
+        !rawBody ||
+        typeof rawBody !== 'object' ||
+        Object.getPrototypeOf(rawBody) !== Object.prototype
+      ) {
+        throw new GatewayFailure('INVALID', null, false);
+      }
+      const obj = rawBody as Record<string, unknown>;
+      if (
+        Object.keys(obj).length !== 2 ||
+        !Object.hasOwn(obj, 'intent') ||
+        !Object.hasOwn(obj, 'digest') ||
+        typeof obj.digest !== 'string' ||
+        !HEX64_RE.test(obj.digest)
+      ) {
+        throw new GatewayFailure('INVALID', null, false);
+      }
+      let validIntent: Intent;
+      try {
+        validIntent = intentCodec(obj.intent);
+      } catch {
+        throw new GatewayFailure('INVALID', null, false);
+      }
+      const idemHeader = req.headers['idempotency-key'];
+      if (idemHeader !== undefined) {
+        if (typeof idemHeader !== 'string' || !UUID_RE.test(idemHeader) || idemHeader !== validIntent.key) {
+          throw new GatewayFailure('INVALID', null, false);
+        }
+      } else if (requireIdempotencyKeyHeader) {
+        throw new GatewayFailure('INVALID', null, false);
+      }
+
+      const op = await gateway.execute(scope!, validIntent, obj.digest);
+      emitHttpEvent('http.pay', gateway.vaultKey(scope!), op.id, { status: op.status });
+      writeJsonResponse(res, op.status === 'confirmed' ? 200 : 202, op);
+      return;
+    }
+
+    // GET /v2/{network}/orgs/{org}/vaults/{account}/operations/{opId}
+    if (segments.length === 8 && segments[6] === 'operations' && method === 'GET') {
+      const opId = segments[7];
+      if (!UUID_RE.test(opId)) {
+        throw new GatewayFailure('INVALID', null, false);
+      }
+      const { scope } = await authenticateScope({
+        authorization: authHeader,
+        network,
+        org,
+        account,
+        verb: 'status',
+      });
+      const op = await gateway.get(scope!, opId);
+      writeJsonResponse(res, 200, op);
+      return;
+    }
+
+    // GET /v2/{network}/orgs/{org}/vaults/{account}/operations/{opId}/receipt
+    if (segments.length === 9 && segments[6] === 'operations' && segments[8] === 'receipt' && method === 'GET') {
+      const opId = segments[7];
+      if (!UUID_RE.test(opId)) {
+        throw new GatewayFailure('INVALID', null, false);
+      }
+      const { scope } = await authenticateScope({
+        authorization: authHeader,
+        network,
+        org,
+        account,
+        verb: 'receipt',
+      });
+      const rec = await gateway.receipt(scope!, opId);
+      writeJsonResponse(res, 200, rec);
+      return;
+    }
+
+    // GET /v2/{network}/orgs/{org}/vaults/{account}/receipts/{receiptId}
+    if (segments.length === 8 && segments[6] === 'receipts' && method === 'GET') {
+      const receiptId = segments[7];
+      if (!UUID_RE.test(receiptId)) {
+        throw new GatewayFailure('INVALID', null, false);
+      }
+      const { scope } = await authenticateScope({
+        authorization: authHeader,
+        network,
+        org,
+        account,
+        verb: 'receipt',
+      });
+      const rec = await gateway.receiptById(scope!, receiptId);
+      writeJsonResponse(res, 200, rec);
+      return;
+    }
+
+    throw new GatewayFailure('ABSENT', null, false);
+  }
+
+  const server = createHttpServer((req: IncomingMessage, res: ServerResponse) => {
+    const p = routeRequest(req, res).catch((err) => {
+      const failure =
+        err instanceof GatewayFailure ? err : new GatewayFailure('UNKNOWN', null, true);
+      emitHttpEvent('http.error', null, failure.op, {
+        code: failure.code,
+        retryable: failure.retryable,
+      });
+      if (res.headersSent) {
+        res.destroy();
+        return;
+      }
+      writeJsonResponse(
+        res,
+        FAILURE_STATUS[failure.code],
+        failure.toJSON(),
+        req.complete ? {} : { connection: 'close' }
+      );
+    });
+    activeRequests.add(p);
+    void p.finally(() => {
+      activeRequests.delete(p);
+    });
+  });
+
+  server.headersTimeout = options.headersTimeoutMs ?? 5_000;
+  server.requestTimeout = options.requestTimeoutMs ?? 15_000;
+  server.maxHeadersCount = 64;
+
+  const close = async (): Promise<void> => {
+    if (closed) return;
+    closing = true;
+    if (typeof server.closeIdleConnections === 'function') {
+      server.closeIdleConnections();
+    }
+    await Promise.allSettled(Array.from(activeRequests));
+    closed = true;
+    if (server.listening) {
+      await new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        if (typeof server.closeAllConnections === 'function') {
+          server.closeAllConnections();
+        }
+      });
+    }
+    cursorKey.fill(0);
+  };
+
+  return {
+    server,
+
+    async listen(port = 0, host = '127.0.0.1'): Promise<GatewayHttpHandle> {
+      if (closing || closed) {
+        throw new GatewayFailure('UNKNOWN', null, true);
+      }
+      await new Promise<void>((resolve, reject) => {
+        const onErr = (err: Error) => {
+          server.removeListener('listening', onListen);
+          reject(err);
+        };
+        const onListen = () => {
+          server.removeListener('error', onErr);
+          resolve();
+        };
+        server.once('error', onErr);
+        server.once('listening', onListen);
+        server.listen(port, host);
+      });
+      const addr = server.address() as AddressInfo;
+      boundPort = addr.port;
+      const resolvedHost = addr.address === '::' ? '127.0.0.1' : addr.address;
+      return {
+        server,
+        host: resolvedHost,
+        port: addr.port,
+        url: `http://${resolvedHost}:${addr.port}`,
+        close,
+      };
+    },
+
+    close,
+  };
+}
+
+export type GatewayRuntimeV2Options = GatewayV2Deps & {
+  readonly http?: Omit<GatewayHttpServerOptions, 'gateway'>;
+  readonly port?: number;
+  readonly host?: string;
+  readonly signerIpc?: SignerIpcHandle;
+  readonly custody?: SealedKeyCustody;
+};
+
+export type GatewayRuntimeV2 = {
+  readonly gateway: GatewayV2;
+  readonly http: GatewayHttpHandle;
+  close(): Promise<void>;
+};
+
+export async function createGatewayRuntimeV2(options: GatewayRuntimeV2Options): Promise<GatewayRuntimeV2> {
+  const { http: httpOpts, port = 0, host = '127.0.0.1', signerIpc, custody, ...gatewayDeps } = options;
+  const gateway = createGatewayV2(gatewayDeps);
+  const httpServer = createGatewayHttpServer({
+    gateway,
+    ...(httpOpts ?? {}),
+  });
+  let handle: GatewayHttpHandle;
+  try {
+    handle = await httpServer.listen(port, host);
+  } catch (err) {
+    await httpServer.close().catch(() => {});
+    await gateway.close().catch(() => {});
+    if (signerIpc) await signerIpc.close().catch(() => {});
+    custody?.close();
+    throw err;
+  }
+
+  let runtimeClosed = false;
+  return {
+    gateway,
+    http: handle,
+    async close() {
+      if (runtimeClosed) return;
+      runtimeClosed = true;
+      await handle.close();
+      await gateway.close();
+      if (signerIpc) {
+        await signerIpc.close();
+      }
+      custody?.close();
     },
   };
 }
