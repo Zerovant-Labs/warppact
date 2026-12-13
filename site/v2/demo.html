@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Read-only static Preprod synthetic replay demo for WarpPact V2 with zero signing endpoints or private keys.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>Read-Only Hosted Replay Demo - WarpPact V2</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="demo-replay.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <header class="site-nav-bar">
+    <div class="container nav-inner">
+      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span>WarpPact V2</a>
+      <nav class="top-nav" aria-label="Primary site navigation">
+        <ul>
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="plans.html">Plans</a></li>
+          <li><a href="quickstart.html">Quickstart</a></li>
+          <li><a href="showcase.html">Showcase</a></li>
+          <li><a href="demo.html" aria-current="page">Replay Demo</a></li>
+          <li><a href="costs-and-demand.html">Costs &amp; Demand</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1" class="container">
+    <div class="replay-watermark" role="region" aria-label="Replay Demo Watermark">
+      READ-ONLY REPLAY DEMO - PREPROD SYNTHETIC FIXTURE TRACE - NO LIVE SIGNING OR NETWORK ENDPOINTS
+    </div>
+
+    <h1 tabindex="-1">Static Hosted Replay Demo</h1>
+    <p class="lead">Step through a recorded six-step Preprod-mode synthetic WarpPact V2 lifecycle trace. This public static site executes offline in your browser (CSP <code>connect-src 'none'</code>) with zero private keys, zero wallet connectors, and zero signing endpoints.</p>
+
+    <section class="panel" aria-labelledby="demo-controls-h">
+      <div class="panel-head">
+        <h2 id="demo-controls-h">Trace Playback</h2>
+        <span class="badge warn">Synthetic Trace (Marker 575032)</span>
+      </div>
+      <div class="actions">
+        <button type="button" class="btn secondary" id="replay-prev">Previous step</button>
+        <button type="button" class="btn" id="replay-next">Next step</button>
+        <button type="button" class="btn secondary" id="replay-reset">Reset replay</button>
+      </div>
+      <div class="step-tabs" role="group" aria-label="Jump to replay step">
+        <button type="button" class="step-btn" data-step="1" aria-pressed="true">1. Create &amp; Fund</button>
+        <button type="button" class="step-btn" data-step="2" aria-pressed="false">2. Grant Policy</button>
+        <button type="button" class="step-btn" data-step="3" aria-pressed="false">3. Preview</button>
+        <button type="button" class="step-btn" data-step="4" aria-pressed="false">4. Pay &amp; Deliver</button>
+        <button type="button" class="step-btn" data-step="5" aria-pressed="false">5. Policy Denial</button>
+        <button type="button" class="step-btn" data-step="6" aria-pressed="false">6. Gateway-Off Exit</button>
+      </div>
+      <div id="replay-stage" class="panel" aria-live="polite">
+        <p>Step 1 of 6: Owner creates and funds vault (100.000000 ADA principal, 5.000000 ADA reserve).</p>
+      </div>
+      <noscript>
+        <p>JavaScript is disabled. Inspect the full static trace in <a href="assets/replay-trace.json">assets/replay-trace.json</a>.</p>
+      </noscript>
+    </section>
+
+    <section class="panel" aria-labelledby="demo-timeline-h">
+      <h2 id="demo-timeline-h">Recorded Lifecycle Sequence &amp; V1 Isolation</h2>
+      <p class="muted">Synthetic V2 trace demonstrates V2 marker <code>575032</code> and 3-parameter initialization (<code>genesis32</code>, <code>seed</code>, <code>initialOwnersHash32</code>), kept strictly separate from legacy V1 accounts (<code>E07-D</code> and <code>E02-P</code>, marker <code>5750</code>). Full fixture file: <a href="assets/replay-trace.json">assets/replay-trace.json</a>. Live Preprod x402 facilitator settlement currently reports <code>INCOMPLETE</code> (<code>x402Available: false</code>) when <code>WARPPACT_FACILITATOR_URL</code> is unset, falling back to direct ADA settlement.</p>
+      <ol>
+        <li><strong>Create &amp; Fund Vault:</strong> Owner establishes marker 575032 script UTxO with 100.000000 ADA principal and 5.000000 ADA reserve.</li>
+        <li><strong>Grant Restricted Policy:</strong> 25.000000 ADA lifetime budget, 5.000000 ADA single cap, 25 bps opt-in settlement fee.</li>
+        <li><strong>Agent Preview:</strong> Agent computes canonical RFC 8785 digest and debit of 2.005000 ADA (2.000000 ADA + 0.005000 ADA fee).</li>
+        <li><strong>Confirmed x402 Purchase:</strong> Operation confirms after 3 canonical blocks and receipt records delivered resource hash.</li>
+        <li><strong>Policy Denial:</strong> Attempted 6.000000 ADA spend is rejected cleanly with <code>422 POLICY</code> without modifying balances.</li>
+        <li><strong>Gateway-Off Recovery:</strong> Owner revokes grant on chain and constructs offline <code>Close</code> envelope with zero gateway dependency.</li>
+      </ol>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>Read-only static demo site. Zero signing capability.</span>
+      <span><a href="index.html">Overview</a> | <a href="plans.html">Plans</a> | <a href="quickstart.html">Quickstart</a> | <a href="costs-and-demand.html">Costs &amp; Demand</a></span>
+    </div>
+  </footer>
+</body>
+</html>

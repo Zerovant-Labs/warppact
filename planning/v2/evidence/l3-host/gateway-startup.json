@@ -1,0 +1,7 @@
+{
+  "command": "node off-chain/gateway/src/v2/main.ts",
+  "exitCode": 1,
+  "stdout": "",
+  "stderr": "{\"name\":\"GatewayFailure\",\"message\":\"Invalid request payload\",\"code\":\"INVALID\"}\n(node:14505) ExperimentalWarning: SQLite is an experimental feature and might change at any time\n(Use `node --trace-warnings ...` to show where the warning was created)\n",
+  "transactionsSubmitted": []
+}

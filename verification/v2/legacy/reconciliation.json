@@ -1,0 +1,622 @@
+{
+  "schemaVersion": "1.0.0",
+  "gate": "M01B",
+  "requirementIds": [
+    "C-FIX-12",
+    "C-FIX-15",
+    "C-FIX-16",
+    "C-FIX-17",
+    "C-FIX-18",
+    "C-GAP-23",
+    "C-V2-02"
+  ],
+  "wave1BaseCommit": "2aeec01d11beef40c4f956f2c38a408cb3c63c13",
+  "submittedV1Anchor": {
+    "g0Commit": "17559462a85b7fcbdba5f9c8489b6e06626edd64",
+    "reviewedBaselineCommit": "15b614c3478c6ee9a43939b6d1fa7a4e444f582d",
+    "reviewedCandidateTree": "6c026e00bb976a16e1ec257477c9bc869a57760d",
+    "developReleaseCommit": "2d7cf99f87367ba044761a038c53afd94f2a313b",
+    "developReleasePr": "#85",
+    "mainReleaseCommit": "78c204ce7cb679c16e2fcbf78b260cc6dc554024",
+    "mainReleasePr": "#87",
+    "releaseTree": "7f63ab25e6b6cec59b0e747db23ba40377311319",
+    "v2FoundationBase": "feedcaf25232e6d0b8cbe89048947c40f79c8aa5",
+    "v2M00bAcceptanceCommit": "2ea50778cd9b0f698b13253de4fa9c6156d0d25f",
+    "v2Wave1AcceptanceCommit": "2aeec01d11beef40c4f956f2c38a408cb3c63c13",
+    "sourceVerificationRef": "planning/v2/01-SOURCE-VERIFICATION.md",
+    "approvalRecordRef": "planning/v2/decisions/M00-approval.md",
+    "ledgerRef": "planning/v2/integration-ledger.md",
+    "frozenV1Paths": [
+      "release",
+      "blueprint/warppact-v1.json",
+      "blueprint/vectors-v1.json",
+      "on-chain/validators/account.ak",
+      "on-chain/lib/warppact",
+      "shared/v1"
+    ]
+  },
+  "manifestSeparation": {
+    "e07dManifestPath": "release/preprod/manifest-v1.json",
+    "e07dManifestSha256": "3284048e4f3b18c55e8119329aa3dfffa909312da05b4c26dfdbb5cee91eb17c",
+    "e07dAccountId": "preprod:0a58a5167aa073ddc95e619a546a18ea98754eeeb115de63cb6ea8c3.5750",
+    "e07dScriptHash": "0a58a5167aa073ddc95e619a546a18ea98754eeeb115de63cb6ea8c3",
+    "e07dMarker": "5750",
+    "e07dParameterNames": [
+      "ownerKeyHash",
+      "seedRef"
+    ],
+    "e02pAccountId": "preprod:34e38b24a09e7665458d89b346f8b6504f2218a0ad6f69747996cc3a.5750",
+    "e02pScriptHash": "34e38b24a09e7665458d89b346f8b6504f2218a0ad6f69747996cc3a",
+    "e02pInReleaseManifestV1": false,
+    "v2RegistryPath": "blueprint/v2/registry.json",
+    "v2Marker": "575032",
+    "v2ParameterNames": [
+      "genesis32",
+      "seed",
+      "initialOwnersHash32"
+    ],
+    "v2ReleaseDir": "release/v2",
+    "v2CoreValidatorPath": "on-chain/validators/v2/core.ak"
+  },
+  "runtimeReachability": {
+    "v1Targets": [
+      {
+        "packageDir": "off-chain/engine",
+        "packageJson": "off-chain/engine/package.json",
+        "runtimeFiles": [
+          "off-chain/engine/src/blockfrost.ts",
+          "off-chain/engine/src/account.ts"
+        ],
+        "status": "UNREACHABLE_ISOLATED",
+        "excludedPackages": [
+          "@meshsdk/core",
+          "@meshsdk/provider",
+          "@utxorpc/sdk",
+          "@connectrpc/connect-node",
+          "undici",
+          "@fastify/busboy"
+        ],
+        "requiredPatterns": [
+          {
+            "file": "off-chain/engine/src/blockfrost.ts",
+            "pattern": "typeof globalThis.fetch"
+          }
+        ]
+      },
+      {
+        "packageDir": "off-chain/commerce",
+        "packageJson": "off-chain/commerce/package.json",
+        "runtimeFiles": [
+          "off-chain/commerce/src/profile.ts",
+          "off-chain/commerce/src/facilitator.ts"
+        ],
+        "status": "REACHABLE_MITIGATED_BOUNDED_INPUTS",
+        "reachableCluster": "x402-nested-zod",
+        "excludedPackages": [
+          "@meshsdk/core",
+          "@meshsdk/provider",
+          "@utxorpc/sdk",
+          "@connectrpc/connect-node",
+          "undici",
+          "@fastify/busboy",
+          "@hono/node-server",
+          "@modelcontextprotocol/sdk",
+          "vitest",
+          "vite",
+          "esbuild"
+        ],
+        "requiredPatterns": [
+          {
+            "file": "off-chain/commerce/src/profile.ts",
+            "pattern": "MAX_REQUIRED_HEADER = 16384"
+          },
+          {
+            "file": "off-chain/commerce/src/profile.ts",
+            "pattern": "closedObject"
+          },
+          {
+            "file": "off-chain/commerce/src/facilitator.ts",
+            "pattern": "bytes.length>32768"
+          }
+        ]
+      },
+      {
+        "packageDir": "off-chain/sdk",
+        "packageJson": "off-chain/sdk/package.json",
+        "runtimeFiles": [
+          "off-chain/sdk/src/stdio-server.ts"
+        ],
+        "status": "UNREACHABLE_STDIO_ONLY",
+        "excludedPackages": [
+          "hono",
+          "@hono/node-server",
+          "express",
+          "cors",
+          "jose",
+          "@meshsdk/core",
+          "@meshsdk/provider",
+          "@utxorpc/sdk",
+          "@connectrpc/connect-node",
+          "undici",
+          "@fastify/busboy"
+        ],
+        "requiredPatterns": [
+          {
+            "file": "off-chain/sdk/src/stdio-server.ts",
+            "pattern": "StdioServerTransport"
+          }
+        ]
+      }
+    ],
+    "v2Wave1Targets": [
+      {
+        "targetDir": "off-chain/commerce/src/v2",
+        "status": "REACHABLE_MITIGATED_BOUNDED_INPUTS_GATED_M07",
+        "reachableClusters": [
+          "x402-nested-zod"
+        ],
+        "unreachableClusters": [
+          "mesh-utxorpc-undici",
+          "mcp-sdk-hono",
+          "vitest-vite-esbuild-dev"
+        ],
+        "allowedExternalImports": [
+          "@x402/core/schemas",
+          "@x402/cardano/exact/client",
+          "@x402/cardano"
+        ],
+        "forbiddenPackages": [
+          "@meshsdk/core",
+          "@meshsdk/provider",
+          "@utxorpc/sdk",
+          "@connectrpc/connect-node",
+          "undici",
+          "@fastify/busboy",
+          "@hono/node-server",
+          "hono",
+          "@modelcontextprotocol/sdk",
+          "vitest",
+          "vite",
+          "vite-node",
+          "tinypool",
+          "@vitest/mocker",
+          "esbuild"
+        ],
+        "requiredPatterns": [
+          {
+            "file": "off-chain/commerce/src/v2/codec.ts",
+            "pattern": "MAX_REQUIRED_HEADER = 16384"
+          },
+          {
+            "file": "off-chain/commerce/src/v2/codec.ts",
+            "pattern": "MAX_SIGNATURE_HEADER = 65536"
+          },
+          {
+            "file": "off-chain/commerce/src/v2/codec.ts",
+            "pattern": "MAX_TX_BYTES = 32768"
+          },
+          {
+            "file": "off-chain/commerce/src/v2/codec.ts",
+            "pattern": "parseJsonStrict"
+          },
+          {
+            "file": "off-chain/commerce/src/v2/codec.ts",
+            "pattern": "closedObject"
+          }
+        ],
+        "v2Gate": "M07",
+        "disposition": "Nested zod 3.25.76 under @x402/core is bounded ahead of safeParse by decodeBase64Json, parseJsonStrict(depth=32), closedObject, and 16KiB/32KiB/64KiB limits; evaluate >=2.34.0 upgrade at M07B."
+      },
+      {
+        "targetDir": "off-chain/sdk/src/v2",
+        "status": "UNREACHABLE_STDIO_AND_AGNOSTIC_REMOTE_HANDLER_GATED_M13",
+        "reachableClusters": [],
+        "stdioScopedPackages": [
+          "@modelcontextprotocol/sdk"
+        ],
+        "unreachableClusters": [
+          "mesh-utxorpc-undici",
+          "x402-nested-zod",
+          "vitest-vite-esbuild-dev"
+        ],
+        "allowedExternalImports": [
+          "@warppact/contracts-v2",
+          "@modelcontextprotocol/sdk/server/index.js",
+          "@modelcontextprotocol/sdk/server/stdio.js",
+          "@modelcontextprotocol/sdk/types.js"
+        ],
+        "forbiddenPackages": [
+          "@hono/node-server",
+          "hono",
+          "express",
+          "cors",
+          "jose",
+          "@meshsdk/core",
+          "@meshsdk/provider",
+          "@utxorpc/sdk",
+          "@connectrpc/connect-node",
+          "undici",
+          "@fastify/busboy",
+          "@x402/cardano",
+          "@x402/core",
+          "zod",
+          "vitest",
+          "vite",
+          "vite-node",
+          "tinypool",
+          "@vitest/mocker",
+          "esbuild"
+        ],
+        "requiredPatterns": [
+          {
+            "file": "off-chain/sdk/src/v2/mcp.ts",
+            "pattern": "StdioServerTransport"
+          },
+          {
+            "file": "off-chain/sdk/src/v2/mcp.ts",
+            "pattern": "capabilities: { tools: {} }"
+          },
+          {
+            "file": "off-chain/sdk/src/v2/remote-mcp.ts",
+            "pattern": "MAX_REMOTE_TOKEN_TTL_SECONDS = 900"
+          }
+        ],
+        "v2Gate": "M13",
+        "disposition": "mcp.ts uses stdio-only transport with tools capability only; remote-mcp.ts exports transport-agnostic request/response handlers without @hono/node-server or MCP HTTP/SSE transports. Upgrade @modelcontextprotocol/sdk >= 1.32.2 and @hono/node-server >= 2.1.3 before enabling /v2/mcp HTTP at M13B."
+      },
+      {
+        "targetDir": "off-chain/gateway/src/v2",
+        "status": "UNREACHABLE_NODE_BUILTINS_ONLY",
+        "reachableClusters": [],
+        "unreachableClusters": [
+          "mesh-utxorpc-undici",
+          "mcp-sdk-hono",
+          "x402-nested-zod",
+          "vitest-vite-esbuild-dev"
+        ],
+        "allowedExternalImports": [
+          "@warppact/contracts-v2"
+        ],
+        "forbiddenPackages": [
+          "@warppact/commerce",
+          "@meshsdk/core",
+          "@meshsdk/provider",
+          "@utxorpc/sdk",
+          "@connectrpc/connect-node",
+          "undici",
+          "@fastify/busboy",
+          "@hono/node-server",
+          "hono",
+          "@modelcontextprotocol/sdk",
+          "@x402/cardano",
+          "@x402/core",
+          "zod",
+          "vitest",
+          "vite",
+          "vite-node",
+          "tinypool",
+          "@vitest/mocker",
+          "esbuild"
+        ],
+        "requiredPatterns": [
+          {
+            "file": "off-chain/gateway/src/v2/index.ts",
+            "pattern": "node:sqlite"
+          },
+          {
+            "file": "off-chain/gateway/src/v2/index.ts",
+            "pattern": "export function redactSecrets"
+          }
+        ],
+        "v2Gate": "M05",
+        "disposition": "Uses only node:* built-ins and @warppact/contracts-v2; commerce adapter stays dependency-injected (FIX-09)."
+      },
+      {
+        "targetDir": "off-chain/org/src/base",
+        "status": "UNREACHABLE_NODE_BUILTINS_ONLY",
+        "reachableClusters": [],
+        "unreachableClusters": [
+          "mesh-utxorpc-undici",
+          "mcp-sdk-hono",
+          "x402-nested-zod",
+          "vitest-vite-esbuild-dev"
+        ],
+        "allowedExternalImports": [
+          "@warppact/contracts-v2"
+        ],
+        "forbiddenPackages": [
+          "@meshsdk/core",
+          "@meshsdk/provider",
+          "@utxorpc/sdk",
+          "@connectrpc/connect-node",
+          "undici",
+          "@fastify/busboy",
+          "@hono/node-server",
+          "hono",
+          "@modelcontextprotocol/sdk",
+          "@x402/cardano",
+          "@x402/core",
+          "zod",
+          "vitest",
+          "vite",
+          "vite-node",
+          "tinypool",
+          "@vitest/mocker",
+          "esbuild"
+        ],
+        "requiredPatterns": [
+          {
+            "file": "off-chain/org/src/base/sqlite-driver.ts",
+            "pattern": "node:sqlite"
+          },
+          {
+            "file": "off-chain/org/src/base/rbac.ts",
+            "pattern": "export async function authorizeMember"
+          }
+        ],
+        "v2Gate": "M08",
+        "disposition": "Uses only node:* built-ins and @warppact/contracts-v2; zero third-party npm dependencies reached."
+      }
+    ]
+  },
+  "e01V2NuanceResolutions": [
+    {
+      "id": "NOTE-SET-CEILING-BOUNDS",
+      "deferredRef": "7de6c11:planning/progress/E01.md:309",
+      "v1ValidatorFile": "on-chain/validators/account.ak",
+      "v1LibraryFile": "on-chain/lib/warppact/transition.ak",
+      "v1Predicate": "when current.ceiling is { None -> True Some(ceiling) -> limit <= ceiling }",
+      "v2ValidatorFile": "on-chain/validators/v2/core.ak",
+      "v2ResolutionFiles": [
+        "on-chain/lib/v2/core/transition.ak",
+        "on-chain/lib/v2/policy/eval.ak"
+      ],
+      "v2RequiredChecks": [
+        {
+          "file": "on-chain/lib/v2/policy/eval.ak",
+          "snippets": [
+            "if require_finite_grant {",
+            "r.single != None && r.total != None",
+            "pub fn check_configure(",
+            "max_int(0, t - life_spent)"
+          ]
+        },
+        {
+          "file": "on-chain/lib/v2/core/transition.ak",
+          "snippets": [
+            "pub fn validate_configure(",
+            "is_well_formed_grants(grants)?"
+          ]
+        }
+      ],
+      "v2TestNames": [
+        {
+          "file": "on-chain/lib/v2/policy/eval.test.ak",
+          "testName": "c_wp_06_configure_preserves_counters_freezes_windows_and_tombstones"
+        },
+        {
+          "file": "on-chain/lib/v2/core/core.test.ak",
+          "testName": "c_wp_01_create_fund_configure_withdraw_sweep_allocate_close_ok"
+        }
+      ],
+      "resolutionSummary": "V2 replaces V1 Set/Revoke with Configure(settings, grants, paused) plus counter preservation and version bump; active grants require finite single and total ceilings, reductions saturate remaining at 0 via max_int(0, t - life_spent), windows and merchants freeze, and revoked grants remain tombstoned."
+    },
+    {
+      "id": "NOTE-VERIFYSET-REDEEMER-EXACTNESS",
+      "deferredRef": "7de6c11:planning/progress/E01.md:313",
+      "v1ValidatorFile": "on-chain/validators/account.ak",
+      "v1ResolutionFile": "verification/E02/owner-keyfile.mjs",
+      "v1ResolutionCommit": "d24c6daff51ad818ed1cf2be5c0cb3a5ab333a99",
+      "v2ValidatorFile": "on-chain/validators/v2/core.ak",
+      "v2ResolutionFiles": [
+        "on-chain/lib/v2/core/transition.ak",
+        "on-chain/lib/v2/core/identity.ak",
+        "on-chain/lib/v2/core/index.ts",
+        "on-chain/lib/v2/policy/eval.ak"
+      ],
+      "v2RequiredChecks": [
+        {
+          "file": "on-chain/validators/v2/core.ak",
+          "snippets": [
+            "envelope: SpendEnvelope,",
+            "transition.validate_spend(genesis32, datum, envelope, own_ref, tx)"
+          ]
+        },
+        {
+          "file": "on-chain/lib/v2/core/transition.ak",
+          "snippets": [
+            "envelope.ref == own_ref,",
+            "envelope.version == current.version,",
+            "envelope.nonce == current.nonce,"
+          ]
+        },
+        {
+          "file": "on-chain/lib/v2/core/identity.ak",
+          "snippets": [
+            "expect env: SpendEnvelope = raw_redeemer",
+            "(env.action == Close)?"
+          ]
+        },
+        {
+          "file": "on-chain/lib/v2/core/index.ts",
+          "snippets": [
+            "export function encodeEnvelope(input: Envelope): string",
+            "export function decodeEnvelope(cborHex: string): Envelope"
+          ]
+        },
+        {
+          "file": "on-chain/lib/v2/policy/eval.ak",
+          "snippets": [
+            "pub fn validate_continuation(",
+            "env.version == prev.version,",
+            "env.nonce == prev.nonce,"
+          ]
+        }
+      ],
+      "v2TestNames": [
+        {
+          "file": "on-chain/lib/v2/core/core.test.ak",
+          "testName": "c_v2_04_cbor_golden_parity"
+        },
+        {
+          "file": "on-chain/lib/v2/policy/eval.test.ak",
+          "testName": "c_inv_04_and_c_wp_14_continuation_and_approval"
+        }
+      ],
+      "resolutionSummary": "V2 binds every spend transition through SpendEnvelope(ref, version, nonce, reserve_increase, action) on-chain and provides strict CBOR encodeEnvelope/decodeEnvelope codecs off-chain, eliminating unvalidated redeemer-tag assumptions."
+    },
+    {
+      "id": "NOTE-PAY-VALIDITY-UPPER-BOUNDS",
+      "deferredRef": "2c9601f:verification/E01/G1-VALIDATOR-EVIDENCE.md:114-125",
+      "v1ValidatorFile": "on-chain/validators/account.ak",
+      "v1LibraryFile": "on-chain/lib/warppact/transition.ak",
+      "v1Predicate": "IntervalBound { bound_type: Finite(upper), is_inclusive: True } -> upper < expiry_ms",
+      "v2ValidatorFile": "on-chain/validators/v2/core.ak",
+      "v2ResolutionFiles": [
+        "on-chain/lib/v2/core/transition.ak",
+        "on-chain/lib/v2/policy/time.ak",
+        "on-chain/lib/v2/policy/eval.ak"
+      ],
+      "v2RequiredChecks": [
+        {
+          "file": "on-chain/lib/v2/core/transition.ak",
+          "snippets": [
+            "fn valid_grant_window(range: Interval, start: Int, end: Int) -> Bool {",
+            "hi < end && hi >= lo && hi - lo <= 120000",
+            "hi <= end && hi > lo && hi - lo <= 120000"
+          ]
+        },
+        {
+          "file": "on-chain/lib/v2/policy/time.ak",
+          "snippets": [
+            "pub fn is_bounded_pay_interval(lower: Int, upper: Int) -> Bool {",
+            "upper - lower <= max_interval_ms",
+            "pub fn window_period_index(w: Window, lower: Int, upper: Int) -> Option<Int> {",
+            "when (period_index(w, lower), period_index(w, upper - 1)) is {"
+          ]
+        },
+        {
+          "file": "on-chain/lib/v2/policy/eval.ak",
+          "snippets": [
+            "!g.active || lower < g.start || upper > g.end"
+          ]
+        }
+      ],
+      "v2TestNames": [
+        {
+          "file": "on-chain/lib/v2/core/core.test.ak",
+          "testName": "c_gap_07_pay_rejects_window_exceeding_120s_or_grant_end"
+        },
+        {
+          "file": "on-chain/lib/v2/policy/eval.test.ak",
+          "testName": "c_wp_07_and_c_inv_09_expired_grant_and_session"
+        },
+        {
+          "file": "on-chain/lib/v2/policy/eval.test.ak",
+          "testName": "c_gap_03_day_week_month_custom_resets_and_inv_08"
+        }
+      ],
+      "resolutionSummary": "V2 enforces finite bounded [lower, upper) UTC POSIX ms windows <= 120000 ms in both core/transition.ak (handling inclusive and exclusive Cardano upper bounds) and policy/time.ak (evaluating lower and upper - 1 against grant bounds, hour spans, and period boundaries)."
+    }
+  ],
+  "contributorsAndNotices": {
+    "expectedGitAuthors": [
+      {
+        "canonicalName": "Ayush Verma",
+        "names": [
+          "Ayush Verma"
+        ],
+        "emails": [
+          "andy.ayushverma@gmail.com"
+        ],
+        "mainV1Commits": 473,
+        "m00bCommits": 475,
+        "wave1BaseCommits": 475
+      },
+      {
+        "canonicalName": "Dimank92",
+        "names": [
+          "Dimank92",
+          "DimanK92"
+        ],
+        "emails": [
+          "zdimanzps5@gmail.com",
+          "ZDIMANZPS5@GMAIL.COM"
+        ],
+        "mainV1Commits": 89,
+        "m00bCommits": 90,
+        "wave1BaseCommits": 108
+      },
+      {
+        "canonicalName": "Guido Pallas",
+        "names": [
+          "Guido Pallas"
+        ],
+        "emails": [
+          "guidopallas@gmail.com"
+        ],
+        "mainV1Commits": 6,
+        "m00bCommits": 6,
+        "wave1BaseCommits": 6
+      }
+    ],
+    "commitCountSnapshots": {
+      "mainV1": 568,
+      "m00b": 571,
+      "wave1Base": 589
+    },
+    "postMainTrailersAllowed": false,
+    "approvedLicenseRecommendation": "Apache-2.0",
+    "rootLicenseApprovalStatus": "PENDING_LEAD_ROOT_COMMIT",
+    "v2ContractsLibraryCallSites": [
+      {
+        "file": "on-chain/lib/v2/core/composition.ak",
+        "predicates": [
+          "contracts_library/event_triggered/vault_nft.{nft_of, validate}",
+          "contracts_library/smart_wallet/mint.validate_burn",
+          "contracts_library/smart_wallet/checks.members_signed",
+          "contracts_library/smart_wallet/withdrawal_scripts/fee_cap_logic.{params_valid, fee_within_cap}",
+          "contracts_library/smart_wallet/withdrawal_scripts/full_recipient_list_logic.{only_allowed_recipients, no_denied_recipients}",
+          "contracts_library/smart_wallet/withdrawal_scripts/hidden_outflow_logic.no_hidden_outflows",
+          "contracts_library/smart_wallet/withdrawal_scripts/asset_list_logic.only_allowed_assets_moved",
+          "contracts_library/settings/utils.get_settings_datum"
+        ],
+        "noticeAddendumTarget": "M14 / lead root update to on-chain/THIRD-PARTY-NOTICES.md"
+      }
+    ]
+  },
+  "v2Wave1DebtStructuralChecks": [
+    {
+      "requirement": "FIX-09",
+      "gate": "M05",
+      "worker": "W05",
+      "file": "off-chain/gateway/package.json",
+      "check": "omits_warppact_commerce_dependency",
+      "v2File": "off-chain/gateway/src/v2/index.ts",
+      "v2Pattern": "readonly merchant?: Merchant | null;"
+    },
+    {
+      "requirement": "FIX-10",
+      "gate": "M06",
+      "worker": "W03",
+      "v1DebtFile": "off-chain/web/src/owner.ts",
+      "v1Pattern": "export function testnetAddressFromHex",
+      "v2File": "on-chain/lib/v2/core/index.ts",
+      "v2Pattern": "cst.Address.fromBytes"
+    },
+    {
+      "requirement": "FIX-13",
+      "gate": "M02",
+      "worker": "W03",
+      "v2File": "off-chain/engine/src/v2/provider/index.ts",
+      "v2Pattern": "DEFAULT_READINESS_CACHE_MAX_AGE_MS = 60_000"
+    },
+    {
+      "requirement": "FIX-14",
+      "gate": "M02",
+      "worker": "W03",
+      "v2File": "off-chain/engine/src/v2/provider/index.ts",
+      "v2Pattern": "DEFAULT_KOIOS_PREPROD_URL = 'https://preprod.koios.rest/api/v1'"
+    }
+  ]
+}

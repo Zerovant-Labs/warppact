@@ -1,0 +1,359 @@
+# WarpPact V2 reproducible deployment topology (14-DEPLOYMENT-AND-RELEASE.md).
+name: warppact-v2
+
+services:
+  postgres:
+    image: postgres:16.8-alpine@sha256:3b057e1c2c6dfee60a30950096f3fab33be141dbb0fdd7af3d477083de94166c
+    user: "70:70"
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      POSTGRES_DB: warppact_v2
+      POSTGRES_USER: warppact_app
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_password
+    secrets:
+      - pg_password
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    tmpfs:
+      - /var/run/postgresql:rw,noexec,nosuid,size=16m,uid=70,gid=70
+      - /tmp:rw,noexec,nosuid,size=16m,uid=70,gid=70
+    networks:
+      - db_internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U warppact_app -d warppact_v2"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  init-volumes:
+    image: node:22.22.0-alpine@sha256:e4bf2a82ad0a4037d28035ae71529873c069b13eb0455466ae0bc13363826e34
+    user: "0:0"
+    restart: "no"
+    command:
+      [
+        "sh",
+        "-c",
+        "mkdir -p /var/lib/warppact-api /var/lib/warppact-gateway/vaults /var/lib/warppact-merchant && chown -R 1000:1000 /var/lib/warppact-api /var/lib/warppact-gateway /var/lib/warppact-merchant && chmod 0700 /var/lib/warppact-api /var/lib/warppact-gateway /var/lib/warppact-gateway/vaults /var/lib/warppact-merchant",
+      ]
+    volumes:
+      - api_data:/var/lib/warppact-api
+      - gateway_sqlite:/var/lib/warppact-gateway
+      - merchant_data:/var/lib/warppact-merchant
+
+  observer:
+    image: node:22.22.0-alpine@sha256:e4bf2a82ad0a4037d28035ae71529873c069b13eb0455466ae0bc13363826e34
+    user: "1000:1000"
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    working_dir: /app
+    command: ["node", "off-chain/engine/src/v2/observer-main.ts"]
+    environment:
+      NODE_OPTIONS: "--import=/app/deploy/v2/workspace-loader.mjs"
+      NETWORK: ${NETWORK:-preprod}
+      WARPPACT_GENESIS_HASH: ${WARPPACT_GENESIS_HASH:-}
+      WARPPACT_PROVIDER_PROFILE: ${WARPPACT_PROVIDER_PROFILE:-blockfrost-koios}
+      WARPPACT_BLOCKFROST_URL: ${WARPPACT_BLOCKFROST_URL:-}
+      WARPPACT_KOIOS_URL: ${WARPPACT_KOIOS_URL:-}
+      WARPPACT_OGMIOS_URL: ${WARPPACT_OGMIOS_URL:-}
+      WARPPACT_KUPO_URL: ${WARPPACT_KUPO_URL:-}
+      WARPPACT_OBSERVER_PORT: "8091"
+      WARPPACT_OBSERVER_HOST: "0.0.0.0"
+      WARPPACT_OBSERVER_MODE: read-only
+      WARPPACT_TIP_MAX_LAG_SLOTS: ${WARPPACT_TIP_MAX_LAG_SLOTS:-120}
+      WARPPACT_MIN_CONFIRM_BLOCKS: ${WARPPACT_MIN_CONFIRM_BLOCKS:-3}
+      WARPPACT_DB_HOST: postgres
+      WARPPACT_DB_PORT: "5432"
+      WARPPACT_DB_NAME: warppact_v2
+      WARPPACT_DB_USER: warppact_app
+      WARPPACT_PG_PASSWORD_FILE: /run/secrets/pg_password
+      WARPPACT_PROVIDER_KEY_FILE: /run/secrets/provider_api_key
+    secrets:
+      - pg_password
+      - provider_api_key
+    volumes:
+      - ../../:/app:ro
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m,uid=1000,gid=1000
+    networks:
+      - db_internal
+      - app_net
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8091/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  api:
+    image: node:22.22.0-alpine@sha256:e4bf2a82ad0a4037d28035ae71529873c069b13eb0455466ae0bc13363826e34
+    user: "1000:1000"
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    working_dir: /app
+    command: ["node", "off-chain/org/src/base/api-main.ts"]
+    ports:
+      - "127.0.0.1:${WARPPACT_API_PORT:-8082}:8082"
+    environment:
+      NODE_OPTIONS: "--import=/app/deploy/v2/workspace-loader.mjs"
+      NETWORK: ${NETWORK:-preprod}
+      WARPPACT_GENESIS_HASH: ${WARPPACT_GENESIS_HASH:-}
+      WARPPACT_API_PORT: "8082"
+      WARPPACT_API_HOST: "0.0.0.0"
+      WARPPACT_API_SQLITE_PATH: /var/lib/warppact-api/api.sqlite
+      WARPPACT_DB_HOST: postgres
+      WARPPACT_DB_PORT: "5432"
+      WARPPACT_DB_NAME: warppact_v2
+      WARPPACT_DB_USER: warppact_app
+      WARPPACT_OBSERVER_URL: http://observer:8091
+      WARPPACT_PG_PASSWORD_FILE: /run/secrets/pg_password
+      WARPPACT_AUTH_HMAC_FILE: /run/secrets/api_hmac_key
+    secrets:
+      - pg_password
+      - api_hmac_key
+    volumes:
+      - ../../:/app:ro
+      - api_data:/var/lib/warppact-api
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m,uid=1000,gid=1000
+    networks:
+      - db_internal
+      - app_net
+    depends_on:
+      init-volumes:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      observer:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8082/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  gateway:
+    image: node:22.22.0-alpine@sha256:e4bf2a82ad0a4037d28035ae71529873c069b13eb0455466ae0bc13363826e34
+    user: "1000:1000"
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    working_dir: /app
+    command: ["node", "off-chain/gateway/src/v2/main.ts"]
+    ports:
+      - "127.0.0.1:${WARPPACT_GATEWAY_PORT:-8083}:8083"
+    environment:
+      NODE_OPTIONS: "--import=/app/deploy/v2/workspace-loader.mjs"
+      NETWORK: ${NETWORK:-preprod}
+      WARPPACT_GENESIS_HASH: ${WARPPACT_GENESIS_HASH:-}
+      WARPPACT_GATEWAY_PORT: "8083"
+      WARPPACT_GATEWAY_HOST: "0.0.0.0"
+      WARPPACT_API_URL: http://api:8082
+      WARPPACT_API_SQLITE_PATH: /var/lib/warppact-api/api.sqlite
+      WARPPACT_OBSERVER_URL: http://observer:8091
+      WARPPACT_PROVIDER_PROFILE: ${WARPPACT_PROVIDER_PROFILE:-blockfrost-koios}
+      WARPPACT_BLOCKFROST_URL: ${WARPPACT_BLOCKFROST_URL:-}
+      WARPPACT_KOIOS_URL: ${WARPPACT_KOIOS_URL:-}
+      WARPPACT_OGMIOS_URL: ${WARPPACT_OGMIOS_URL:-}
+      WARPPACT_KUPO_URL: ${WARPPACT_KUPO_URL:-}
+      WARPPACT_MIN_CONFIRM_BLOCKS: ${WARPPACT_MIN_CONFIRM_BLOCKS:-3}
+      WARPPACT_AUTH_HMAC_FILE: /run/secrets/api_hmac_key
+      WARPPACT_DELEGATE_KEY_FILE: /run/secrets/delegate_keystore
+      WARPPACT_SEALING_KEY_FILE: /run/secrets/gateway_sealing_key
+      WARPPACT_PROVIDER_KEY_FILE: /run/secrets/provider_api_key
+      WARPPACT_SQLITE_DIR: /var/lib/warppact-gateway/vaults
+    secrets:
+      - api_hmac_key
+      - delegate_keystore
+      - gateway_sealing_key
+      - provider_api_key
+    volumes:
+      - ../../:/app:ro
+      - api_data:/var/lib/warppact-api
+      - gateway_sqlite:/var/lib/warppact-gateway
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m,uid=1000,gid=1000
+    networks:
+      - app_net
+    depends_on:
+      init-volumes:
+        condition: service_completed_successfully
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8083/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  merchant:
+    image: node:22.22.0-alpine@sha256:e4bf2a82ad0a4037d28035ae71529873c069b13eb0455466ae0bc13363826e34
+    user: "1000:1000"
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    working_dir: /app
+    command: ["node", "off-chain/commerce/src/v2/merchant-main.ts"]
+    ports:
+      - "127.0.0.1:${WARPPACT_MERCHANT_PORT:-8084}:8084"
+    environment:
+      NODE_OPTIONS: "--import=/app/deploy/v2/workspace-loader.mjs"
+      NETWORK: ${NETWORK:-preprod}
+      WARPPACT_GENESIS_HASH: ${WARPPACT_GENESIS_HASH:-}
+      WARPPACT_MERCHANT_PORT: "8084"
+      WARPPACT_MERCHANT_HOST: "0.0.0.0"
+      WARPPACT_OBSERVER_URL: http://observer:8091
+      WARPPACT_VAULT_READ_URL: http://web:8080/v2/api/owner/vault/read
+      WARPPACT_CATALOG_FILE: ${WARPPACT_CATALOG_FILE:-/app/deploy/v2/merchant-catalog.json}
+      WARPPACT_FACILITATOR_URL: ${WARPPACT_FACILITATOR_URL:-}
+      WARPPACT_ALLOW_LOOPBACK_HTTP: "true"
+      WARPPACT_MERCHANT_ALLOWED_HOSTS: "merchant:8084,127.0.0.1:8084,localhost:8084"
+      WARPPACT_MERCHANT_DATA_DIR: /var/lib/warppact-merchant
+      WARPPACT_MERCHANT_HMAC_FILE: /run/secrets/merchant_hmac_key
+    secrets:
+      - merchant_hmac_key
+    volumes:
+      - ../../:/app:ro
+      - merchant_data:/var/lib/warppact-merchant
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m,uid=1000,gid=1000
+    networks:
+      - app_net
+    depends_on:
+      init-volumes:
+        condition: service_completed_successfully
+      observer:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8084/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  web:
+    image: node:22.22.0-alpine@sha256:e4bf2a82ad0a4037d28035ae71529873c069b13eb0455466ae0bc13363826e34
+    user: "1000:1000"
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    working_dir: /app
+    command: ["node", "off-chain/web/src/v2/server-main.ts"]
+    ports:
+      - "127.0.0.1:${WARPPACT_WEB_PORT:-8080}:8080"
+    environment:
+      NODE_OPTIONS: "--import=/app/deploy/v2/workspace-loader.mjs"
+      NETWORK: ${NETWORK:-preprod}
+      WARPPACT_GENESIS_HASH: ${WARPPACT_GENESIS_HASH:-}
+      WARPPACT_WEB_PORT: "8080"
+      WARPPACT_WEB_HOST: "0.0.0.0"
+      WARPPACT_ALLOWED_HOSTS: ${WARPPACT_ALLOWED_HOSTS:-web:8080,127.0.0.1:8080,localhost:8080}
+      WARPPACT_PROVIDER_PROFILE: ${WARPPACT_PROVIDER_PROFILE:-blockfrost-koios}
+      WARPPACT_BLOCKFROST_URL: ${WARPPACT_BLOCKFROST_URL:-}
+      WARPPACT_KOIOS_URL: ${WARPPACT_KOIOS_URL:-}
+      WARPPACT_OGMIOS_URL: ${WARPPACT_OGMIOS_URL:-}
+      WARPPACT_KUPO_URL: ${WARPPACT_KUPO_URL:-}
+      WARPPACT_GUARD_REF: ${WARPPACT_GUARD_REF:-}
+      WARPPACT_PROVIDER_KEY_FILE: /run/secrets/provider_api_key
+      WARPPACT_API_URL: http://api:8082
+      WARPPACT_GATEWAY_URL: http://gateway:8083
+      WARPPACT_MERCHANT_URL: http://merchant:8084
+      WARPPACT_OBSERVER_URL: http://observer:8091
+    secrets:
+      - provider_api_key
+    volumes:
+      - ../../:/app:ro
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m,uid=1000,gid=1000
+    networks:
+      - app_net
+    depends_on:
+      api:
+        condition: service_healthy
+      gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  site:
+    image: nginx:1.27.4-alpine@sha256:4ff102c5d78d254a6f0da062b3cf39eaf07f01eec0927fd21e219d0af8bc0591
+    user: "101:101"
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:${WARPPACT_SITE_PORT:-8081}:8080"
+    volumes:
+      - ../../site/v2:/usr/share/nginx/html:ro
+      - ./nginx-site.conf:/etc/nginx/nginx.conf:ro
+    tmpfs:
+      - /var/cache/nginx:rw,noexec,nosuid,size=16m,uid=101,gid=101
+      - /tmp:rw,noexec,nosuid,size=4m,uid=101,gid=101
+    networks:
+      - app_net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/index.html"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+secrets:
+  pg_password:
+    file: ${WARPPACT_SECRETS_DIR:-./secrets}/pg_password.txt
+  provider_api_key:
+    file: ${WARPPACT_SECRETS_DIR:-./secrets}/provider_api_key.txt
+  api_hmac_key:
+    file: ${WARPPACT_SECRETS_DIR:-./secrets}/api_hmac_key.txt
+  delegate_keystore:
+    file: ${WARPPACT_SECRETS_DIR:-./secrets}/delegate_keystore.enc
+  gateway_sealing_key:
+    file: ${WARPPACT_SECRETS_DIR:-./secrets}/gateway_sealing_key.txt
+  merchant_hmac_key:
+    file: ${WARPPACT_SECRETS_DIR:-./secrets}/merchant_hmac_key.txt
+
+networks:
+  db_internal:
+    internal: true
+  app_net:
+    driver: bridge
+
+volumes:
+  pg_data:
+  api_data:
+  gateway_sqlite:
+  merchant_data:

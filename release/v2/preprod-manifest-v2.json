@@ -1,0 +1,86 @@
+{
+  "version": "2.0.0",
+  "status": "PREPROD_CORE_GATEWAY_PAYROLL_VERIFIED",
+  "sha": "SEALED_ON_MAIN_RELEASE",
+  "verifiedIntegrationSha": "ba6811cf6c6fa72af70e7886769e654724618a70",
+  "network": "preprod",
+  "genesis": "162d29c4e1cf6b8a84f2d692e67a3ac6bc7851bc3e6e4afe64d15778bed8bd86",
+  "toolchain": {
+    "node": "22.22.0",
+    "aiken": "1.1.24"
+  },
+  "lockDigest": "cdbe5f5de0fff3d57140a6f5093ac5ad1f18c214a1d63aaa1ec36a4e255fcc9b",
+  "imageDigests": [
+    "postgres:16.8-alpine@sha256:3b057e1c2c6dfee60a30950096f3fab33be141dbb0fdd7af3d477083de94166c",
+    "node:22.22.0-alpine@sha256:e4bf2a82ad0a4037d28035ae71529873c069b13eb0455466ae0bc13363826e34",
+    "nginx:1.27.4-alpine@sha256:4ff102c5d78d254a6f0da062b3cf39eaf07f01eec0927fd21e219d0af8bc0591"
+  ],
+  "blueprintRegistryPath": "blueprint/v2/registry.json",
+  "blueprintRegistryDigest": "dfde517e377600cfc4e888efaee0784c620e8f46c7af8445c7dd122040ab3109",
+  "markerAssetNameHex": "575032",
+  "guardRef": "5b354a3a17eeef53b60acd0ef709dbe8db3519a480edd3db5ef80bc34c8ed4c3#0",
+  "guardRegTx": "fadbed5d789c02212d116fdf6b66a089b1e897afc4f6036bbd39792d82267b4d",
+  "scriptHashes": {
+    "v2/core": "484b2642be35fbe05206b2e2ac5ffd394cdc697eca8f734fc23bce8a",
+    "v2/guard": "4b5269970ac874320bbb889182bb37992995b13b9fb8ece5a66e8003",
+    "v2/governance": "358d4dea566004408e207e939aa173db754908c151a49fad5f5bbaf3",
+    "v2/payroll": "617c419725caeb8b399bde6d0f86951a8d7b5a186702a1b85cd07ed3",
+    "v2/rewards": "c764c3354b7ebbdb2226887bcba4151fc4d2bed41521c2541273223f8"
+  },
+  "vaultAccount": {
+    "scriptHash": "8676113560168905b8a7c22cc276b9c3364e937765c16f11822bc6f2",
+    "scriptAddress": "addr_test1wzr8vyf4vqtgjpdc5lpzesnkh8pnvn5nwajuzmc3sg4uduszkynp2",
+    "seedRef": "5250c0d98f44e0914a8a53673415602734bf5472935a4cfff14f0d2901c6d40f#0",
+    "guardRef": "5b354a3a17eeef53b60acd0ef709dbe8db3519a480edd3db5ef80bc34c8ed4c3#0",
+    "coreRef": "46300b3aad0414a34bd87e22ab3ea7870f03dac9a2a43548e513df223c2d08c8#0",
+    "initialOwnersHash32": "46ec29b2c3ff325493c62302779dccc3b3773883c6dad185f046f351ac975e18"
+  },
+  "payrollAccount": {
+    "scriptHash": "7c0602c4c3c385ff30a2a04edbd2b1180850bff98a3c2520d4c2b618",
+    "seedRef": "5250c0d98f44e0914a8a53673415602734bf5472935a4cfff14f0d2901c6d40f#4",
+    "lockRef": "f99e81580d83d6ffe7f05b793c456a34554c5020db8544bb28c4acd11eb13335#0",
+    "lockId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  },
+  "partnerOperatorPreprodRefs": {
+    "branch": "origin/ops/v2-l3-host",
+    "commit": "bcd9158",
+    "signerFundingTx": "ca33cd8d567af889ad60263e0fbeaeec2d0bdcaee28af8fb6818d86dd26b6424",
+    "guardRef": "68b8563514a769441d896c3423eeb7e42f7cebebde2254e9e80d38deb99117c3#0",
+    "guardRegTx": "fadbed5d789c02212d116fdf6b66a089b1e897afc4f6036bbd39792d82267b4d",
+    "coreRef": "30b761e7e66d890d4feb25c2637e153de5507d6c8fd291e3ff0a96dc34e6a1e4#0",
+    "coreSignedTxBytes": 15750,
+    "derivedAccount": "14363902ee9bd53e394461adc6c34fb7657694244c17781e3337d71b"
+  },
+  "livePreprodTxs": {
+    "M06_guardPublish": "5b354a3a17eeef53b60acd0ef709dbe8db3519a480edd3db5ef80bc34c8ed4c3",
+    "M06_guardRegister": "fadbed5d789c02212d116fdf6b66a089b1e897afc4f6036bbd39792d82267b4d",
+    "M06_corePublish": "46300b3aad0414a34bd87e22ab3ea7870f03dac9a2a43548e513df223c2d08c8",
+    "M06_vaultCreate": "f0eb978a2f1fb3ae439725fb15d88b9fbdb459c34d6c7d6cc7722678708194e4",
+    "M06_vaultFund100tAda": "dadb9fed2cbcfc6951cfe1874702a6f1fa873e4377f4eb2af6923f72075caa2d",
+    "M06_vaultConfigure": "0eeeee4b41083bbc31860560810bd5fae1ce2d2737a4073b26546612cca7630c",
+    "M06_vaultPayAda": "af465f2ba99cd741d0f785f9d6bf9674d69da4ba934b0ac86e7bd22a2656f282",
+    "M06_vaultPayUsdm": "NOT_RUN",
+    "M07_commerceOrder": "INCOMPLETE_NO_FACILITATOR_DIRECT_ADA_ONLY",
+    "M07_gatewayDirectAda": "af465f2ba99cd741d0f785f9d6bf9674d69da4ba934b0ac86e7bd22a2656f282",
+    "M10_payrollLock": "f99e81580d83d6ffe7f05b793c456a34554c5020db8544bb28c4acd11eb13335",
+    "M10_payrollClaim": "678dcf71908ef94bdf74716a44ea390c6608ec5ea000e41f337a117b8c56615a",
+    "M13_ownerRevoke": "37af3669a40ff86249eb3ab8b3b1a20e31e186c846a60eb3a8fe10df667f75e8",
+    "M13_ownerWithdraw": "7ea8276c55b6c5b2b6b5895ef2d76dae14c02138615fed077480c181ac5a4ed1",
+    "M13_ownerRecovery": "a7cebed73c31fbbd7c8fd626eedb91e86d14b7cceaf97f368fcc8d63501765fe",
+    "M11_rewardsPreprod": "NOT_RUN",
+    "M12_governancePreprod": "NOT_RUN"
+  },
+  "providerProfiles": [
+    "blockfrost-koios",
+    "koios-preprod",
+    "ogmios-kupo"
+  ],
+  "evidenceRoot": "release/v2/preprod-evidence-v2.json",
+  "pendingVerification": [
+    "Preprod live USDM settlement (NOT_RUN)",
+    "Preprod hosted x402 facilitator script-payer settlement (INCOMPLETE)",
+    "Preprod live v2/rewards and v2/governance transactions (NOT_RUN; verified on Yaci devnet S2)",
+    "External OP-01..OP-05 interviews (NOT_RUN)",
+    "Independent clean-clone L4 replay (NOT_RUN)"
+  ]
+}

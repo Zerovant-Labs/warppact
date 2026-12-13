@@ -1,0 +1,44 @@
+{
+  "approvedBase": "78c204ce7cb679c16e2fcbf78b260cc6dc554024",
+  "head": "2d7cf99f87367ba044761a038c53afd94f2a313b",
+  "inputs": {
+    ".nvmrc": "4137094e7792cb49fe1afddc3f87208f0ef4adfef7d3acd1def0198786d393c2",
+    "blueprint/warppact-v1.json": "ed71b822a6778832aaa1dbe95a6d38e5b43389b22aa72ad796065201b199baae",
+    "on-chain/aiken.toml": "cf586cb7baf23a745cc22e9f00de61dae055699027c700869682298178d9f5e5",
+    "package-lock.json": "04220108e075814317011ace15ecc84d34b80fd438fd96fb5c6a25f1b5457bb1"
+  },
+  "packages": {
+    "@contracts-library/meshjs": {
+      "integrity": "sha512-OlEjfBOERcx7HjCzbnJb/9F/yvXpS3pgowQsfXjceMq+vUuoNO7Hm9I+NuhvQ84OmqmASqLWpmVEz5e63aUJXQ==",
+      "resolved": "https://registry.npmjs.org/@contracts-library/meshjs/-/meshjs-0.2.0.tgz",
+      "version": "0.2.0"
+    },
+    "@meshsdk/core": {
+      "integrity": "sha512-biBzmWb6B+7TKYORaEJgHZMwIWNEfxCQvLLFslK+7ISr17W/L4CH3+ze3cHvZAl7ouM0eoAsYNPZPBXqLHrUYg==",
+      "resolved": "https://registry.npmjs.org/@meshsdk/core/-/core-2.0.1.tgz",
+      "version": "2.0.1"
+    },
+    "@meshsdk/core-cst": {
+      "integrity": "sha512-k8mn+42N0g2uneLkeTQfH05CQs1Kwwc5IwltACX7K2JiB8LpcfGKTTlG1GVEuskz88u+Z2+0pUSicIxH7IUsMQ==",
+      "resolved": "https://registry.npmjs.org/@meshsdk/core-cst/-/core-cst-2.0.1.tgz",
+      "version": "2.0.1"
+    },
+    "@modelcontextprotocol/sdk": {
+      "integrity": "sha512-Y5RmPncpiDtTXDbLKswIJzTqu2hyBKxTNsgKqKclDbhIgg1wgtf1fRuvxgTnRfcnxtvvgbIEcqUOzZrJ6iSReg==",
+      "resolved": "https://registry.npmjs.org/@modelcontextprotocol/sdk/-/sdk-1.26.0.tgz",
+      "version": "1.26.0"
+    },
+    "@x402/cardano": {
+      "integrity": "sha512-THaWMZo4aLcb2MtQTUV/YfezdJfiX1TG2YPJoxPn1EP+4iJOVtyEhXkVFhU7tHKZA55JKfE58g7xMUiSDSWaiw==",
+      "resolved": "https://registry.npmjs.org/@x402/cardano/-/cardano-2.26.0.tgz",
+      "version": "2.26.0"
+    },
+    "@x402/core": {
+      "integrity": "sha512-8dlXip9u0JjyELzzFz48vntuMajvUjA8IYpitfaW423m53bR49amZDIn3n4gXRYoNEKzGB9Rtn8at35WHz61cA==",
+      "resolved": "https://registry.npmjs.org/@x402/core/-/core-2.26.0.tgz",
+      "version": "2.26.0"
+    }
+  },
+  "status": "M00B_ACCEPTED_FIRST_WAVE",
+  "submitted": "78c204ce7cb679c16e2fcbf78b260cc6dc554024"
+}

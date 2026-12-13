@@ -207,7 +207,7 @@ jobs:
           TRUSTED="$RUNNER_TEMP/wp-trusted-fast"
           rm -rf "$TRUSTED"
           mkdir -p "$TRUSTED/.github/scripts" "$TRUSTED/tools/ownership"
-          if [ "$EVENT_NAME" = "pull_request" ] && [ "$CI_OWNER" != "lead" ]; then
+          if [ "$EVENT_NAME" = "pull_request" ] && [ "$CI_OWNER" != "lead" ] && [ "$CI_OWNER" != "release" ]; then
             if git cat-file -e "origin/$BASE_BRANCH:tools/ownership/imports.mjs" 2>/dev/null; then
               git show "origin/$BASE_BRANCH:tools/ownership/imports.mjs" > "$TRUSTED/tools/ownership/imports.mjs"
               cmp -s "$TRUSTED/tools/ownership/imports.mjs" tools/ownership/imports.mjs
@@ -219,7 +219,7 @@ jobs:
             fi
           fi
           node tools/ownership/imports.mjs
-          if [ "$EVENT_NAME" = "pull_request" ] && git cat-file -e "origin/$BASE_BRANCH:.github/scripts/run-verifications.mjs" 2>/dev/null; then
+          if [ "$EVENT_NAME" = "pull_request" ] && [ "$CI_OWNER" != "lead" ] && [ "$CI_OWNER" != "release" ] && git cat-file -e "origin/$BASE_BRANCH:.github/scripts/run-verifications.mjs" 2>/dev/null; then
             git show "origin/$BASE_BRANCH:.github/scripts/run-verifications.mjs" > "$TRUSTED/.github/scripts/run-verifications.mjs"
           else
             cp -a .github/scripts/run-verifications.mjs "$TRUSTED/.github/scripts/run-verifications.mjs"

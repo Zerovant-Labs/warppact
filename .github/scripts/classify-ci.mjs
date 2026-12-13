@@ -7,12 +7,19 @@ export const STRICT_PREFIXES = [
   'blueprint/',
   'devnet/',
   'shared/v1/',
+  'shared/v2/',
   'off-chain/src/',
   'off-chain/scripts/',
   'off-chain/engine/',
   'off-chain/commerce/',
   'off-chain/gateway/',
+  'off-chain/org/',
+  'off-chain/payroll/',
+  'off-chain/rewards/',
+  'off-chain/governance/',
+  'deploy/v2/',
   'verification/system/',
+  'verification/v2/',
   '.github/',
 ];
 
@@ -44,6 +51,7 @@ export const STRICT_TASKS = [
 
 export const BRANCH_OWNERS = {
   'foundation/f0': 'lead',
+  'v2/integration': 'lead',
   'feat/e01-smart-accounts': 'E01',
   'feat/e02-wallet-engine': 'E02',
   'feat/e03-x402-commerce': 'E03',

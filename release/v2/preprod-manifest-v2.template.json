@@ -1,0 +1,42 @@
+{
+  "version": "2.0.0",
+  "status": "TEMPLATE_NOT_RUN",
+  "sha": "REPLACE_WITH_40_HEX_RELEASE_COMMIT_SHA",
+  "network": "preprod",
+  "genesis": "162d29c4e1cf6b8a84f2d692e67a3ac6bc7851bc3e6e4afe64d15778bed8bd86",
+  "toolchain": {
+    "node": "22.22.0",
+    "aiken": "1.1.24"
+  },
+  "lockDigest": "REPLACE_WITH_PACKAGE_LOCK_SHA256",
+  "imageDigests": [
+    "postgres:16.8-alpine@sha256:3b057e1c2c6dfee60a30950096f3fab33be141dbb0fdd7af3d477083de94166c",
+    "node:22.22.0-alpine@sha256:e4bf2a82ad0a4037d28035ae71529873c069b13eb0455466ae0bc13363826e34",
+    "nginx:1.27.4-alpine@sha256:4ff102c5d78d254a6f0da062b3cf39eaf07f01eec0927fd21e219d0af8bc0591"
+  ],
+  "blueprintRegistryPath": "blueprint/v2/registry.json",
+  "markerAssetNameHex": "575032",
+  "guardRef": "NOT_RUN",
+  "guardRegTx": "NOT_RUN",
+  "scriptHashes": {
+    "v2/core": "484b2642be35fbe05206b2e2ac5ffd394cdc697eca8f734fc23bce8a",
+    "v2/guard": "4b5269970ac874320bbb889182bb37992995b13b9fb8ece5a66e8003",
+    "v2/governance": "358d4dea566004408e207e939aa173db754908c151a49fad5f5bbaf3",
+    "v2/payroll": "617c419725caeb8b399bde6d0f86951a8d7b5a186702a1b85cd07ed3",
+    "v2/rewards": "c764c3354b7ebbdb2226887bcba4151fc4d2bed41521c2541273223f8"
+  },
+  "livePreprodTxs": {
+    "M06_vaultCreate": "NOT_RUN",
+    "M06_vaultPayAda": "NOT_RUN",
+    "M06_vaultPayUsdm": "NOT_RUN",
+    "M07_commerceOrder": "NOT_RUN",
+    "M10_payrollLock": "NOT_RUN",
+    "M13_ownerRecovery": "NOT_RUN"
+  },
+  "providerProfiles": [
+    "blockfrost-koios",
+    "koios-preprod",
+    "ogmios-kupo"
+  ],
+  "evidenceRoot": "verification/v2/final"
+}

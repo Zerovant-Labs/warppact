@@ -25,6 +25,8 @@ off-chain/.env
 Thumbs.db
 
 # Local runtime and generated scaffold artifacts
+deploy/v2/.env
+deploy/v2/secrets/
 .env.*
 !.env.example
 !off-chain/.env.example

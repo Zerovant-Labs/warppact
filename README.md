@@ -1,8 +1,36 @@
 # WarpPact
 
-Agent-native programmable smart-account wallet and delegated spending authorization protocol on Cardano (`Zerovant Labs`, V0.1). Built on Aiken Plutus V3 validators composing IOG's [`contracts-library`](https://github.com/input-output-hk/contracts-library) (`v0.2.0`), with a TypeScript off-chain wallet engine, scoped HTTP gateway, isolated delegate signer, SDK + stdio MCP server, and CIP-30 multiwallet owner console.
+Agent-native programmable smart-account wallet and delegated spending authorization protocol on Cardano (`Zerovant Labs`). Built on Aiken Plutus V3 validators composing IOG's [`contracts-library`](https://github.com/input-output-hk/contracts-library) (`v0.2.0`), with a TypeScript off-chain wallet engine, scoped HTTP gateway, isolated delegate signer, SDK + stdio/remote MCP server, and CIP-30 multiwallet owner console.
 
 **Hackathon team** Zerovant (Zerovant Labs)
+
+## WarpPact V2 Overview & Honest Status
+
+WarpPact V2 extends the frozen V0.1 single-account prototype (`account.ak`, marker `5750`) into a multi-vault, multi-tenant smart-account platform under `blueprint/v2/registry.json`, `shared/v2/`, `off-chain/**/src/v2/`, `site/v2/`, and `deploy/v2/`:
+
+- **Five compiled Plutus V3 validators (`Aiken v1.1.24`, marker `575032`):**
+  - `v2/core` (`484b2642be35fbe05206b2e2ac5ffd394cdc697eca8f734fc23bce8a`, `15383` B)
+  - `v2/guard` (`4b5269970ac874320bbb889182bb37992995b13b9fb8ece5a66e8003`, `7251` B, external script guard for `Create` and `Configure`)
+  - `v2/governance` (`358d4dea566004408e207e939aa173db754908c151a49fad5f5bbaf3`, `15864` B)
+  - `v2/payroll` (`617c419725caeb8b399bde6d0f86951a8d7b5a186702a1b85cd07ed3`, `6568` B)
+  - `v2/rewards` (`c764c3354b7ebbdb2226887bcba4151fc4d2bed41521c2541273223f8`, `6908` B)
+- **Local vs Live Preprod V2 Status:**
+  - **Validators & Unit/Integration Suites:** All five unapplied validators compile under the 16,384 B Preprod tx limit and pass Aiken unit tests locally (`1,080` checks); parameterized `v2/core` publication signed on Preprod measured `15,750` B (`30b761e7...`), while parameterized `v2/governance` Preprod tx size has not yet been measured on chain. `npm run build:v2` compiles all 5 service entrypoints (`observer`, `api`, `gateway`, `merchant`, `web`).
+  - **Live Preprod V2 Drills (`VERIFIED_PREPROD` for Core/Gateway/Payroll):** `v2/guard` publish (`5b354a3a...`, partner `68b85635...`) and stake registration (`fadbed5d...` on `ops/v2-l3-host`), `v2/core` publish (`46300b3a...`, partner `30b761e7...`), `Create` (`f0eb978a...`), `Fund` 100 tADA (`dadb9fed...`), `Configure` (`0eeeee4b...`), live HTTP Gateway `Pay` 2 tADA + 422 over-cap refusal + replay (`af465f2b...`), `Revoke` (`37af3669...`), Gateway-OFF `Withdraw` (`7ea8276c...`), Gateway-OFF `Close` (`a7cebed7...`), and `v2/payroll` `CreateLock` (`f99e8158...`) + `Claim` (`678dcf71...`) are confirmed on Cardano Preprod (`depth >= 3`; see [`release/v2/preprod-evidence-v2.json`](release/v2/preprod-evidence-v2.json) and [`release/v2/preprod-manifest-v2.json`](release/v2/preprod-manifest-v2.json)).
+  - **Remaining Open V2 Gaps (`NOT_RUN` / `INCOMPLETE`):** Live Preprod USDM payment (`NOT_RUN`), `v2/rewards` & `v2/governance` live Preprod transactions (`NOT_RUN`, local suites pass), hosted `x402` facilitator settlement (`INCOMPLETE` / `x402Available: false` without `WARPPACT_FACILITATOR_URL`), external `OP-01..OP-05` interviews (`NOT_RUN`, `No Current Traction Claimed`), 7-container Docker Compose boot, and archived `S1`/`S2` + `L4` clean-clone seal (`verification/v2/final/`). See [`release/v2/release-status.md`](release/v2/release-status.md) and [`release/v2/known-limitations.md`](release/v2/known-limitations.md).
+  - **Persistence Runtime:** Live `api-main.ts` and `gateway` use SQLite (`WAL`); `postgres` in `deploy/v2/compose.yaml` is reserved for future PostgreSQL deployment (`001_init.sql`..`003_guards.sql`) and has no `pg` driver wired yet.
+  - **Audit & Mainnet Disclaimers:** Contracts are unaudited (`P2` future work) and mainnet usage is unsupported.
+
+### V2 Clean Checkout Build & Run Prerequisites
+
+```bash
+npm ci --ignore-scripts
+(cd on-chain && aiken build)   # generates gitignored on-chain/plutus.json needed by v2/core and v2/guard
+npm run build && npm run build:v2
+node off-chain/sdk/src/v2/cli.ts help
+```
+
+Note: `node off-chain/sdk/src/v2/cli.ts` runs TypeScript directly under Node `v22.22.0` (there is no global `warppact-v2` bin in `package.json`). For Preprod `server-main.ts` / `deploy/v2`, publish and register `v2/guard` once on Preprod and set `WARPPACT_GUARD_REF=<txHash>#0`, and see [`deploy/v2/README.md`](deploy/v2/README.md) and [`site/v2/quickstart.html`](site/v2/quickstart.html).
 
 > **Honest V0.1 Status Disclosures**
 > - **Commerce (`P0-07` / `G4`):** Direct ADA payment confirmed and resource delivered (authorized fallback; not x402). x402 commerce is incomplete (`P0-07`). The hosted Preprod facilitator (`https://x402.preprod.cardanofoundation.org/verify`) rejected our script-funded payment payload (`invalid_exact_cardano_payload_phase1_invalid`). WarpPact claims no x402 compliance or settlement.
@@ -106,20 +134,23 @@ Each smart-account vault is a compiled Plutus V3 validator parameterized in exac
 
 ```text
 warppact/
-├── on-chain/                   # Aiken v1.1.24 Plutus V3 smart-account validator + 193 unit/property tests
-├── blueprint/                  # Pinned CIP-57 blueprint (warppact-v1.json, sha256) and golden vectors (G1)
-├── shared/v1/                  # @warppact/v1 frozen schemas, integer codecs, ports, errors & test fixtures
+├── on-chain/                   # Aiken v1.1.24 Plutus V3 validators (V1 account + V2 core/guard/governance/payroll/rewards)
+├── blueprint/                  # V1 blueprint (warppact-v1.json) + V2 registry (blueprint/v2/registry.json)
+├── shared/                     # @warppact/v1 and @warppact/contracts-v2 schemas, integer codecs, ports & fixtures
 ├── off-chain/
-│   ├── engine/                 # @warppact/engine wallet builder, Blockfrost adapter, delegate signer & recovery
-│   ├── commerce/               # @warppact/commerce x402 profile, direct-ADA fallback & reference merchant
-│   ├── gateway/                # @warppact/gateway SQLite WAL store, idempotent FSM,Unix socket signer & reconciler
-│   ├── sdk/                    # @warppact/sdk typed client + stdio MCP server (6 narrowly scoped wallet tools)
-│   └── web/                    # @warppact/web browser owner console (CIP-30 multiwallet, CSP-safe, zero node code)
+│   ├── engine/                 # @warppact/engine V1 + V2 builders, Blockfrost/Koios/Kupo failover, delegate signer & recovery
+│   ├── commerce/               # @warppact/commerce x402 profiles, direct-ADA fallback & reference merchant CLI
+│   ├── gateway/                # @warppact/gateway SQLite WAL outbox, 4-vault FIFO router, reconciler & CLI
+│   ├── org/                    # @warppact/org SQLite/RLS org RBAC API service & Postgres schema definitions
+│   ├── sdk/                    # @warppact/sdk (plus @warppact/sdk/v2) client, CLI & stdio/remote MCP server
+│   └── web/                    # @warppact/web V1 + 16-route V2 owner console (CIP-30 multiwallet, strict CSP)
+├── site/v2/                    # Static V2 product landing, pricing, replay demo (connect-src 'none') & quickstart
+├── deploy/v2/                  # Digest-pinned 7-service Docker Compose stack, .env.example & default merchant catalog
 ├── devnet/                     # Local Yaci DevKit 0.12.0 ephemeral/dev runner
-├── release/                    # Operator CLI (frontend.mjs), Preprod manifest-v1.json, audit & clean-clone replay
-├── tools/ownership/            # Partition/ownership registry, cross-package import boundaries & artifact hashes
-├── planning/                   # WP-PLAN-R2 architecture, protocol specs, decision log & canonical integration ledger
-└── verification/               # E01..E07 automated unit, browser, SQLite/POSIX, devnet & Preprod smoke suites
+├── release/                    # V1 operator CLI (frontend.mjs), manifest-v1.json, acceptance record & V2 release templates
+├── tools/                      # V1 ownership checks + V2 gate runner & blueprint/schema verification (tools/v2/check.mjs)
+├── planning/                   # WP-PLAN-R2 (V1) and planning/v2/ (V2 specs, execution & L3 host evidence)
+└── verification/               # E01..E07 (V1) and verification/v2/ test artifacts
 ```
 
 Detailed per-component docs:
@@ -166,6 +197,8 @@ Targeted verification suites:
 
 After syncing `origin/develop` when `package-lock.json` or `package.json` changes, run `npm ci` (or `npm ci --ignore-scripts`) at the repository root before component recipes. GitHub branch protection on `develop` and `main` requires the single aggregate CI check `ci-required`. CI runs via [`.github/workflows/verify.yml`](.github/workflows/verify.yml) under the D11 tiered verification policy in [`planning/10-TEST-AND-ACCEPTANCE.md`](planning/10-TEST-AND-ACCEPTANCE.md).
 
+> **V2 Integration Note:** While V2 work stabilizes on `v2/integration`, `just test-foundation`, `tools/ownership/check.mjs`, and `.github/workflows/verify.yml` remain scoped to the frozen V1 inventory until the final `M14B` V2 inventory/CI alignment before merging `v2/integration -> develop -> main`. Run `npm run build:v2` and `node tools/v2/check.mjs <gate>` to verify V2 tracks directly.
+
 ### Live Operator & Preprod Startup
 
 ```bash
@@ -202,7 +235,7 @@ Full gate snapshots, `P0-01..P0-12` and `WP-01..WP-16` evaluations, clean-clone 
 
 ## 6. Upstream Components and Licenses
 
-The on-chain package declares Apache-2.0. The root and off-chain manifests have no license declarations. The entries below describe the pinned upstream components.
+The repository root provides [`LICENSE`](LICENSE) (`Apache-2.0`) and all workspace `package.json` manifests (root, `shared/v1`, `shared/v2`, `off-chain`, and all `off-chain/*` packages), along with `on-chain/aiken.toml`, declare `Apache-2.0`. The entries below describe the pinned upstream components.
 
 - Scaffold origin: [`cardano-init`](https://github.com/input-output-hk/cardano-init) `0.6.1` (`d2f47310b528a7e3818a5527cd1198009b8ad359`, initial `G0` commit `17559462a85b7fcbdba5f9c8489b6e06626edd64`, `Apache-2.0`).
 - On-chain (`on-chain/aiken.toml` / `on-chain/aiken.lock`): `warppact/on-chain` (`Apache-2.0`), `input-output-hk/contracts-library-aiken` `0.2.0` (`Apache-2.0`), `aiken-lang/stdlib` `v4.0.0` (`Apache-2.0`). See [on-chain third-party notices](on-chain/THIRD-PARTY-NOTICES.md).

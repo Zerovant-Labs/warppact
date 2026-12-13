@@ -64,7 +64,10 @@ export function resolveWriterIdentity({
     throw new Error('PR headRef is required');
   }
 
-  if (headRef === 'develop' && (baseRef === 'origin/main' || baseRef === 'main')) {
+  if (
+    (headRef === 'develop' && (baseRef === 'origin/main' || baseRef === 'main')) ||
+    (headRef === 'v2/integration' && (baseRef === 'origin/develop' || baseRef === 'develop'))
+  ) {
     if (headRepoFullName !== canonical.fullName || parsedRepoId !== canonical.id) {
       throw new Error(`Release PR must come from ${canonical.fullName} (${canonical.id})`);
     }

@@ -1,0 +1,118 @@
+TAP version 13
+# Subtest: C-V2-03 & C-GAP-22: strict tsc --noEmit passes and shared/v2 wire constraints + secret scrubbing hold
+ok 1 - C-V2-03 & C-GAP-22: strict tsc --noEmit passes and shared/v2 wire constraints + secret scrubbing hold
+  ---
+  duration_ms: 1544.681292
+  type: 'test'
+  ...
+# Subtest: C-GAP-22: Blockfrost V2 adapter supports migrated Preprod & Devnet and fails closed on mismatch or ambiguous submit
+ok 2 - C-GAP-22: Blockfrost V2 adapter supports migrated Preprod & Devnet and fails closed on mismatch or ambiguous submit
+  ---
+  duration_ms: 24.269834
+  type: 'test'
+  ...
+# Subtest: C-GAP-22: Koios and Ogmios+Kupo V2 adapters normalize Preprod state and enforce indexer sync
+ok 3 - C-GAP-22: Koios and Ogmios+Kupo V2 adapters normalize Preprod state and enforce indexer sync
+  ---
+  duration_ms: 5.346833
+  type: 'test'
+  ...
+# Subtest: C-FIX-14 & C-V2-03: Blockfrost Preprod sunset enforcement and independent dual-observer comparator
+ok 4 - C-FIX-14 & C-V2-03: Blockfrost Preprod sunset enforcement and independent dual-observer comparator
+  ---
+  duration_ms: 14.543166
+  type: 'test'
+  ...
+# Subtest: C-FIX-13: readiness cache (max 60s, 12s timeout) is strictly distinguished from fail-closed write guard
+ok 5 - C-FIX-13: readiness cache (max 60s, 12s timeout) is strictly distinguished from fail-closed write guard
+  ---
+  duration_ms: 104.633375
+  type: 'test'
+  ...
+# Subtest: C-FIX-11 & C-V2-03: Yaci DevKit exclusive lock, advancing tip, snapshot reuse, single scoped startup retry and teardown
+ok 6 - C-FIX-11 & C-V2-03: Yaci DevKit exclusive lock, advancing tip, snapshot reuse, single scoped startup retry and teardown
+  ---
+  duration_ms: 10.723333
+  type: 'test'
+  ...
+# Subtest: M02B gate: strict tsc --noEmit, M02A regression, and stealth/secret hygiene pass
+ok 7 - M02B gate: strict tsc --noEmit, M02A regression, and stealth/secret hygiene pass
+  ---
+  duration_ms: 2973.643584
+  type: 'test'
+  ...
+# Subtest: C-FIX-14 & C-GAP-22: Blockfrost 30 Dec 2026 sunset window, clean failover profile, and single-shot submit safety
+ok 8 - C-FIX-14 & C-GAP-22: Blockfrost 30 Dec 2026 sunset window, clean failover profile, and single-shot submit safety
+  ---
+  duration_ms: 18.947167
+  type: 'test'
+  ...
+# Subtest: C-GAP-22 & C-V2-03: genesis digest, Koios real-world shapes, stale >120s health & write refusal, and dual evaluation
+ok 9 - C-GAP-22 & C-V2-03: genesis digest, Koios real-world shapes, stale >120s health & write refusal, and dual evaluation
+  ---
+  duration_ms: 11.765125
+  type: 'test'
+  ...
+# Subtest: C-FIX-13: preprod runtime readiness distinguishes 60s cached reads from fail-closed writes
+ok 10 - C-FIX-13: preprod runtime readiness distinguishes 60s cached reads from fail-closed writes
+  ---
+  duration_ms: 78.30925
+  type: 'test'
+  ...
+# Subtest: C-FIX-14, C-GAP-22, C-V2-03: preprod-probe.ts runs read-only offline with env secrets scrubbed
+ok 11 - C-FIX-14, C-GAP-22, C-V2-03: preprod-probe.ts runs read-only offline with env secrets scrubbed
+  ---
+  duration_ms: 1616.67325
+  type: 'test'
+  ...
+# Subtest: C-FIX-11 & C-V2-03: Yaci STARTUP_TIMEOUT scoped retry, corrupt lock reclamation, and S1/S2 batched harness
+ok 12 - C-FIX-11 & C-V2-03: Yaci STARTUP_TIMEOUT scoped retry, corrupt lock reclamation, and S1/S2 batched harness
+  ---
+  duration_ms: 46.434625
+  type: 'test'
+  ...
+# Subtest: C-GAP-18 / C-BIZ-08: all site/v2 pages have valid landmarks, headings, labels, CSP, and zero broken links
+ok 13 - C-GAP-18 / C-BIZ-08: all site/v2 pages have valid landmarks, headings, labels, CSP, and zero broken links
+  ---
+  duration_ms: 2.847
+  type: 'test'
+  ...
+# Subtest: C-GAP-18 / C-BIZ-08: styles.css meets WCAG AA contrast in light and dark themes plus responsive & focus rules
+ok 14 - C-GAP-18 / C-BIZ-08: styles.css meets WCAG AA contrast in light and dark themes plus responsive & focus rules
+  ---
+  duration_ms: 0.554083
+  type: 'test'
+  ...
+# Subtest: C-GAP-20 / C-BIZ-10: index.html prominently surfaces plans & pricing alongside dedicated plans.html
+ok 15 - C-GAP-20 / C-BIZ-10: index.html prominently surfaces plans & pricing alongside dedicated plans.html
+  ---
+  duration_ms: 0.199708
+  type: 'test'
+  ...
+# Subtest: C-GAP-19 / C-WP-08: replay demo matches replay-trace.json, enforces watermark, and exposes zero signing capability
+ok 16 - C-GAP-19 / C-WP-08: replay demo matches replay-trace.json, enforces watermark, and exposes zero signing capability
+  ---
+  duration_ms: 1.212042
+  type: 'test'
+  ...
+# Subtest: C-BIZ-10: cost-demand estimator computes exact BigInt vector fees and off-chain USD margins separately
+ok 17 - C-BIZ-10: cost-demand estimator computes exact BigInt vector fees and off-chain USD margins separately
+  ---
+  duration_ms: 0.449166
+  type: 'test'
+  ...
+# Subtest: C-GAP-16 / C-GAP-17: quickstart, showcase SVGs, 16 console routes, and V1/V2 isolation docs are complete
+ok 18 - C-GAP-16 / C-GAP-17: quickstart, showcase SVGs, 16 console routes, and V1/V2 isolation docs are complete
+  ---
+  duration_ms: 0.424584
+  type: 'test'
+  ...
+1..18
+# tests 18
+# suites 0
+# pass 18
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 15131.697834

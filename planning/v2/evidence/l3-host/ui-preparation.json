@@ -1,0 +1,263 @@
+{
+  "capturedAt": "2026-12-13T11:03:07.676Z",
+  "stage": "PREPARATION_ONLY",
+  "network": "preprod",
+  "liveFinancialEvidence": false,
+  "fixtures": false,
+  "pages": [
+    {
+      "kind": "site",
+      "path": "/index.html",
+      "status": 200,
+      "navigation": "document",
+      "title": "WarpPact V2 - Programmable Cardano Accounts for Autonomous Agents",
+      "heading": "Programmable smart accounts for software agents with ledger-enforced spending budgets",
+      "errors": [],
+      "screenshot": "screenshots/preparation-site-index-html.png"
+    },
+    {
+      "kind": "site",
+      "path": "/index.html#plans",
+      "status": 200,
+      "navigation": "same-document",
+      "title": "WarpPact V2 - Programmable Cardano Accounts for Autonomous Agents",
+      "heading": "Programmable smart accounts for software agents with ledger-enforced spending budgets",
+      "errors": [],
+      "screenshot": "screenshots/preparation-site-index-html-plans.png"
+    },
+    {
+      "kind": "site",
+      "path": "/plans.html",
+      "status": 200,
+      "navigation": "document",
+      "title": "Plans & Pricing Hypotheses - WarpPact V2",
+      "heading": "Plans & Tier Comparison",
+      "errors": [],
+      "screenshot": "screenshots/preparation-site-plans-html.png"
+    },
+    {
+      "kind": "site",
+      "path": "/costs-and-demand.html",
+      "status": 200,
+      "navigation": "document",
+      "title": "Cost Estimator & Demand Interview Log - WarpPact V2",
+      "heading": "Cost Estimator & Demand Interview Log",
+      "errors": [],
+      "screenshot": "screenshots/preparation-site-costs-and-demand-html.png"
+    },
+    {
+      "kind": "site",
+      "path": "/demo.html",
+      "status": 200,
+      "navigation": "document",
+      "title": "Read-Only Hosted Replay Demo - WarpPact V2",
+      "heading": "Static Hosted Replay Demo",
+      "errors": [],
+      "screenshot": "screenshots/preparation-site-demo-html.png"
+    },
+    {
+      "kind": "site",
+      "path": "/quickstart.html",
+      "status": 200,
+      "navigation": "document",
+      "title": "Judge & Operator Quickstart - WarpPact V2",
+      "heading": "Judge & Operator Quickstart",
+      "errors": [],
+      "screenshot": "screenshots/preparation-site-quickstart-html.png"
+    },
+    {
+      "kind": "site",
+      "path": "/showcase.html",
+      "status": 200,
+      "navigation": "document",
+      "title": "Architecture & UI Showcase - WarpPact V2",
+      "heading": "Architecture & Console Showcase",
+      "errors": [],
+      "screenshot": "screenshots/preparation-site-showcase-html.png"
+    },
+    {
+      "kind": "console",
+      "path": "/v2/overview",
+      "status": 200,
+      "navigation": "document",
+      "title": "Overview - WarpPact V2",
+      "heading": "Overview",
+      "errors": [],
+      "screenshot": "screenshots/preparation-console-v2-overview.png"
+    },
+    {
+      "kind": "console",
+      "path": "/v2/treasury",
+      "status": 200,
+      "navigation": "document",
+      "title": "Treasury - WarpPact V2",
+      "heading": "Treasury",
+      "errors": [],
+      "screenshot": "screenshots/preparation-console-v2-treasury.png"
+    },
+    {
+      "kind": "console",
+      "path": "/v2/vaults",
+      "status": 200,
+      "navigation": "document",
+      "title": "Vaults - WarpPact V2",
+      "heading": "Vaults",
+      "errors": [],
+      "screenshot": "screenshots/preparation-console-v2-vaults.png"
+    },
+    {
+      "kind": "console",
+      "path": "/v2/agents",
+      "status": 200,
+      "navigation": "document",
+      "title": "Agents - WarpPact V2",
+      "heading": "Agents",
+      "errors": [],
+      "screenshot": "screenshots/preparation-console-v2-agents.png"
+    },
+    {
+      "kind": "console",
+      "path": "/v2/policies",
+      "status": 200,
+      "navigation": "document",
+      "title": "Policies - WarpPact V2",
+      "heading": "Policies",
+      "errors": [],
+      "screenshot": "screenshots/preparation-console-v2-policies.png"
+    },
+    {
+      "kind": "console",
+      "path": "/v2/commerce",
+      "status": 200,
+      "navigation": "document",
+      "title": "Commerce - WarpPact V2",
+      "heading": "Commerce",
+      "errors": [],
+      "screenshot": "screenshots/preparation-console-v2-commerce.png"
+    },
+    {
+      "kind": "console",
+      "path": "/v2/merchants",
+      "status": 200,
+      "navigation": "document",
+      "title": "Merchants - WarpPact V2",
+      "heading": "Merchants",
+      "errors": [],
+      "screenshot": "screenshots/preparation-console-v2-merchants.png"
+    },
+    {
+      "kind": "console",
+      "path": "/v2/payroll",
+      "status": 200,
+      "navigation": "document",
+      "title": "Payroll - WarpPact V2",
+      "heading": "Payroll",
+      "errors": [],
+      "screenshot": "screenshots/preparation-console-v2-payroll.png"
+    },
+    {
+      "kind": "console",
+      "path": "/v2/campaigns",
+      "status": 200,
+      "navigation": "document",
+      "title": "Campaigns - WarpPact V2",
+      "heading": "Campaigns",
+      "errors": [],
+      "screenshot": "screenshots/preparation-console-v2-campaigns.png"
+    },
+    {
+      "kind": "console",
+      "path": "/v2/governance",
+      "status": 200,
+      "navigation": "document",
+      "title": "Governance - WarpPact V2",
+      "heading": "Governance",
+      "errors": [],
+      "screenshot": "screenshots/preparation-console-v2-governance.png"
+    },
+    {
+      "kind": "console",
+      "path": "/v2/analytics",
+      "status": 200,
+      "navigation": "document",
+      "title": "Analytics - WarpPact V2",
+      "heading": "Analytics",
+      "errors": [],
+      "screenshot": "screenshots/preparation-console-v2-analytics.png"
+    },
+    {
+      "kind": "console",
+      "path": "/v2/activity",
+      "status": 200,
+      "navigation": "document",
+      "title": "Activity - WarpPact V2",
+      "heading": "Activity",
+      "errors": [],
+      "screenshot": "screenshots/preparation-console-v2-activity.png"
+    },
+    {
+      "kind": "console",
+      "path": "/v2/developer",
+      "status": 200,
+      "navigation": "document",
+      "title": "Developer - WarpPact V2",
+      "heading": "Developer",
+      "errors": [],
+      "screenshot": "screenshots/preparation-console-v2-developer.png"
+    },
+    {
+      "kind": "console",
+      "path": "/v2/reports",
+      "status": 200,
+      "navigation": "document",
+      "title": "Reports - WarpPact V2",
+      "heading": "Reports",
+      "errors": [],
+      "screenshot": "screenshots/preparation-console-v2-reports.png"
+    },
+    {
+      "kind": "console",
+      "path": "/v2/security",
+      "status": 200,
+      "navigation": "document",
+      "title": "Security - WarpPact V2",
+      "heading": "Security",
+      "errors": [],
+      "screenshot": "screenshots/preparation-console-v2-security.png"
+    },
+    {
+      "kind": "console",
+      "path": "/v2/settings",
+      "status": 200,
+      "navigation": "document",
+      "title": "Settings - WarpPact V2",
+      "heading": "Settings",
+      "errors": [],
+      "screenshot": "screenshots/preparation-console-v2-settings.png"
+    },
+    {
+      "kind": "console",
+      "path": "/v2/rewards",
+      "status": 404,
+      "navigation": "document",
+      "title": "Page not found - WarpPact",
+      "heading": "Page not found",
+      "errors": [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ],
+      "screenshot": "screenshots/preparation-console-v2-rewards.png"
+    },
+    {
+      "kind": "console",
+      "path": "/v2/recovery",
+      "status": 404,
+      "navigation": "document",
+      "title": "Page not found - WarpPact",
+      "heading": "Page not found",
+      "errors": [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ],
+      "screenshot": "screenshots/preparation-console-v2-recovery.png"
+    }
+  ]
+}

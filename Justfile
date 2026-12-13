@@ -26,7 +26,10 @@ build-off-chain:
 
 test-off-chain:
     @echo '{{BOLD + CYAN}}▶ off-chain · testing · MeshJS{{NORMAL}}'
-    @just -f off-chain/Justfile test
+    @npm run --silent test --prefix off-chain
+    @npm run --silent build --workspace @warppact/v1
+    @npm run --silent build:packages
+    @node -e "const fs=require('node:fs'),cp=require('node:child_process');const files=[];for(const pkg of fs.readdirSync('off-chain',{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){if(!pkg.isDirectory()||['src','scripts','dist','node_modules'].includes(pkg.name))continue;const root='off-chain/'+pkg.name+'/tests';if(!fs.existsSync(root))continue;const walk=(d)=>{for(const e of fs.readdirSync(d,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){const p=d+'/'+e.name;if(e.isDirectory())walk(p);else if(e.name.endsWith('.test.mjs'))files.push(p);}};walk(root);}if(files.length>0){const env={...process.env};delete env.NODE_TEST_CONTEXT;const r=cp.spawnSync(process.execPath,['--test',...files],{stdio:'inherit',env});process.exit(r.status??1);}"
 
 # --- Devnet (Yaci DevKit) ---
 test-integration:

@@ -1,0 +1,7 @@
+# 01 SOURCE VERIFICATION
+
+2026-12-13. Detached reference 15b614c3478c6ee9a43939b6d1fa7a4e444f582d. Submitted SHA awaiting lead. Preserve G7 and D13 direct ADA only, P0-07 incomplete, P0-09 partial, E07 disclosures and historical G8/G9. Confirmed off-chain/{engine/src/account,gateway/src/{main,auth,operations},sdk/src/stdio-server,web/src/{owner,main}}.ts. Lead wires versioned adapters only after baseline diff.
+
+Inherited planning/01 pins, runtime unverified. Node 22.22.0 npm ci, Mesh core/core-cst 2.0.1, Aiken 1.1.24 V3 stdlib 4.0.0. https://github.com/input-output-hk/contracts-library/tree/eb559f2e1267d5a6664d8832f7f3941a3fd016d5 Mesh builders 0.2.0 and https://github.com/input-output-hk/contracts-library-aiken/tree/14845802e638f57c1a241a667fcc3fda1ba042fe vault NFT predicate candidate. Full Settings composition unverified. https://github.com/input-output-hk/contracts-library/blob/main/docs/vesting/spec.md moving reference only.
+https://github.com/x402-foundation/x402/tree/6323ec74c85607e706e0722dd294365a7fb57768 core/cardano 2.26.0 candidate. https://github.com/cardano-foundation/cardano-x402-facilitator/tree/2e1c2fa981fe0fd92d64cc4b185188e600c1d183 ledger hook required. Hosted revision unknown.
+https://github.com/maxxexee/ada-build/tree/2122e6594a36ad6566161b31b4cbd80aa6e6cb11 inaccessible via web lookup. Concept comparison from directive only. No copied code. Lead archive exact sources and licenses before M00 including PostgreSQL image, pg, provider API and MCP revision. Check https://alwaystrue.io/terms-hackathon before release-derived work.

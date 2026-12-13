@@ -1,0 +1,67 @@
+{
+  "recordedAt": "2026-12-13T11:12:37.235393+00:00",
+  "source": "Human response in this operator session: no interview notes available.",
+  "status": "NOT_RUN",
+  "pricingValidated": false,
+  "paidPilotCommitmentsVerified": 0,
+  "marginMeasured": false,
+  "pricingHypothesesMonthlyUSD": {
+    "selfHosted": "0",
+    "team": "29",
+    "organization": "79",
+    "multiDepartment": "299",
+    "dedicated": "custom"
+  },
+  "operators": [
+    {
+      "id": "OP-01",
+      "status": "NOT_RUN",
+      "operatorRole": null,
+      "workflowFit": null,
+      "pricingAndMarginFeedback": null,
+      "objections": null,
+      "pilotCommitmentStatus": "NOT_COLLECTED",
+      "reason": "No real operator interview supplied or conducted."
+    },
+    {
+      "id": "OP-02",
+      "status": "NOT_RUN",
+      "operatorRole": null,
+      "workflowFit": null,
+      "pricingAndMarginFeedback": null,
+      "objections": null,
+      "pilotCommitmentStatus": "NOT_COLLECTED",
+      "reason": "No real operator interview supplied or conducted."
+    },
+    {
+      "id": "OP-03",
+      "status": "NOT_RUN",
+      "operatorRole": null,
+      "workflowFit": null,
+      "pricingAndMarginFeedback": null,
+      "objections": null,
+      "pilotCommitmentStatus": "NOT_COLLECTED",
+      "reason": "No real operator interview supplied or conducted."
+    },
+    {
+      "id": "OP-04",
+      "status": "NOT_RUN",
+      "operatorRole": null,
+      "workflowFit": null,
+      "pricingAndMarginFeedback": null,
+      "objections": null,
+      "pilotCommitmentStatus": "NOT_COLLECTED",
+      "reason": "No real operator interview supplied or conducted."
+    },
+    {
+      "id": "OP-05",
+      "status": "NOT_RUN",
+      "operatorRole": null,
+      "workflowFit": null,
+      "pricingAndMarginFeedback": null,
+      "objections": null,
+      "pilotCommitmentStatus": "NOT_COLLECTED",
+      "reason": "No real operator interview supplied or conducted."
+    }
+  ]
+}

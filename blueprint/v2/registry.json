@@ -1,0 +1,132 @@
+{
+  "artifacts": [
+    {
+      "hash": "484b2642be35fbe05206b2e2ac5ffd394cdc697eca8f734fc23bce8a",
+      "name": "v2/core",
+      "parameters": [
+        "genesis32",
+        "seed",
+        "initial_owners_hash32"
+      ],
+      "sizeBytes": 15383,
+      "titles": [
+        "v2/core.core.mint",
+        "v2/core.core.spend",
+        "v2/core.core.else"
+      ]
+    },
+    {
+      "hash": "358d4dea566004408e207e939aa173db754908c151a49fad5f5bbaf3",
+      "name": "v2/governance",
+      "parameters": [
+        "genesis32",
+        "seed",
+        "initial_owners_hash32"
+      ],
+      "sizeBytes": 15864,
+      "titles": [
+        "v2/governance.governance.mint",
+        "v2/governance.governance.spend",
+        "v2/governance.governance.else"
+      ]
+    },
+    {
+      "hash": "4b5269970ac874320bbb889182bb37992995b13b9fb8ece5a66e8003",
+      "name": "v2/guard",
+      "parameters": [],
+      "sizeBytes": 7251,
+      "titles": [
+        "v2/guard.guard.withdraw",
+        "v2/guard.guard.publish",
+        "v2/guard.guard.else"
+      ]
+    },
+    {
+      "hash": "617c419725caeb8b399bde6d0f86951a8d7b5a186702a1b85cd07ed3",
+      "name": "v2/payroll",
+      "parameters": [
+        "genesis32",
+        "seed"
+      ],
+      "sizeBytes": 6568,
+      "titles": [
+        "v2/payroll.payroll.mint",
+        "v2/payroll.payroll.spend",
+        "v2/payroll.payroll.else"
+      ]
+    },
+    {
+      "hash": "c764c3354b7ebbdb2226887bcba451fc4d2bed41521c2541273223f8",
+      "name": "v2/rewards",
+      "parameters": [
+        "genesis32",
+        "seed",
+        "attestor_vk"
+      ],
+      "sizeBytes": 6908,
+      "titles": [
+        "v2/rewards.rewards.mint",
+        "v2/rewards.rewards.spend",
+        "v2/rewards.rewards.else"
+      ]
+    }
+  ],
+  "constructors": [
+    {
+      "action": "Create",
+      "index": "0"
+    },
+    {
+      "action": "Fund",
+      "index": "1"
+    },
+    {
+      "action": "Configure",
+      "index": "2"
+    },
+    {
+      "action": "Pay",
+      "index": "3"
+    },
+    {
+      "action": "Withdraw",
+      "index": "4"
+    },
+    {
+      "action": "Sweep",
+      "index": "5"
+    },
+    {
+      "action": "Close",
+      "index": "6"
+    },
+    {
+      "action": "Rotate",
+      "index": "7"
+    },
+    {
+      "action": "Start",
+      "index": "8"
+    },
+    {
+      "action": "Cancel",
+      "index": "9"
+    },
+    {
+      "action": "Finish",
+      "index": "10"
+    },
+    {
+      "action": "Allocate",
+      "index": "11"
+    }
+  ],
+  "marker": "575032",
+  "parameters": [
+    "genesis32",
+    "seed",
+    "initialOwnersHash32"
+  ],
+  "status": "COMPILED",
+  "version": "2"
+}

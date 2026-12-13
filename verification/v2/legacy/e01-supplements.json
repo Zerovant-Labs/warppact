@@ -1,0 +1,183 @@
+{
+  "schemaVersion": "1.0.0",
+  "requirementIds": [
+    "C-FIX-15"
+  ],
+  "decisionRef": {
+    "id": "DEC-G8-E01-SUPPLEMENT-DEFER",
+    "ledgerPath": "planning/integration-ledger.md",
+    "startLine": 3564,
+    "endLine": 3585,
+    "recordedAtUTC": "2026-12-13T05:04:53Z",
+    "candidateReviewed": "15b614c3478c6ee9a43939b6d1fa7a4e444f582d",
+    "branch": "feat/e01-smart-accounts",
+    "ancestorG1Merge": {
+      "commit": "39c71a0e03a38d669cfbbccabef911621b7ac6dd",
+      "tree": "5817bbfcfc98c6fce59c19711e89f9040df6d758",
+      "pr": "#39",
+      "mergedAtISO": "2026-12-11T20:27:58+05:30"
+    }
+  },
+  "deferredCommits": [
+    {
+      "commit": "7de6c11e6e3c13da17d08d54f6021a5d0d149360",
+      "tree": "d243f640990bf7464908a44b144b145c3346bc9e",
+      "author": "Ayush Verma",
+      "dateISO": "2026-12-12T08:32:02+05:30",
+      "subject": "docs(e01): validator-side WP evidence pack for E07-T03 and A5 verifySet review [E01-T03]",
+      "pathsChanged": [
+        "planning/progress/E01.md",
+        "verification/E01/G1-VALIDATOR-EVIDENCE.md"
+      ],
+      "deltaSummary": "Added 14 lines to planning/progress/E01.md after line 298 and added 167-line verification/E01/G1-VALIDATOR-EVIDENCE.md; zero validator, blueprint, or vector changes.",
+      "disposition": "DUPLICATED_WITH_THREE_NOTES_INCORPORATED"
+    },
+    {
+      "commit": "2c9601f7651f1d207e36d4b4cf000c46e8c5334e",
+      "tree": "0620e86afa86c63136bd52732f492a7cd550e168",
+      "author": "Ayush Verma",
+      "dateISO": "2026-12-12T15:09:03+05:30",
+      "subject": "docs(e01): keep evidence replay commands at repository root",
+      "pathsChanged": [
+        "verification/E01/G1-VALIDATOR-EVIDENCE.md"
+      ],
+      "deltaSummary": "Changed line 21 shell invocation from cd on-chain && aiken check to subshell (cd on-chain && aiken check).",
+      "disposition": "SUPERSEDED_DOC_SHELL_NIT"
+    },
+    {
+      "commit": "95fcf8c201ab8dc6921763c9a965fc4f55405936",
+      "tree": "8f454a8fb8d224411e884a8dd823ff100e0fb145",
+      "author": "Ayush Verma",
+      "dateISO": "2026-12-12T15:55:52+05:30",
+      "subject": "Merge remote-tracking branch 'origin/develop' into feat/e01-smart-accounts",
+      "pathsChanged": [],
+      "deltaSummary": "Merge commit integrating origin/develop (9a5a8a2) onto 2c9601f; 76-file diff from 39c71a0e reflects develop progress rather than E01 doc edits.",
+      "disposition": "MERGE_BOOKKEEPING_UNNEEDED_IN_V2"
+    }
+  ],
+  "headArtifactPins": {
+    "blueprintPath": "blueprint/warppact-v1.json",
+    "blueprintSha256": "ed71b822a6778832aaa1dbe95a6d38e5b43389b22aa72ad796065201b199baae",
+    "vectorsPath": "blueprint/vectors-v1.json",
+    "vectorsSha256": "58fd871a3fbfce8f4fb3a0d31ebfb361aeca26b5ecaf93dc88e1af57903cb755",
+    "transitionSourcePath": "on-chain/lib/warppact/transition.ak",
+    "transitionSourceSha256": "1304194e0b2434f8615bd12092761041b9d7e3e1dbd49f7e17600b37efe64f3b",
+    "ownerKeyfilePath": "verification/E02/owner-keyfile.mjs",
+    "ownerKeyfileSha256": "f646e4da8f76c51b959772ca2eee57bd99b335a3077848b832ec05b78b9350dc"
+  },
+  "duplicatedByHead": [
+    {
+      "topic": "G1 merge attribution and blueprint/vector artifact digests",
+      "deferredLocation": "7de6c11:planning/progress/E01.md:302-304; 2c9601f:verification/E01/G1-VALIDATOR-EVIDENCE.md:7-26",
+      "headEquivalents": [
+        "blueprint/warppact-v1.json",
+        "blueprint/warppact-v1.sha256",
+        "blueprint/vectors-v1.json",
+        "release/acceptance-record.md#L28",
+        "planning/progress/E07.md#L40-L41"
+      ],
+      "status": "PROVEN_DUPLICATED"
+    },
+    {
+      "topic": "WP-01..07, WP-09, WP-10 validator test inventory and compiled checks",
+      "deferredLocation": "2c9601f:verification/E01/G1-VALIDATOR-EVIDENCE.md (193 Aiken checks: 189 unit + 4 property x 100)",
+      "headEquivalents": [
+        "on-chain/lib/warppact/transition.test.ak",
+        "on-chain/lib/warppact/identity.test.ak",
+        "on-chain/validators/account.ak",
+        "verification/E01/E01-T01.test.mjs",
+        "verification/E01/E01-T02.test.mjs",
+        "verification/E01/E01-T03.test.mjs",
+        "release/acceptance-record.md#L60-L80"
+      ],
+      "status": "PROVEN_DUPLICATED"
+    },
+    {
+      "topic": "WP-08 owner recovery boundary (validator provides owner-only Withdraw/Close; full recovery path is E02/E07)",
+      "deferredLocation": "2c9601f:verification/E01/G1-VALIDATOR-EVIDENCE.md:164-167",
+      "headEquivalents": [
+        "release/acceptance-record.md#L71",
+        "verification/E02/E02-T03.test.mjs",
+        "verification/E07/E07-Q.test.mjs"
+      ],
+      "status": "PROVEN_DUPLICATED"
+    }
+  ],
+  "incorporatedNotes": [
+    {
+      "id": "NOTE-SET-CEILING-BOUNDS",
+      "summary": "Initial Set (current.ceiling == None) permits any non-negative integer limit >= current.spent (with 0 < cap <= limit) without an extra off-chain upper bound; subsequent Set (Some(ceiling)) enforces limit <= ceiling and limit >= current.spent.",
+      "deferredSource": {
+        "commit": "7de6c11e6e3c13da17d08d54f6021a5d0d149360",
+        "path": "planning/progress/E01.md",
+        "line": 306
+      },
+      "headVerification": {
+        "file": "on-chain/lib/warppact/transition.ak",
+        "function": "validate_set",
+        "lines": "164-168, 184-191",
+        "predicateSnippets": [
+          "when current.ceiling is { None -> True; Some(ceiling) -> limit <= ceiling }",
+          "is_uint(limit)?, limit_ok?, (limit >= current.spent)?, (cap > 0)?, (cap <= limit)?"
+        ]
+      },
+      "v2Implication": "V2 M04 (C-V2-05, planning/v2/05-POLICY-SYSTEM.md) separates reductions (saturating remaining at zero) from explicit versioned owner-approved expansions; implicit ceiling removal remains disallowed."
+    },
+    {
+      "id": "NOTE-VERIFYSET-REDEEMER-EXACTNESS",
+      "summary": "7de6c11 reported as non-blocking advisory that early E02 verifySet only inspected redeemer count and tag, deferring field mismatch detection to evaluation. Resolved on HEAD by commit d24c6daff51ad818ed1cf2be5c0cb3a5ab333a99, which verifies byte-exact spend redeemer encoding.",
+      "deferredSource": {
+        "commit": "7de6c11e6e3c13da17d08d54f6021a5d0d149360",
+        "path": "planning/progress/E01.md",
+        "line": 310
+      },
+      "headResolutionCommit": {
+        "commit": "d24c6daff51ad818ed1cf2be5c0cb3a5ab333a99",
+        "dateISO": "2026-12-12T12:34:58+05:30",
+        "subject": "fix(e02): verifySet checks the spend redeemer encodes the exact Set action [E02-P]"
+      },
+      "headVerification": {
+        "file": "verification/E02/owner-keyfile.mjs",
+        "function": "verifySet",
+        "lines": "129-131",
+        "testFile": "verification/E02/owner-keyfile.test.mjs",
+        "testLines": "522-535",
+        "mutatedFieldsTested": [
+          "cap",
+          "limit",
+          "expiry",
+          "delegate"
+        ]
+      },
+      "v2Implication": "V2 M03/M04/M06 draft verification before witness signing must validate canonical spend redeemer bytes in addition to inline datum and output values."
+    },
+    {
+      "id": "NOTE-PAY-VALIDITY-UPPER-BOUNDS",
+      "summary": "Pay before_expiry requires finite lower_bound and checks finite upper_bound strictly (< expiry_ms when is_inclusive == True; <= expiry_ms when is_inclusive == False), whereas Set checks expiry_ms > upper directly.",
+      "deferredSource": {
+        "commit": "7de6c11e6e3c13da17d08d54f6021a5d0d149360",
+        "path": "verification/E01/G1-VALIDATOR-EVIDENCE.md",
+        "lines": "153-155"
+      },
+      "headVerification": {
+        "file": "on-chain/lib/warppact/transition.ak",
+        "functions": [
+          "validate_set",
+          "before_expiry"
+        ],
+        "lines": "177-181, 210-225",
+        "testFile": "on-chain/lib/warppact/transition.test.ak",
+        "testLines": "1111-1140",
+        "verifiedTestNames": [
+          "revoked_expired_upper_inclusive_before_expiry_ok",
+          "revoked_expired_upper_exclusive_at_expiry_ok",
+          "revoked_expired_rejects_upper_inclusive_at_expiry",
+          "revoked_expired_rejects_after_expiry",
+          "revoked_expired_rejects_open_upper",
+          "revoked_expired_rejects_open_lower"
+        ]
+      },
+      "v2Implication": "V2 M03/M04 (planning/v2/05-POLICY-SYSTEM.md) adopts half-open [lower, upper) UTC POSIX ms windows <=120000 evaluating both lower and upper - 1 against period boundaries."
+    }
+  ]
+}

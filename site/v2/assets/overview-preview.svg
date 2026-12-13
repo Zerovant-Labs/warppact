@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 340" role="img" aria-label="WarpPact V2 overview balances and utilization preview">
+  <title>WarpPact V2 Overview Console Preview</title>
+  <desc>Confirmed ledger balances separated from tentative pending operations with SVG utilization bars and stale write blocking.</desc>
+  <rect x="0" y="0" width="840" height="340" fill="#121218" rx="12"/>
+  <rect x="20" y="20" width="160" height="300" rx="8" fill="#191922" stroke="#2c2c3a"/>
+  <text x="36" y="48" fill="#f0f0f5" font-family="system-ui,sans-serif" font-size="14" font-weight="700">WarpPact V2</text>
+  <rect x="30" y="64" width="140" height="28" rx="6" fill="#231d40" stroke="#8e74f7"/>
+  <text x="42" y="83" fill="#dbd4ff" font-family="system-ui,sans-serif" font-size="12" font-weight="700">Overview</text>
+  <text x="42" y="114" fill="#b2b2c0" font-family="system-ui,sans-serif" font-size="12">Treasury / Vaults</text>
+  <text x="42" y="140" fill="#b2b2c0" font-family="system-ui,sans-serif" font-size="12">Agents / Policies</text>
+  <text x="42" y="166" fill="#b2b2c0" font-family="system-ui,sans-serif" font-size="12">Commerce / Merchants</text>
+  <text x="42" y="192" fill="#b2b2c0" font-family="system-ui,sans-serif" font-size="12">Payroll / Campaigns</text>
+  <text x="42" y="218" fill="#b2b2c0" font-family="system-ui,sans-serif" font-size="12">Governance / Activity</text>
+  <text x="42" y="244" fill="#b2b2c0" font-family="system-ui,sans-serif" font-size="12">Reports / Security</text>
+  <text x="42" y="298" fill="#9fe3b6" font-family="ui-monospace,monospace" font-size="11">preprod | confirmed</text>
+
+  <rect x="200" y="20" width="620" height="142" rx="8" fill="#191922" stroke="#9fe3b6" stroke-width="2"/>
+  <text x="220" y="46" fill="#9fe3b6" font-family="system-ui,sans-serif" font-size="13" font-weight="700">LAST CONFIRMED LEDGER STATE (3+ CANONICAL BLOCKS)</text>
+  <text x="220" y="76" fill="#f0f0f5" font-family="system-ui,sans-serif" font-size="16" font-weight="700">Principal: 97.995000 ADA | Reserve: 5.000000 ADA | Accrued: 0.005000 ADA</text>
+  <text x="220" y="100" fill="#b2b2c0" font-family="system-ui,sans-serif" font-size="12">Grant lifetime cap utilization</text>
+  <rect x="220" y="112" width="420" height="14" rx="7" fill="#2c2c3a"/>
+  <rect x="220" y="112" width="84" height="14" rx="7" fill="#b6a4ff"/>
+  <text x="654" y="124" fill="#f0f0f5" font-family="ui-monospace,monospace" font-size="12">2.005 / 25.000 ADA</text>
+
+  <rect x="200" y="180" width="620" height="140" rx="8" fill="#191922" stroke="#f7d98e" stroke-width="2"/>
+  <text x="220" y="208" fill="#f7d98e" font-family="system-ui,sans-serif" font-size="13" font-weight="700">PENDING UNCONFIRMED REGION (NEVER MIXED WITH CONFIRMED)</text>
+  <text x="220" y="238" fill="#f0f0f5" font-family="system-ui,sans-serif" font-size="13">Pending (unconfirmed): 1.500000 ADA reserved in SQLite outbox</text>
+  <text x="220" y="266" fill="#b2b2c0" font-family="system-ui,sans-serif" font-size="12">Stale observer readback (&gt;120s lag) blocks all write actions with 503 STALE.</text>
+  <text x="220" y="292" fill="#ffb8b8" font-family="system-ui,sans-serif" font-size="12">Write failures never show automatic retry buttons; reconcile status first.</text>
+</svg>

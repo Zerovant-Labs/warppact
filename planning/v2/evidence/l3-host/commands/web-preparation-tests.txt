@@ -1,0 +1,54 @@
+TAP version 13
+# (node:14302) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: C-V2-14: strict tsc --noEmit, NodeNext strict check, and browser bundle isolation
+ok 1 - C-V2-14: strict tsc --noEmit, NodeNext strict check, and browser bundle isolation
+  ---
+  duration_ms: 3234.015833
+  type: 'test'
+  ...
+# Subtest: C-FIX-02 / C-GAP-11 / C-P0-02: CIP-30 multi-wallet adapter, UTxO selection, and signing safety
+ok 2 - C-FIX-02 / C-GAP-11 / C-P0-02: CIP-30 multi-wallet adapter, UTxO selection, and signing safety
+  ---
+  duration_ms: 7.288208
+  type: 'test'
+  ...
+# Subtest: C-FIX-03 / C-FIX-04 / C-P0-04: policy counter preservation, tombstone enforcement, and expiry
+ok 3 - C-FIX-03 / C-FIX-04 / C-P0-04: policy counter preservation, tombstone enforcement, and expiry
+  ---
+  duration_ms: 0.631167
+  type: 'test'
+  ...
+# Subtest: C-FIX-02 / C-FIX-05 / C-FIX-06 / C-FIX-08 / C-GAP-10 / C-WP-08 / C-INV-16: live HTTP web server + real M08B/M05/M07 integration & gateway-off recovery
+ok 4 - C-FIX-02 / C-FIX-05 / C-FIX-06 / C-FIX-08 / C-GAP-10 / C-WP-08 / C-INV-16: live HTTP web server + real M08B/M05/M07 integration & gateway-off recovery
+  ---
+  duration_ms: 557.159083
+  type: 'test'
+  ...
+# Subtest: C-V2-11 / C-V2-12 / C-V2-13: payroll vesting math, campaign reward eligibility, and governance timelock
+ok 5 - C-V2-11 / C-V2-12 / C-V2-13: payroll vesting math, campaign reward eligibility, and governance timelock
+  ---
+  duration_ms: 0.471667
+  type: 'test'
+  ...
+# Subtest: C-FIX-02 / C-FIX-03 / C-FIX-04 / C-FIX-05 / C-FIX-08 / C-GAP-09 / C-GAP-12 / C-BIZ-08: Playwright Chromium live console UI E2E
+ok 6 - C-FIX-02 / C-FIX-03 / C-FIX-04 / C-FIX-05 / C-FIX-08 / C-GAP-09 / C-GAP-12 / C-BIZ-08: Playwright Chromium live console UI E2E
+  ---
+  duration_ms: 3552.4905
+  type: 'test'
+  ...
+# Subtest: C-GAP-21: server-main.ts CLI entrypoint boots, serves /health, and shuts down cleanly
+ok 7 - C-GAP-21: server-main.ts CLI entrypoint boots, serves /health, and shuts down cleanly
+  ---
+  duration_ms: 113.880333
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 8105.755042

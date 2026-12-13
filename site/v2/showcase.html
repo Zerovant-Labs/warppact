@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="WarpPact V2 architecture diagrams, console balance separation screenshots, policy preview visuals, and 16-route console index.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>Architecture &amp; UI Showcase - WarpPact V2</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <header class="site-nav-bar">
+    <div class="container nav-inner">
+      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span>WarpPact V2</a>
+      <nav class="top-nav" aria-label="Primary site navigation">
+        <ul>
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="plans.html">Plans</a></li>
+          <li><a href="quickstart.html">Quickstart</a></li>
+          <li><a href="showcase.html" aria-current="page">Showcase</a></li>
+          <li><a href="demo.html">Replay Demo</a></li>
+          <li><a href="costs-and-demand.html">Costs &amp; Demand</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1" class="container">
+    <h1 tabindex="-1">Architecture &amp; Console Showcase</h1>
+    <p class="lead">Static vector snapshots illustrating V2 boundary isolation, confirmed vs pending balance separation, deterministic policy preview, and gateway-off owner recovery.</p>
+
+    <section class="panel" aria-labelledby="sc-arch">
+      <h2 id="sc-arch">1. Protocol &amp; Trust Boundaries</h2>
+      <figure>
+        <img src="assets/architecture-flow.svg" alt="Logical trust boundary diagram showing CIP-30 owner signing, scoped agent gateway, read-only observer, and direct gateway-off owner recovery path to Cardano">
+        <figcaption>Read-only observer holds zero signing keys; owner recovery reaches Cardano directly without gateway cooperation.</figcaption>
+      </figure>
+    </section>
+
+    <section class="panel" aria-labelledby="sc-ov">
+      <h2 id="sc-ov">2. Overview &amp; Utilization Semantics</h2>
+      <figure>
+        <img src="assets/overview-preview.svg" alt="Web console preview showing last confirmed ledger balances separated from tentative pending operations and SVG budget bars">
+        <figcaption>Pending operations appear in an isolated zone and never overwrite last confirmed ledger balances; stale reads block writes.</figcaption>
+      </figure>
+    </section>
+
+    <section class="panel" aria-labelledby="sc-pol">
+      <h2 id="sc-pol">3. Policy Editor &amp; Browser Preview</h2>
+      <figure>
+        <img src="assets/policy-editor.svg" alt="Policy editor showing counter-preserving grant controls alongside deterministic BigInt browser preview calculation">
+        <figcaption>Browser preview validates integer bps fees, period windows, and caps before any transaction is submitted.</figcaption>
+      </figure>
+    </section>
+
+    <section class="panel" aria-labelledby="sc-rec">
+      <h2 id="sc-rec">4. Gateway-Off Independent Owner Recovery</h2>
+      <figure>
+        <img src="assets/recovery-flow.svg" alt="Four-step offline owner recovery sequence: read independent node, verify manifest, build unsigned envelope, sign with owner wallet or offline CLI">
+        <figcaption>Owners verify deployment manifests independently and construct unsigned Close or Withdraw envelopes offline.</figcaption>
+      </figure>
+    </section>
+
+    <section class="panel" aria-labelledby="sc-routes">
+      <h2 id="sc-routes">5. Console Route Coverage (16 V2 Routes + Preserved V1 Routes)</h2>
+      <p class="muted">V1 owner console routes (<code>/</code>, <code>/accounts/new</code>, <code>/connect-agent</code>, <code>/accounts/:id</code>) remain intact alongside the 16 V2 routes under <code>/v2/{page}</code>. Live CIP-30 and org/vault API mutations are wired on <code>vaults</code>, <code>policies</code>, <code>security</code> (recovery), <code>activity</code> (receipts), and <code>settings</code> (enrollment) with <code>overview</code> readback; secondary controls on remaining tabs render view/bootstrap state.</p>
+      <div class="table-wrap">
+        <table>
+          <caption>WarpPact V2 console route groups</caption>
+          <thead>
+            <tr>
+              <th scope="col">Group</th>
+              <th scope="col">Routes</th>
+              <th scope="col">Primary Focus</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Core</th>
+              <td><code>/v2/overview</code>, <code>/v2/treasury</code>, <code>/v2/vaults</code>, <code>/v2/agents</code></td>
+              <td>Confirmed vs pending balances, child allocations, multi-vault wizard, agent registry</td>
+            </tr>
+            <tr>
+              <th scope="row">Operations</th>
+              <td><code>/v2/policies</code>, <code>/v2/commerce</code>, <code>/v2/merchants</code>, <code>/v2/payroll</code>, <code>/v2/campaigns</code>, <code>/v2/governance</code></td>
+              <td>Counter-preserving grants, x402 intents, allowlists, vesting locks, pools, multisig votes</td>
+            </tr>
+            <tr>
+              <th scope="row">Insights</th>
+              <td><code>/v2/analytics</code>, <code>/v2/activity</code>, <code>/v2/developer</code>, <code>/v2/reports</code></td>
+              <td>Utilization SVGs, receipts with explorer links, SDK/MCP scopes, CSV/JSON journal exports</td>
+            </tr>
+            <tr>
+              <th scope="row">Admin</th>
+              <td><code>/v2/security</code>, <code>/v2/settings</code></td>
+              <td>Gateway-off recovery builder, emergency pause, self-enrollment, RBAC, billing tier selection</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="actions">
+        <a class="btn" href="demo.html">Open Read-Only Replay Demo</a>
+        <a class="btn secondary" href="plans.html">Compare Plans &amp; Pricing</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>WarpPact V2 - Zerovant Labs</span>
+      <span><a href="index.html">Overview</a> | <a href="plans.html">Plans</a> | <a href="quickstart.html">Quickstart</a> | <a href="demo.html">Replay Demo</a></span>
+    </div>
+  </footer>
+</body>
+</html>

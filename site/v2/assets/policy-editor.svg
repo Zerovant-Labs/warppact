@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 300" role="img" aria-label="WarpPact V2 policy editor and browser preview illustration">
+  <title>WarpPact V2 Policy Editor and Browser Preview</title>
+  <desc>Shows lifetime cap, per-payment cap, period windows, counter preservation, and live BigInt preview calculation.</desc>
+  <rect x="0" y="0" width="840" height="300" fill="#121218" rx="12"/>
+  <rect x="24" y="24" width="382" height="252" rx="8" fill="#191922" stroke="#2c2c3a"/>
+  <text x="44" y="54" fill="#f0f0f5" font-family="system-ui,sans-serif" font-size="15" font-weight="700">Mandate &amp; Counter Preservation (FIX-03 / FIX-04)</text>
+  <text x="44" y="88" fill="#b2b2c0" font-family="system-ui,sans-serif" font-size="12">Lifetime cap: 25.000000 ADA (counters preserved)</text>
+  <text x="44" y="116" fill="#b2b2c0" font-family="system-ui,sans-serif" font-size="12">Single payment cap: 5.000000 ADA</text>
+  <text x="44" y="144" fill="#b2b2c0" font-family="system-ui,sans-serif" font-size="12">Windows: Day / Week / Month / Custom + UTC hours</text>
+  <text x="44" y="172" fill="#b2b2c0" font-family="system-ui,sans-serif" font-size="12">Revoked grant slots remain permanently tombstoned</text>
+  <rect x="44" y="204" width="248" height="40" rx="6" fill="#5538c8"/>
+  <text x="168" y="229" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="13" font-weight="700">Owner Sign Policy Update (CIP-30)</text>
+
+  <rect x="434" y="24" width="382" height="252" rx="8" fill="#191922" stroke="#9fe3b6" stroke-width="2"/>
+  <text x="454" y="54" fill="#9fe3b6" font-family="system-ui,sans-serif" font-size="15" font-weight="700">Deterministic Browser Preview (GAP-09)</text>
+  <text x="454" y="92" fill="#f0f0f5" font-family="ui-monospace,monospace" font-size="13">q = 2000000 lovelace</text>
+  <text x="454" y="120" fill="#f0f0f5" font-family="ui-monospace,monospace" font-size="13">fee (25 bps) = 5000 lovelace</text>
+  <text x="454" y="148" fill="#f0f0f5" font-family="ui-monospace,monospace" font-size="13">debit (q + fee) = 2005000 lovelace</text>
+  <text x="454" y="176" fill="#b2b2c0" font-family="ui-monospace,monospace" font-size="12">validity span: 1000 ms (&lt;= 120000 ms)</text>
+  <text x="454" y="212" fill="#9fe3b6" font-family="system-ui,sans-serif" font-size="13" font-weight="700">Verdict: PERMITTED (remaining: 22995000)</text>
+  <text x="454" y="240" fill="#f7d98e" font-family="system-ui,sans-serif" font-size="12">6000000 lovelace request -> rejected (422 POLICY)</text>
+</svg>

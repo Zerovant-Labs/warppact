@@ -1,0 +1,150 @@
+{
+  "M00": {
+    "branchA": null,
+    "branchB": "v2/M00B",
+    "roots": [
+      "shared/v2",
+      "blueprint/v2",
+      "tools/v2",
+      "spec/v2"
+    ],
+    "slot": "lead",
+    "worker": "Lead"
+  },
+  "M01": {
+    "branchA": "v2/M01A",
+    "branchB": "v2/M01B",
+    "roots": [
+      "verification/v2/legacy"
+    ],
+    "slot": "8",
+    "worker": "W10"
+  },
+  "M02": {
+    "branchA": "v2/M02A",
+    "branchB": "v2/M02B",
+    "roots": [
+      "off-chain/engine/src/v2/provider",
+      "devnet/v2"
+    ],
+    "slot": "3",
+    "worker": "W03"
+  },
+  "M03": {
+    "branchA": "v2/M03A",
+    "branchB": "v2/M03B",
+    "roots": [
+      "on-chain/validators/v2/core.ak",
+      "on-chain/lib/v2/core"
+    ],
+    "slot": "1",
+    "worker": "W01"
+  },
+  "M04": {
+    "branchA": "v2/M04A",
+    "branchB": "v2/M04B",
+    "roots": [
+      "on-chain/lib/v2/policy"
+    ],
+    "slot": "2",
+    "worker": "W02"
+  },
+  "M05": {
+    "branchA": "v2/M05A",
+    "branchB": "v2/M05B",
+    "roots": [
+      "off-chain/gateway/src/v2"
+    ],
+    "slot": "5",
+    "worker": "W05"
+  },
+  "M06": {
+    "branchA": null,
+    "branchB": "v2/M06B",
+    "roots": [
+      "off-chain/engine/src/v2/settlement"
+    ],
+    "slot": "3",
+    "worker": "W03"
+  },
+  "M07": {
+    "branchA": "v2/M07A",
+    "branchB": "v2/M07B",
+    "roots": [
+      "off-chain/commerce/src/v2"
+    ],
+    "slot": "4",
+    "worker": "W04"
+  },
+  "M08": {
+    "branchA": "v2/M08A",
+    "branchB": "v2/M08B",
+    "roots": [
+      "off-chain/org/db",
+      "off-chain/org/src/base"
+    ],
+    "slot": "6",
+    "worker": "W06"
+  },
+  "M09": {
+    "branchA": null,
+    "branchB": "v2/M09B",
+    "roots": [
+      "off-chain/org/src/treasury"
+    ],
+    "slot": "6",
+    "worker": "W06"
+  },
+  "M10": {
+    "branchA": "v2/M10A",
+    "branchB": "v2/M10B",
+    "roots": [
+      "off-chain/payroll",
+      "on-chain/validators/v2/payroll.ak"
+    ],
+    "slot": "1",
+    "worker": "W07"
+  },
+  "M11": {
+    "branchA": "v2/M11A",
+    "branchB": "v2/M11B",
+    "roots": [
+      "off-chain/rewards",
+      "on-chain/validators/v2/rewards.ak"
+    ],
+    "slot": "8",
+    "worker": "W08"
+  },
+  "M12": {
+    "branchA": null,
+    "branchB": "v2/M12B",
+    "roots": [
+      "off-chain/governance",
+      "on-chain/validators/v2/governance.ak"
+    ],
+    "slot": "8",
+    "worker": "W08"
+  },
+  "M13": {
+    "branchA": "v2/M13A",
+    "branchB": "v2/M13B",
+    "roots": [
+      "off-chain/web/src/v2",
+      "off-chain/sdk/src/v2",
+      "site/v2",
+      "deploy/v2"
+    ],
+    "slot": "7",
+    "worker": "W09"
+  },
+  "M14": {
+    "branchA": null,
+    "branchB": "v2/M14B",
+    "roots": [
+      "verification/v2/final",
+      "release/v2"
+    ],
+    "slot": "8",
+    "worker": "W10"
+  }
+}

@@ -6,5 +6,6 @@
   },
   "include": [
     "src/**/*.ts"
-  ]
+  ],
+  "exclude": ["src/v2"]
 }

@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="WarpPact V2 programmable Cardano smart accounts for autonomous agents with ledger-enforced spending budgets, transparent plans, and gateway-off owner recovery.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>WarpPact V2 - Programmable Cardano Accounts for Autonomous Agents</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <header class="site-nav-bar">
+    <div class="container nav-inner">
+      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span>WarpPact V2</a>
+      <nav class="top-nav" aria-label="Primary site navigation">
+        <ul>
+          <li><a href="index.html" aria-current="page">Overview</a></li>
+          <li><a href="plans.html">Plans</a></li>
+          <li><a href="quickstart.html">Quickstart</a></li>
+          <li><a href="showcase.html">Showcase</a></li>
+          <li><a href="demo.html">Replay Demo</a></li>
+          <li><a href="costs-and-demand.html">Costs &amp; Demand</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1" class="container">
+    <section class="panel" aria-labelledby="hero-title">
+      <span class="badge ok">Cardano V2 Protocol Architecture</span>
+      <h1 id="hero-title">Programmable smart accounts for software agents with ledger-enforced spending budgets</h1>
+      <p class="lead">Owners create and fund Cardano script vaults (marker <code>575032</code>), delegate bounded payment authority to narrow agent keys, verify x402 or direct merchant payments on chain, and retain independent gateway-off recovery at all times.</p>
+      <div class="actions">
+        <a class="btn" href="quickstart.html">Read Judge Quickstart</a>
+        <a class="btn secondary" href="#plans">Compare Plans &amp; Pricing</a>
+        <a class="btn secondary" href="demo.html">Open Read-Only Replay Demo</a>
+        <a class="btn secondary" href="costs-and-demand.html">Estimate Costs &amp; Margin</a>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="caps-title">
+      <h2 id="caps-title">Protocol guarantees</h2>
+      <div class="grid">
+        <article class="card">
+          <h3>Ledger-enforced limits</h3>
+          <p>Lifetime caps, per-payment ceilings, day/week/month/custom period windows, UTC hours, merchant allowlists, and denied address lists are checked on chain by the Aiken V3 validator.</p>
+        </article>
+        <article class="card">
+          <h3>Independent owner exit</h3>
+          <p>Owner withdrawal, vault close, and 7-day delayed recovery work directly against an independent node via CIP-30 wallet or local recovery CLI without delegate or gateway cooperation.</p>
+        </article>
+        <article class="card">
+          <h3>Typed SDK, CLI, and MCP parity</h3>
+          <p>Seven immutable-base verbs (<code>select</code>, <code>balance</code>, <code>permissions</code>, <code>preview</code>, <code>pay</code>, <code>status</code>, <code>receipt</code>) share identical RFC 8785 schemas across TypeScript SDK, CLI, stdio MCP, and remote OAuth PKCE MCP.</p>
+        </article>
+        <article class="card">
+          <h3>No raw agent signing</h3>
+          <p>Agents never hold owner keys or call arbitrary transaction signing APIs. Gateway credentials are strictly scoped and separated from on-chain grant authority.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="panel" id="plans" aria-labelledby="plans-callout">
+      <div class="panel-head">
+        <h2 id="plans-callout">Plans and transparent pricing</h2>
+        <a href="plans.html">Full tier comparison matrix</a>
+      </div>
+      <div class="notice warn" role="note">
+        <p class="notice-title">Transparent Hypothesis Pricing - No Current Traction Claimed</p>
+        <p>Self-hosting includes every safety and owner recovery path at $0/mo. Managed monthly prices below are initial hypotheses subject to 5 operator interviews, 2 paid pilots, and positive measured margin. Optional settlement bps (0 to 100 bps, default 0) require explicit on-chain owner consent.</p>
+      </div>
+      <div class="tier-grid">
+        <article class="card featured">
+          <h3>Self-Hosted Free</h3>
+          <p class="price-tag">$0/mo</p>
+          <p class="muted">Single operator / open source</p>
+          <ul class="tier-list">
+            <li>Docker Compose stack + local gateway</li>
+            <li>All 16 console views + stdio MCP + SDK</li>
+            <li>Full ledger safety + offline recovery CLI</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h3>Team</h3>
+          <p class="price-tag">$29/mo</p>
+          <p class="muted">Hypothesis - single team</p>
+          <ul class="tier-list">
+            <li>Managed API and read-only observer</li>
+            <li>Remote OAuth PKCE <code>/v2/mcp</code></li>
+            <li>Full ledger safety + offline recovery CLI</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h3>Organization</h3>
+          <p class="price-tag">$79/mo</p>
+          <p class="muted">Hypothesis - shared approvals</p>
+          <ul class="tier-list">
+            <li>Multisig governance proposals and 7-role RBAC</li>
+            <li>Canonical CSV/JSON audit exports</li>
+            <li>Full ledger safety + offline recovery CLI</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h3>Multi-Dept</h3>
+          <p class="price-tag">$299/mo</p>
+          <p class="muted">Hypothesis - multi-department</p>
+          <ul class="tier-list">
+            <li>Funded child vault allocations</li>
+            <li>Payroll vesting locks and campaign pools</li>
+            <li>Full ledger safety + offline recovery CLI</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h3>Dedicated</h3>
+          <p class="price-tag">Custom</p>
+          <p class="muted">Hypothesis - dedicated infra</p>
+          <ul class="tier-list">
+            <li>Single-tenant isolated infrastructure</li>
+            <li>Custom retention and SLA options</li>
+            <li>Full ledger safety + offline recovery CLI</li>
+          </ul>
+        </article>
+      </div>
+      <div class="actions">
+        <a class="btn" href="plans.html">View Full Plans &amp; Matrix</a>
+        <a class="btn secondary" href="costs-and-demand.html">Open Cost &amp; Margin Estimator</a>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="arch-preview-h">
+      <div class="panel-head">
+        <h2 id="arch-preview-h">Architecture and independent recovery flow</h2>
+        <a href="showcase.html">All 4 architecture and UI visuals</a>
+      </div>
+      <figure>
+        <img src="assets/architecture-flow.svg" alt="Logical trust boundary diagram showing CIP-30 owner signing, scoped agent gateway, read-only observer, and direct gateway-off owner recovery path to Cardano">
+        <figcaption>Read-only observer holds zero signing keys; owner recovery reaches Cardano directly without gateway or delegate cooperation.</figcaption>
+      </figure>
+      <div class="actions">
+        <a class="btn secondary" href="showcase.html">Inspect Console &amp; Recovery Visuals</a>
+        <a class="btn secondary" href="demo.html">Walk Through Synthetic Trace</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>Zerovant Labs - WarpPact V2 static public documentation site. No signing endpoints hosted here.</span>
+      <span><a href="plans.html">Plans</a> | <a href="quickstart.html">Quickstart</a> | <a href="showcase.html">Showcase</a> | <a href="demo.html">Replay Demo</a> | <a href="costs-and-demand.html">Costs &amp; Demand</a></span>
+    </div>
+  </footer>
+</body>
+</html>

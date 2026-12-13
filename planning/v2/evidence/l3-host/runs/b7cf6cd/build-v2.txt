@@ -1,0 +1,6 @@
+
+> warppact@0.1.0 build:v2
+> node tools/v2/check.mjs M00B && node -e "import('esbuild').then(async ({build})=>{const ep=['off-chain/engine/src/v2/observer-main.ts','off-chain/org/src/base/api-main.ts','off-chain/gateway/src/v2/main.ts','off-chain/commerce/src/v2/merchant-main.ts','off-chain/web/src/v2/server-main.ts'];await build({entryPoints:ep,bundle:true,platform:'node',format:'esm',packages:'external',write:false,outdir:'dist/v2'});console.log('V2 build verified:',ep.length,'entrypoints')})"
+
+M00 local schema, fixture, register and ownership checks passed. No ledger verdict.
+V2 build verified: 5 entrypoints

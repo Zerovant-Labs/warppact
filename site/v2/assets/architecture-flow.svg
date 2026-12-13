@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 340" role="img" aria-label="WarpPact V2 logical architecture diagram">
+  <title>WarpPact V2 Protocol Boundaries</title>
+  <desc>Owner signs via CIP-30 or offline CLI; Agent uses SDK, CLI, or MCP through scoped gateway; Observer stays read-only with zero signing keys.</desc>
+  <rect x="0" y="0" width="840" height="340" fill="#121218" rx="12"/>
+  <path d="M118 52 L118 22 L702 22 L702 120" fill="none" stroke="#f7d98e" stroke-width="2" stroke-dasharray="6 4"/>
+  <rect x="242" y="10" width="336" height="22" rx="4" fill="#121218"/>
+  <text x="410" y="25" text-anchor="middle" fill="#f7d98e" font-family="system-ui,sans-serif" font-size="11" font-weight="700">Direct Gateway-Off Owner Recovery Path (WP-08)</text>
+
+  <rect x="24" y="52" width="188" height="78" rx="8" fill="#231d40" stroke="#b6a4ff" stroke-width="2"/>
+  <text x="118" y="84" text-anchor="middle" fill="#f0f0f5" font-family="system-ui,sans-serif" font-size="14" font-weight="700">Human Owner</text>
+  <text x="118" y="105" text-anchor="middle" fill="#dbd4ff" font-family="system-ui,sans-serif" font-size="11">CIP-30 / Offline Recovery CLI</text>
+
+  <rect x="24" y="198" width="188" height="84" rx="8" fill="#191922" stroke="#8e74f7" stroke-width="2"/>
+  <text x="118" y="232" text-anchor="middle" fill="#f0f0f5" font-family="system-ui,sans-serif" font-size="14" font-weight="700">Software Agent</text>
+  <text x="118" y="252" text-anchor="middle" fill="#b2b2c0" font-family="system-ui,sans-serif" font-size="11">SDK / CLI / stdio &amp; OAuth MCP</text>
+
+  <rect x="284" y="52" width="234" height="78" rx="8" fill="#191922" stroke="#9fe3b6" stroke-width="2"/>
+  <text x="401" y="84" text-anchor="middle" fill="#f0f0f5" font-family="system-ui,sans-serif" font-size="14" font-weight="700">Read-Only Observer + Org API</text>
+  <text x="401" y="105" text-anchor="middle" fill="#9fe3b6" font-family="system-ui,sans-serif" font-size="11">SQLite WAL journal, zero signer keys</text>
+
+  <rect x="284" y="198" width="234" height="84" rx="8" fill="#191922" stroke="#8e74f7" stroke-width="2"/>
+  <text x="401" y="230" text-anchor="middle" fill="#f0f0f5" font-family="system-ui,sans-serif" font-size="14" font-weight="700">Scoped Gateway + Vault Signer</text>
+  <text x="401" y="250" text-anchor="middle" fill="#b2b2c0" font-family="system-ui,sans-serif" font-size="11">SQLite WAL outbox, 4-vault FIFO</text>
+  <text x="401" y="267" text-anchor="middle" fill="#b2b2c0" font-family="system-ui,sans-serif" font-size="11">x402 / direct commerce rails</text>
+
+  <rect x="588" y="120" width="228" height="96" rx="8" fill="#231d40" stroke="#b6a4ff" stroke-width="2"/>
+  <text x="702" y="156" text-anchor="middle" fill="#f0f0f5" font-family="system-ui,sans-serif" font-size="15" font-weight="700">Cardano Preprod / Ledger</text>
+  <text x="702" y="178" text-anchor="middle" fill="#dbd4ff" font-family="system-ui,sans-serif" font-size="11">Aiken V3 Core Validator</text>
+  <text x="702" y="196" text-anchor="middle" fill="#9fe3b6" font-family="ui-monospace,monospace" font-size="11">Marker 575032 | 3-param init</text>
+
+  <line x1="212" y1="91" x2="284" y2="91" stroke="#b6a4ff" stroke-width="2"/>
+  <line x1="212" y1="240" x2="284" y2="240" stroke="#8e74f7" stroke-width="2"/>
+  <line x1="518" y1="240" x2="588" y2="180" stroke="#8e74f7" stroke-width="2"/>
+  <line x1="518" y1="91" x2="588" y2="152" stroke="#9fe3b6" stroke-width="2"/>
+
+  <text x="420" y="318" text-anchor="middle" fill="#b2b2c0" font-family="system-ui,sans-serif" font-size="11">Public static site serves documentation and synthetic replay only (connect-src 'none', zero signing endpoints).</text>
+</svg>

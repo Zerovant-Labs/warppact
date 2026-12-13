@@ -1,0 +1,75 @@
+{
+  "status": "PASS",
+  "checkedAt": "2026-12-13T16:15:20Z",
+  "composeFile": "deploy/v2/compose.yaml",
+  "dockerDaemon": {
+    "status": "RUNNING",
+    "serverVersion": "29.1.3",
+    "composeVersion": "v2.40.3-desktop.1"
+  },
+  "checks": {
+    "composeConfigQuiet": {
+      "command": "docker compose -f deploy/v2/compose.yaml config --quiet",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    "composeUpWait": {
+      "command": "docker compose -f deploy/v2/compose.yaml up -d --wait",
+      "status": "PASS",
+      "servicesHealthy": [
+        "postgres",
+        "observer",
+        "api",
+        "gateway",
+        "merchant",
+        "web",
+        "site"
+      ],
+      "initService": {
+        "name": "init-volumes",
+        "exitCode": 0
+      }
+    },
+    "httpHealthEndpoints": {
+      "api": { "url": "http://127.0.0.1:8082/health", "status": 200, "ok": true },
+      "gateway": { "url": "http://127.0.0.1:8083/health", "status": 200, "ok": true, "ready": true },
+      "merchant": { "url": "http://127.0.0.1:8084/health", "status": 200, "ok": true, "x402Available": false },
+      "webStrict": {
+        "url": "http://127.0.0.1:8080/health?strict=1",
+        "status": 200,
+        "ok": true,
+        "ready": true,
+        "upstreams": {
+          "api": true,
+          "gateway": true,
+          "merchant": true,
+          "observer": true
+        }
+      },
+      "site": { "url": "http://127.0.0.1:8081/index.html", "status": 200, "ok": true }
+    },
+    "restartPersistence": {
+      "command": "docker compose -f deploy/v2/compose.yaml restart api gateway merchant",
+      "status": "PASS",
+      "allHealthyAfterRestart": true
+    },
+    "playwrightComposeRoutes": {
+      "siteRoutes": 6,
+      "webRoutes": 16,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "screenshots": [
+        "verification/v2/deployment/screenshots/site-landing.png",
+        "verification/v2/deployment/screenshots/site-plans.png",
+        "verification/v2/deployment/screenshots/console-overview.png",
+        "verification/v2/deployment/screenshots/console-vaults.png",
+        "verification/v2/deployment/screenshots/console-recovery.png",
+        "verification/v2/deployment/screenshots/console-payroll.png"
+      ]
+    },
+    "composeDown": {
+      "command": "docker compose -f deploy/v2/compose.yaml down",
+      "status": "PASS"
+    }
+  }
+}
