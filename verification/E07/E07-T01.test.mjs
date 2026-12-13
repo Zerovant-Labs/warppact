@@ -878,7 +878,9 @@ test('Justfile, off-chain freshness check (C8), and fail-closed frontend with se
   const offChainJustfile = readFileSync(resolve(ROOT, 'off-chain/Justfile'), 'utf8');
   assert.match(offChainJustfile, /\.\.\/package-lock\.json -nt \.\.\/node_modules\/\.package-lock\.json/);
   assert.match(offChainJustfile, /npm ci/);
-  assert.match(offChainJustfile, /vitest run --passWithNoTests src\b/);
+  assert.match(offChainJustfile, /@npm run --silent test\n/);
+  const offChainPackage = JSON.parse(readFileSync(resolve(ROOT, 'off-chain/package.json'), 'utf8'));
+  assert.match(offChainPackage.scripts.test, /vitest run --dir src\b/);
   assert.match(offChainJustfile, /--test/);
 
   // Negative check: failing node:test file fails closed under node --test (not swallowed by vitest)

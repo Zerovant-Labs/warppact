@@ -73,6 +73,9 @@ function main() {
     ...['E01', 'E02', 'E03', 'E04', 'E05', 'E06', 'E07'].flatMap((id) =>
       collectTests(`verification/${id}`),
     ),
+    ...readdirSync('off-chain').sort().flatMap((name) =>
+      collectTests(join('off-chain', name, 'src', 'v2')),
+    ),
     ...collectTests('verification/v2/final'),
   ];
 
