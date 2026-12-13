@@ -1,5 +1,31 @@
 # Latest operator status
 
+## Phase 2 update
+
+The operator synced to `80f62733a2dcba31f1b7f4bcced90b5c1dd0e2ca` after the
+Lead merged PR #88 and the contract shrink. Pinned dependencies, `aiken build`
+and `npm run build:v2` passed. The compiled guard hash matches
+`4b5269970ac874320bbb889182bb37992995b13b9fb8ece5a66e8003` exactly.
+Core and governance registry sizes are now 15,383 and 15,864 bytes; actual
+parameterized publication still requires a passing transaction preview.
+
+The Blockfrost.io plus Koios live probe passed: `ok`, `genesisMatch`, tip and
+UTxO agreement, and `writeAllowed` were all true. The credential stays in its
+local 0600 file and was not printed or committed.
+
+The direct-engine operator script is prepared. A concrete preliminary
+395-test-ADA internal funding preview for normal Ed25519 signing accounts
+awaits human approval. No new live transaction has been signed or submitted
+in this phase. See [live run instructions](LIVE-DRILL.md) and
+`runs/phase2-80f6273/M02-live.json`.
+
+The gateway work still awaits the new usable integration described in the
+latest partner handoff. Its old health response must not be treated as
+financial readiness. The historical findings below retain their older source
+attribution.
+
+## Historical first handoff
+
 Follow-up source: `b7cf6cda50f889d87c8a5a1e02c47e509ca95193`.
 M13B is now accepted in the Lead ledger at merge
 `34f1d2447877eef06ac3284e950006aea962ba8b`.

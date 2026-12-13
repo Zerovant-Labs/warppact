@@ -149,5 +149,17 @@
   "fullNativeStack": "NOT_RUN",
   "composeDeployment": "NOT_RUN",
   "submission": "NOT_RUN",
-  "status": "PARTIAL_BLOCKED"
+  "status": "IN_PROGRESS",
+  "phase2": {
+    "sourceSha": "80f62733a2dcba31f1b7f4bcced90b5c1dd0e2ca",
+    "build": "PASSED",
+    "guardHashVerified": true,
+    "M02dualObserverReadiness": "PASSED",
+    "M02liveWriteAndFailover": "NOT_RUN",
+    "preliminarySignerFunding": "AWAITING_HUMAN_APPROVAL",
+    "contractPublication": "NOT_RUN",
+    "create": "NOT_RUN",
+    "pay": "NOT_RUN",
+    "gateway": "AWAITING_NEW_APPROVED_SHA"
+  }
 }

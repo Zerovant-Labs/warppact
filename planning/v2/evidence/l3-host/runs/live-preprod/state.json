@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "network": "preprod",
+  "org": "b0632c72-c6bc-410b-a342-bcdb07146824",
+  "principal": "16a62c36-0bcb-46c8-92d0-7a5db9f74206",
+  "grantId": "9c68d2004a430d273b8973336265f824780ac5e053530b3ee754cd9838e59217",
+  "merchantId": "8cb91ae08fe9415357bd49bd1ccce27d0dd5de1838ffd0084abc33621a9b64fc",
+  "merchant": {
+    "role": "merchant",
+    "network": "preprod",
+    "address": "addr_test1vrv764wd3vft7k3ssqzkywrxk9x3tt8yqenp45z592e0ptglfm7uc",
+    "paymentKeyHash": "d9ed55cd8b12bf5a308005623866b14d15ace406661ad0542ab2f0ad",
+    "funding": "NOT_RUN",
+    "utxos": null
+  },
+  "completed": {},
+  "pending": null,
+  "refs": {},
+  "descriptor": null,
+  "gatewayPaymentConfirmed": false,
+  "actors": {
+    "owner": {
+      "role": "owner",
+      "address": "addr_test1vqlhr00swlpp0gwf5uc0r7lngcs5yhtgy00sfatrv08ypug2c9ykr",
+      "addressHex": "603f71bdf077c217a1c9a730f1fbf34621425d6823df04f56363ce40f1",
+      "hash": "3f71bdf077c217a1c9a730f1fbf34621425d6823df04f56363ce40f1"
+    },
+    "sponsor": {
+      "role": "sponsor",
+      "address": "addr_test1vq7sl7k4653ru255ptg3nmnq65gwwlrsntks7usx0uaqf7qzr55hs",
+      "addressHex": "603d0ffad5d5223e2a940ad119ee60d510e77c709aed0f72067f3a04f8",
+      "hash": "3d0ffad5d5223e2a940ad119ee60d510e77c709aed0f72067f3a04f8"
+    },
+    "delegate": {
+      "role": "delegate",
+      "address": "addr_test1vp8agvqhm7typs0ly8yxcjtpfnhakc6kmf57d73rara5h2skvrkym",
+      "addressHex": "604fd43017df9640c1ff21c86c49614cefdb6356da69e6fa23e8fb4baa",
+      "hash": "4fd43017df9640c1ff21c86c49614cefdb6356da69e6fa23e8fb4baa"
+    }
+  }
+}
