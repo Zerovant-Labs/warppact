@@ -4,7 +4,13 @@ import { readFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import type { Failure } from '@warppact/contracts-v2';
+import { SettlementError } from '../../../engine/src/v2/settlement/index.ts';
 import { escapeHtml, type NetworkKind } from './explorer.ts';
+import {
+  assembleOwnerSignedTxV2,
+  buildOwnerUnsignedTxV2,
+  type OwnerTxEngineRuntimeOptions,
+} from './owner-tx.ts';
 import { renderShellHtml, type PageContext } from './pages.ts';
 import { buildWebRecoveryPlan, WebRecoveryError, type WebRecoveryPlanInput } from './recovery.ts';
 import { hrefV2, parseRouteV2, titleV2, type AppRoute, type RouteV2Page } from './routes.ts';
@@ -22,6 +28,7 @@ export type WebServerV2Options = {
   readonly merchantUrl?: string | null;
   readonly observerUrl?: string | null;
   readonly nodeSubmitUrl?: string | null;
+  readonly ownerTxRuntime?: Omit<OwnerTxEngineRuntimeOptions, 'network'>;
   readonly upstreamTimeoutMs?: number;
   readonly getInitialContext?: (route: RouteV2Page, req: IncomingMessage) => PageContext | Promise<PageContext>;
   readonly getBootstrapState?: (route: RouteV2Page) => {
@@ -384,7 +391,10 @@ function isAllowedMerchantOwnerPath(method: string, subPath: string): boolean {
 
 function isAllowedObserverReadPath(method: string, subPath: string): boolean {
   if (method !== 'GET') return false;
-  return ['/health', '/read', '/tip', '/utxo', '/manifest'].includes(subPath);
+  if (['/health', '/readiness', '/read', '/tip', '/utxo', '/manifest'].includes(subPath)) {
+    return true;
+  }
+  return /^\/tx\/[a-f0-9]{64}$/.test(subPath);
 }
 
 async function readBoundedFetchBody(response: Response): Promise<Uint8Array> {
@@ -612,6 +622,33 @@ export async function createWebConsoleServerV2(options: WebServerV2Options = {})
         return;
       }
 
+      if (method === 'POST' && path === '/v2/api/owner/tx/build') {
+        const raw = await readBoundedRequestBody(req);
+        const body = parseJsonSafe(raw);
+        const built = await buildOwnerUnsignedTxV2(body, {
+          ...(options.ownerTxRuntime ?? {}),
+          network,
+          genesisHash: options.ownerTxRuntime?.genesisHash ?? genesis,
+        });
+        const serializable = JSON.parse(
+          JSON.stringify(built, (_k, v) => (typeof v === 'bigint' ? v.toString() : v)),
+        );
+        sendJson(res, 200, serializable);
+        return;
+      }
+
+      if (method === 'POST' && path === '/v2/api/owner/tx/assemble') {
+        const raw = await readBoundedRequestBody(req);
+        const body = parseJsonSafe(raw);
+        const assembled = await assembleOwnerSignedTxV2(body, {
+          ...(options.ownerTxRuntime ?? {}),
+          network,
+          genesisHash: options.ownerTxRuntime?.genesisHash ?? genesis,
+        });
+        sendJson(res, 200, assembled);
+        return;
+      }
+
       if (path.startsWith('/v2/api/org/')) {
         const subPath = path.slice('/v2/api/org'.length);
         if (!isAllowedOrgUpstreamPath(method, subPath)) {
@@ -831,6 +868,21 @@ export async function createWebConsoleServerV2(options: WebServerV2Options = {})
           failure = err.toJSON();
         } else if (err instanceof WebRecoveryError) {
           failure = err.toFailure();
+        } else if (err instanceof SettlementError) {
+          failure = err.toFailure();
+        } else if (
+          err &&
+          typeof err === 'object' &&
+          'code' in err &&
+          typeof (err as { code: unknown }).code === 'string' &&
+          (err as { code: string }).code in HTTP_STATUS_MAP
+        ) {
+          const e = err as { code: Failure['code']; op?: string | null; retryable?: boolean };
+          failure = {
+            code: e.code,
+            op: typeof e.op === 'string' ? e.op : null,
+            retryable: Boolean(e.retryable),
+          };
         } else {
           failure = { code: 'UNKNOWN', op: null, retryable: true };
         }
