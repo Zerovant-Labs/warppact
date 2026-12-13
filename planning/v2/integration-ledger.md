@@ -43,4 +43,5 @@ Base `500250c0c98eeadfa4e7738f21cf6adf53ebbd1c` | Integrated octopus merge `d858
 - `M11A` (`W08`, `v2/M11A`): branch `453e2680555fac0407dcaed6a5989e990343be59` | merge `d858a3623722d65f28b42e567d54a194b1fb8b9f` | `M11A.test.mjs` `7/7 pass`, `v2/rewards` `36/36` | `PASS`
 - `M10A` (`W07`, `v2/M10A`): branch `a6114ca0848facaecd34a7153372407bac4c001a` | merge `d858a3623722d65f28b42e567d54a194b1fb8b9f` | `M10A.test.mjs` `7/7 pass`, `v2/payroll` `25/25` | `PASS`
 - `M08B` (`W06`, `v2/M08B`): branch `3c084670065a211fd9e014e12f1188fc13ef615e` | merge `d858a3623722d65f28b42e567d54a194b1fb8b9f` | `M08B.test.mjs` `5/5 pass`, `M08A.test.mjs` `8/8 pass`, `tsc` exit `0` | `PASS`
-- Active Wave 2 remaining: `M03B` (`W01`) and `M02B` (`W03`). Lead ready to release `M04B` (`W02`) on `M03B` merge, then `M05B` (`W05`) + `M06B` (`W03`) + S1 batched devnet after `M02B` + `M04B`.
+- `M02B` (`W03`, `v2/M02B`): branch `cfee8bda0ba33ca7baf8329a5cea896b6440b3c1` | merge `6020fb0ee0fd76b1d188a78327f9127f9fccae6e` | `check.mjs M02B` `6/6 pass`, `M02A` `6/6 pass` (`12/12` combined), `gitleaks` `0` leaks, `STEALTH_CLEAN` | `PASS` (L3 live Preprod + L2 S1/S2 held for batched gate per `12-TEST-AND-ACCEPTANCE.md`).
+- Active Wave 2 remaining: `M03B` (`W01`). Lead ready to release `M04B` (`W02`) on `M03B` merge, then `M05B` (`W05`) + `M06B` (`W03`) immediately after `M04B`.
