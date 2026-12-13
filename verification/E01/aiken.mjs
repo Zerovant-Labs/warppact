@@ -131,9 +131,8 @@ export function strippedBlueprint() {
   const dir = mkdtempSync(join(tmpdir(), 'wp-e01-strip-'));
   try {
     const copy = join(dir, 'on-chain');
-    cpSync(ON_CHAIN, copy, {recursive: true, filter: (p) => !p.startsWith(join(ON_CHAIN, 'build', 'aiken-compile')) && !p.endsWith('plutus.json')});
+    cpSync(ON_CHAIN, copy, {recursive: true, filter: (p) => !p.startsWith(join(ON_CHAIN, 'build', 'aiken-compile')) && !p.endsWith('plutus.json') && !p.endsWith('.test.ak')});
     rmSync(join(copy, 'lib', 'warppact', 'testkit.ak'));
-    for (const t of ['identity.test.ak', 'transition.test.ak']) rmSync(join(copy, 'lib', 'warppact', t), {force: true});
     const stripped = account.slice(0, at).replace(/^\/\/ Test-only fixtures:.*\n/m, '').replace(/^use warppact\/testkit as k\n/m, '');
     writeFileSync(join(copy, 'validators', 'account.ak'), stripped);
     const out = join(dir, 'plutus.json');
@@ -390,7 +389,8 @@ export function cleanBuild() {
   const dir = mkdtempSync(join(tmpdir(), 'wp-e01-clean-'));
   try {
     cpSync(ON_CHAIN, join(dir, 'on-chain'), {recursive: true,
-      filter: (p) => !p.endsWith('plutus.json') && !p.endsWith('aiken-compile.lock')});
+      filter: (p) => !p.endsWith('plutus.json') && !p.endsWith('aiken-compile.lock') &&
+        p !== join(ON_CHAIN, 'lib', 'v2') && p !== join(ON_CHAIN, 'validators', 'v2')});
     const out = join(dir, 'plutus.json');
     run('aiken', ['build', '--out', out], join(dir, 'on-chain'));
     return readFileSync(out, 'utf8');
