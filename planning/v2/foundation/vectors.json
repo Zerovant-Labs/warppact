@@ -1,0 +1,119 @@
+{
+  "abi": [
+    {
+      "action": "Create",
+      "index": "0"
+    },
+    {
+      "action": "Fund",
+      "index": "1"
+    },
+    {
+      "action": "Configure",
+      "index": "2"
+    },
+    {
+      "action": "Pay",
+      "index": "3"
+    },
+    {
+      "action": "Withdraw",
+      "index": "4"
+    },
+    {
+      "action": "Sweep",
+      "index": "5"
+    },
+    {
+      "action": "Close",
+      "index": "6"
+    },
+    {
+      "action": "Rotate",
+      "index": "7"
+    },
+    {
+      "action": "Start",
+      "index": "8"
+    },
+    {
+      "action": "Cancel",
+      "index": "9"
+    },
+    {
+      "action": "Finish",
+      "index": "10"
+    },
+    {
+      "action": "Allocate",
+      "index": "11"
+    }
+  ],
+  "amounts": {
+    "accept": [
+      "0",
+      "1",
+      "9223372036854775807"
+    ],
+    "reject": [
+      "-1",
+      "01",
+      "1.0",
+      "9223372036854775808",
+      1
+    ]
+  },
+  "day": [
+    {
+      "expected": "allow",
+      "lower": "86399000",
+      "upper": "86400000"
+    },
+    {
+      "expected": "deny",
+      "lower": "86399000",
+      "upper": "86400001"
+    }
+  ],
+  "domain": "synthetic only",
+  "payments": [
+    {
+      "available": "2005000",
+      "bps": "25",
+      "debit": "399",
+      "expected": "allow",
+      "fee": "0",
+      "q": "399"
+    },
+    {
+      "available": "2005000",
+      "bps": "25",
+      "debit": "401",
+      "expected": "allow",
+      "fee": "1",
+      "q": "400"
+    },
+    {
+      "available": "2005000",
+      "bps": "25",
+      "debit": "2005000",
+      "expected": "allow",
+      "fee": "5000",
+      "q": "2000000"
+    },
+    {
+      "available": "2005000",
+      "bps": "25",
+      "debit": "2005001",
+      "expected": "deny",
+      "fee": "5000",
+      "q": "2000001"
+    }
+  ],
+  "retry": [
+    "same key same digest returns op",
+    "changed digest CONFLICT",
+    "unknown submission retains reservation",
+    "rollback preserves delivery"
+  ]
+}

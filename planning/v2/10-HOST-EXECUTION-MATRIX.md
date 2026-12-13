@@ -1,0 +1,3 @@
+# 10 HOST EXECUTION MATRIX
+
+Eight concurrent slots after M00B. One host, the friend’s machine, holds slots 1–8. Confirm capacity before launch. See [single-machine setup](FRIEND.md). One worktree per suffix. First batch in slot order M03A M04A M02A M07A M05A M08A M13A M01A. Use eight separate terminals after acceptance. No waiting on unrelated work. Finish M01B then start M11A on slot 8. After M03B slot 1 takes M10A. Slot 3 takes M06B after M02B and M04B. Slot 6 takes M09B after M08B and execution dependencies. Slot 8 finishes M11B then M12B then switches to independent W10 M14B. W10 must be distinct from financial authors. Other slots resume B as 09 allows. Idle slots stay free. One exclusive devnet on the friend’s machine under lead booking.

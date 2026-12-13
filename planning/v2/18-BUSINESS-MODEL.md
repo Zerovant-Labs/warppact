@@ -1,0 +1,3 @@
+# 18 BUSINESS MODEL
+
+Free self-host all safety and recovery. Managed monthly hypotheses USD 29 single team, 79 shared approvals and reporting, 299 multi-department support, custom dedicated infrastructure. Settlement bps separate explicit consent. Per tenant cost = metered provider requests × unit rate + indexed storage + signer hours + compute + support minutes × rate + allocated fixed infrastructure. Record representative ADA and token costs separately without implied USD conversion. Interview five operators, record willingness and objections, require two paid pilot commitments and positive measured margin before calling pricing validated. No current traction assumed.
