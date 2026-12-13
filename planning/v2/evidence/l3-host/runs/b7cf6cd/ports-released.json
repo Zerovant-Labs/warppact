@@ -1,0 +1,30 @@
+{
+  "checkedAt": "2026-12-13T11:20:19.416Z",
+  "ports": [
+    {
+      "port": 18080,
+      "listenerPresent": false
+    },
+    {
+      "port": 18081,
+      "listenerPresent": false
+    },
+    {
+      "port": 18082,
+      "listenerPresent": false
+    },
+    {
+      "port": 18083,
+      "listenerPresent": false
+    },
+    {
+      "port": 18084,
+      "listenerPresent": false
+    },
+    {
+      "port": 18091,
+      "listenerPresent": false
+    }
+  ],
+  "allPortsReleased": true
+}

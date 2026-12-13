@@ -11,7 +11,8 @@ does not extend the code deadline.
 - [x] Prepare separate public account identities and private local key storage.
 - [x] Observe the real faucet transaction independently on Koios.
 - [x] Verify the provisioning transaction at depth at least two and record before/after UTxOs (observed depth 4).
-- [ ] Obtain the M13B accepted SHA and deployable script publication evidence.
+- [x] Obtain the M13B accepted SHA (`b7cf6cda50f889d87c8a5a1e02c47e509ca95193`).
+- [ ] Obtain deployable script publication evidence.
 - [ ] Verify the full native stack, durable database, provider readiness and merchant configuration.
 - [ ] Run and retain actual M02, M06, M07, M10 and M13 Preprod evidence.
 - [ ] Show real authorized settlement, rejected policy, confirmed revocation and gateway-off owner recovery.

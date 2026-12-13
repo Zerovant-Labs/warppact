@@ -2,6 +2,10 @@
 
 Status: PARTIAL. Full financial acceptance remains BLOCKED.
 
+Current follow-up: [LATEST.md](LATEST.md) records accepted M13B at `b7cf6cd`,
+five further passing native tests, and direct service startup diagnostics.
+The original source attribution below remains attached to the initial run.
+
 Source checkout: `79df6335c6f5b3ff84145a2b828508a0717cd1b2` on an isolated
 `ops/v2-l3-host` worktree of `Zerovant-Labs/warppact`.
 The human requested native Mac execution instead of containers. No application
@@ -45,7 +49,7 @@ W10 review before inclusion in `release/v2`.
 
 | ID | Observation | Required owner action |
 | --- | --- | --- |
-| L3-01 | No M13B acceptance was found in the integration ledger or the queried GitHub handoff. | Lead records accepted SHA and readiness. |
+| L3-01 | Initially no M13B acceptance was found. RESOLVED by the later `b7cf6cd` handoff. | See LATEST.md for the accepted SHA and native follow-up. |
 | L3-02 | Core registry size is 27,360 bytes; governance is 21,800 bytes. Both exceed a 16,384-byte transaction before overhead. | Lead supplies deployable artifacts and publication proof. |
 | L3-03 | `node off-chain/gateway/src/v2/main.ts` exits 1 with `INVALID`. Its direct entrypoint unconditionally throws after parsing. | Gateway owner supplies complete live process wiring. |
 | L3-04 | Koios identity verified, but the requested Demeter dual-observer probe returned `ok: false`, `genesisMatch: false`, no tip agreement and null readiness. No provider credential was found in the inspected local operator locations. | Operator supplies working local credential; provider owner verifies both observers and write guard. |
@@ -85,7 +89,7 @@ and shuts the servers down. It never starts the financial stack:
 node planning/v2/evidence/l3-host/operator/capture-preparation.mjs
 ```
 
-After Lead accepts M13B and resolves the blockers, run the existing service
+After the remaining deployment blockers are resolved, run the existing service
 entrypoints directly as separate native processes. Map Compose service names
 to `127.0.0.1`, use distinct persistent runtime directories and file paths for
 secrets, and preserve the service health and readiness distinctions:

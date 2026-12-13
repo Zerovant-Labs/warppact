@@ -1,0 +1,49 @@
+TAP version 13
+#     Compiling warppact/on-chain 1.0.0 (.)
+#     Resolving warppact/on-chain
+#       Fetched 2 packages in 0.02s from cache
+#     Compiling aiken-lang/stdlib v4.0.0 (./build/packages/aiken-lang-stdlib)
+#     Compiling input-output-hk/contracts-library-aiken v0.2.0 (./build/packages/input-output-hk-contracts-library-aiken)
+#    Generating project's blueprint (./plutus.json)
+#       Summary 0 errors, 0 warnings
+# (node:15140) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: C-V2-14: strict tsc --noEmit, reconciliation.json SDK import boundaries, and browser bundle isolation
+ok 1 - C-V2-14: strict tsc --noEmit, reconciliation.json SDK import boundaries, and browser bundle isolation
+  ---
+  duration_ms: 4872.129333
+  type: 'test'
+  ...
+# Subtest: C-WP-08 / C-FIX-05 / C-P0-02 / C-P0-04 / C-INV-16: real M06B/M03B unsigned owner tx CBOR for all 8 actions + gateway-off recovery
+ok 2 - C-WP-08 / C-FIX-05 / C-P0-02 / C-P0-04 / C-INV-16: real M06B/M03B unsigned owner tx CBOR for all 8 actions + gateway-off recovery
+  ---
+  duration_ms: 2952.734625
+  type: 'test'
+  ...
+# Subtest: C-FIX-02..04, 08 / C-GAP-09..12, 15 / C-P0-09: live 5-service M08B/M09B/M10B/M11B/M12B/M05B/M07B/M02B web integration
+ok 3 - C-FIX-02..04, 08 / C-GAP-09..12, 15 / C-P0-09: live 5-service M08B/M09B/M10B/M11B/M12B/M05B/M07B/M02B web integration
+  ---
+  duration_ms: 505.588625
+  type: 'test'
+  ...
+# Subtest: C-P0-08 / C-BIZ-09 / C-WP-08: SDK client, CLI, stdio MCP, remote MCP PKCE <= 900s, and live observer node adapter
+ok 4 - C-P0-08 / C-BIZ-09 / C-WP-08: SDK client, CLI, stdio MCP, remote MCP PKCE <= 900s, and live observer node adapter
+  ---
+  duration_ms: 5.993583
+  type: 'test'
+  ...
+# Subtest: C-FIX-02..05, 08 / C-GAP-09, 12 / C-BIZ-08: Playwright Chromium headless E2E against live web + observer
+ok 5 - C-FIX-02..05, 08 / C-GAP-09, 12 / C-BIZ-08: Playwright Chromium headless E2E against live web + observer
+  ---
+  duration_ms: 2241.84375
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 15146.278667
