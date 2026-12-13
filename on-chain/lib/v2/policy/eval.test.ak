@@ -1211,3 +1211,245 @@ test create_withdraw_and_max_uint_bounds() {
     fund_overflow == None,
   }
 }
+
+test m04b_effective_ceilings_and_approval_above_boundary() {
+  let ada = ada_asset()
+  let base = base_state()
+  let vr =
+    Rule {
+      ..base_rule(ada, Some(10000000), Some(50000000), None, [], [], Some(5000000)),
+      max_network_fee: 3000000,
+      max_attachment: 2500000,
+      max_collateral: 6000000,
+    }
+  let gr =
+    Rule {
+      ..base_rule(ada, Some(5000000), Some(25000000), None, [], [], Some(2005000)),
+      max_network_fee: 1500000,
+      max_attachment: 2000000,
+      max_collateral: 5000000,
+    }
+  let mr =
+    Rule {
+      ..base_rule(ada, Some(5000000), Some(20000000), None, [], [], Some(4000000)),
+      max_network_fee: 2000000,
+      max_attachment: 1200000,
+      max_collateral: 3500000,
+    }
+  let s =
+    State {
+      ..base,
+      settings: Settings {
+        ..base.settings,
+        vault_rules: [vr],
+        merchants: [Merchant { id: m_id1, address_data: m_addr1, rules: [mr] }],
+      },
+      grants: [
+        Grant {
+          id: g_id1,
+          key: k_delegate1,
+          session_key: Some(k_session1),
+          start: 0,
+          end: 2000000000000,
+          active: True,
+          rules: [gr],
+        },
+      ],
+    }
+  // Effective ceilings take min across all three scopes
+  let ceil_ok =
+    eval.effective_ceilings(s, g_id1, m_id1, ada) == Some(
+      (1500000, 1200000, 3500000, Some(2005000)),
+    )
+  // Exact approval_above (q=2000000 -> fee=5000 -> debit=2005000 <= 2005000) needs only delegate + session
+  let act_eq =
+    Pay { grant: g_id1, merchant: m_id1, asset: ada, q: 2000000, intent: intent1 }
+  // 1 unit above threshold (q=2000001 -> debit=2005001 > 2005000) requires 2-of-2 approval_owners
+  let act_gt =
+    Pay { grant: g_id1, merchant: m_id1, asset: ada, q: 2000001, intent: intent1 }
+  and {
+    ceil_ok,
+    eval.requires_approval(s, act_eq) == Some(False),
+    eval.verify_authority(s, act_eq, [k_delegate1, k_session1]),
+    eval.requires_approval(s, act_gt) == Some(True),
+    !eval.verify_authority(s, act_gt, [k_delegate1, k_session1]),
+    !eval.verify_authority(s, act_gt, [k_delegate1, k_session1, k_app1]),
+    eval.verify_authority(s, act_gt, [k_delegate1, k_session1, k_app1, k_app2]),
+  }
+}
+
+test m04b_window_reduction_saturation_and_rollover() {
+  let ada = ada_asset()
+  let base = base_state()
+  let day_w =
+    Window {
+      kind: kind_day,
+      anchor_ms: 0,
+      length_ms: day_ms,
+      cap: Some(5000000),
+      count: Some(5),
+    }
+  let s0 =
+    State {
+      ..base,
+      settings: Settings {
+        ..base.settings,
+        fee: Fee { bps: 0, destination: fee_dest, threshold_by_asset: [] },
+        vault_rules: [
+          base_rule(ada, Some(5000000), Some(20000000), None, [day_w], [], None),
+        ],
+      },
+    }
+  // Spend 3_000_000 on day 19783 (2024-03-01)
+  expect Some(s1) =
+    eval.evaluate(
+      v_id,
+      s0,
+      Pay { grant: g_id1, merchant: m_id1, asset: ada, q: 3000000, intent: intent1 },
+      1709251200000,
+      1709251260000,
+    )
+  // Owner shrinks daily cap to 2_000_000 while keeping anchor and length frozen
+  let shrunk_w =
+    Window {
+      kind: kind_day,
+      anchor_ms: 0,
+      length_ms: day_ms,
+      cap: Some(2000000),
+      count: Some(5),
+    }
+  let shrunk_settings =
+    Settings {
+      ..s1.settings,
+      vault_rules: [
+        base_rule(ada, Some(5000000), Some(20000000), None, [shrunk_w], [], None),
+      ],
+    }
+  expect Some(s2) =
+    eval.evaluate(
+      v_id,
+      s1,
+      Configure { settings: shrunk_settings, grants: s1.grants, paused: False },
+      1709251300000,
+      1709251360000,
+    )
+  // Same day saturates remaining capacity at 0 and denies even q=1
+  let same_day_avail =
+    eval.available_for(v_id, s2, g_id1, m_id1, ada, 1709251400000, 1709251460000)
+  let same_day_pay =
+    eval.evaluate(
+      v_id,
+      s2,
+      Pay { grant: g_id1, merchant: m_id1, asset: ada, q: 1, intent: intent1 },
+      1709251400000,
+      1709251460000,
+    )
+  // Next day (2024-03-02) resets daily counter lazily to 0 and allows up to new 2_000_000 cap
+  let next_day_avail =
+    eval.available_for(v_id, s2, g_id1, m_id1, ada, 1709337600000, 1709337660000)
+  expect Some(s3) =
+    eval.evaluate(
+      v_id,
+      s2,
+      Pay { grant: g_id1, merchant: m_id1, asset: ada, q: 2000000, intent: intent1 },
+      1709337600000,
+      1709337660000,
+    )
+  expect Some(c_day) =
+    eval.find_counter(s3.counters, scope_vault, v_id, ada, kind_day)
+  and {
+    s2.counters == s1.counters,
+    same_day_avail == Some(0),
+    same_day_pay == None,
+    next_day_avail == Some(2000000),
+    c_day.spent == 2000000,
+    c_day.count == 1,
+  }
+}
+
+test m04b_worst_admission_60_counters_eval_and_sort() {
+  let ada = ada_asset()
+  let usdm = usdm_asset()
+  let windows =
+    [
+      Window { kind: kind_day, anchor_ms: 0, length_ms: day_ms, cap: Some(5000000), count: Some(10) },
+      Window { kind: kind_week, anchor_ms: 0, length_ms: week_ms, cap: Some(20000000), count: Some(20) },
+      Window { kind: kind_month, anchor_ms: 0, length_ms: 0, cap: Some(50000000), count: Some(50) },
+      Window { kind: kind_custom, anchor_ms: 1700000000000, length_ms: 380000000, cap: Some(15000000), count: Some(15) },
+    ]
+  let hours =
+    [
+      HourSpan { start: 0, end: 6 },
+      HourSpan { start: 8, end: 12 },
+      HourSpan { start: 13, end: 18 },
+      HourSpan { start: 19, end: 24 },
+    ]
+  let rules =
+    [
+      base_rule(ada, Some(4000000), Some(80000000), Some(80), windows, hours, Some(5000000)),
+      base_rule(usdm, Some(4000000), Some(80000000), Some(80), windows, hours, Some(5000000)),
+    ]
+  let base = base_state()
+  let s0 =
+    State {
+      ..base,
+      balances: [
+        Balance { asset: ada, principal: 100000000, accrued: 0 },
+        Balance { asset: usdm, principal: 50000000, accrued: 0 },
+      ],
+      settings: Settings {
+        ..base.settings,
+        vault_rules: rules,
+        merchants: [
+          Merchant { id: m_id1, address_data: m_addr1, rules: rules },
+          Merchant { id: m_id2, address_data: m_addr2, rules: rules },
+          Merchant { id: m_id3, address_data: m_addr3, rules: rules },
+        ],
+      },
+      grants: [
+        Grant {
+          id: g_id1,
+          key: k_delegate1,
+          session_key: Some(k_session1),
+          start: 1700000000000,
+          end: 1800000000000,
+          active: True,
+          rules: rules,
+        },
+        Grant {
+          id: g_id2,
+          key: k_delegate2,
+          session_key: None,
+          start: 1700000000000,
+          end: 1800000000000,
+          active: True,
+          rules: rules,
+        },
+      ],
+    }
+  let lo = 1709251200000
+  let hi = 1709251260000
+  // Exercise all 2 grants x 3 merchants x 2 assets to populate all 60 counter slots
+  expect Some(s1) = eval.evaluate(v_id, s0, Pay { grant: g_id1, merchant: m_id1, asset: ada, q: 100000, intent: intent1 }, lo, hi)
+  expect Some(s2) = eval.evaluate(v_id, s1, Pay { grant: g_id1, merchant: m_id1, asset: usdm, q: 100000, intent: intent1 }, lo, hi)
+  expect Some(s3) = eval.evaluate(v_id, s2, Pay { grant: g_id1, merchant: m_id2, asset: ada, q: 100000, intent: intent1 }, lo, hi)
+  expect Some(s4) = eval.evaluate(v_id, s3, Pay { grant: g_id1, merchant: m_id2, asset: usdm, q: 100000, intent: intent1 }, lo, hi)
+  expect Some(s5) = eval.evaluate(v_id, s4, Pay { grant: g_id1, merchant: m_id3, asset: ada, q: 100000, intent: intent1 }, lo, hi)
+  expect Some(s6) = eval.evaluate(v_id, s5, Pay { grant: g_id1, merchant: m_id3, asset: usdm, q: 100000, intent: intent1 }, lo, hi)
+  expect Some(s7) = eval.evaluate(v_id, s6, Pay { grant: g_id2, merchant: m_id1, asset: ada, q: 100000, intent: intent1 }, lo, hi)
+  expect Some(s8) = eval.evaluate(v_id, s7, Pay { grant: g_id2, merchant: m_id1, asset: usdm, q: 100000, intent: intent1 }, lo, hi)
+  expect Some(s9) = eval.evaluate(v_id, s8, Pay { grant: g_id2, merchant: m_id2, asset: ada, q: 100000, intent: intent1 }, lo, hi)
+  expect Some(s10) = eval.evaluate(v_id, s9, Pay { grant: g_id2, merchant: m_id2, asset: usdm, q: 100000, intent: intent1 }, lo, hi)
+  expect Some(s11) = eval.evaluate(v_id, s10, Pay { grant: g_id2, merchant: m_id3, asset: ada, q: 100000, intent: intent1 }, lo, hi)
+  expect Some(s12) = eval.evaluate(v_id, s11, Pay { grant: g_id2, merchant: m_id3, asset: usdm, q: 100000, intent: intent1 }, lo, hi)
+  expect Some(c_vault_ada) = eval.find_counter(s12.counters, scope_vault, v_id, ada, kind_life)
+  expect Some(c_g1_usdm) = eval.find_counter(s12.counters, scope_grant, g_id1, usdm, kind_day)
+  expect Some(c_m3_ada) = eval.find_counter(s12.counters, scope_merchant, m_id3, ada, kind_month)
+  and {
+    list.length(s12.counters) == 60,
+    s12.counters == eval.sort_counters(s12.counters),
+    c_vault_ada.count == 6,
+    c_g1_usdm.count == 3,
+    c_m3_ada.count == 2,
+  }
+}
