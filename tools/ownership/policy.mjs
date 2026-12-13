@@ -6,12 +6,13 @@ export function normalized(path){
 export function ownerFor(input,baseline){
  const p=normalized(input);
  if(p.split('/').at(-1)==='package.json'||['package-lock.json','.gitignore','AGENTS.md','CLAUDE.md','SETUP.md','FREEZE-CHECKLIST.md','PLANNING-PROGRESS.md','.npmrc','.nvmrc','.gitleaksignore'].includes(p)||/^tsconfig[^/]*\.json$/.test(p))return 'lead';
- if(p.startsWith('shared/v1/')||p.startsWith('tools/ownership/')||p.startsWith('spec/'))return 'lead';
+ if(p.startsWith('shared/v1/')||p.startsWith('shared/v2/')||p.startsWith('tools/ownership/')||p.startsWith('tools/v2/')||p.startsWith('spec/'))return 'lead';
  const progress=/^planning\/progress\/(E0[1-7])\.md$/.exec(p);if(progress)return progress[1];
  const verification=/^verification\/(E0[1-7])\//.exec(p);if(verification)return verification[1];
  if(p.startsWith('planning/'))return 'lead';
  if(p.startsWith('on-chain/')||p.startsWith('blueprint/'))return 'E01';
- for(const [name,owner] of Object.entries({engine:'E02',commerce:'E03',gateway:'E04',sdk:'E05',web:'E06'}))if(p.startsWith(`off-chain/${name}/`))return owner;
- if(['Justfile','.env.example','README.md','off-chain/Justfile'].includes(p)||['devnet/','.github/','verification/system/','release/'].some(x=>p.startsWith(x)))return 'E07';
+ for(const [name,owner] of Object.entries({engine:'E02',commerce:'E03',gateway:'E04',sdk:'E05',web:'E06',org:'E04',payroll:'E02',rewards:'E04',governance:'E02'}))if(p.startsWith(`off-chain/${name}/`))return owner;
+ if(p.startsWith('site/v2/'))return 'E06';
+ if(['Justfile','.env.example','README.md','LICENSE','SECURITY.md','CHANGELOG.md','off-chain/Justfile'].includes(p)||['devnet/','.github/','verification/system/','verification/v2/','deploy/v2/','release/'].some(x=>p.startsWith(x)))return 'E07';
  return Object.hasOwn(baseline,p)?'lead':null;
 }

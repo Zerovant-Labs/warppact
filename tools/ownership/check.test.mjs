@@ -43,7 +43,7 @@ function checkImports(t,files){
  const root=mkdtempSync(join(tmpdir(),'wp-import-policy-'));
  t.after(()=>rmSync(root,{recursive:true,force:true}));
  for(const path of packages){mkdirSync(join(root,path,'src'),{recursive:true});writeFileSync(join(root,path,'package.json'),JSON.stringify({dependencies:{}}));}
- for(const [path,source] of Object.entries(files))writeFileSync(join(root,'off-chain/web/src',path),source);
+ for(const [path,source] of Object.entries(files)){const dest=join(root,'off-chain/web/src',path);mkdirSync(join(dest,'..'),{recursive:true});writeFileSync(dest,source);}
  return spawnSync(process.execPath,[importScript],{cwd:root,encoding:'utf8'});
 }
 test('the web server entry may import Node builtins',t=>{
@@ -62,4 +62,23 @@ test('browser sources cannot import or re-export the web server entry',t=>{
 test('browser engine imports stay restricted to the browser export',t=>{
  const good=checkImports(t,{'main.ts':"import {assemble} from '@warppact/engine/browser';"});assert.equal(good.status,0,good.stderr);
  const bad=checkImports(t,{'main.ts':"import {createEngineRuntime} from '@warppact/engine';"});assert.notEqual(bad.status,0);assert.match(bad.stderr,/engine browser entry required/);
+});
+test('V2 web server entries allow Node builtins while V2 browser entries remain strictly isolated',t=>{
+ const goodServer=checkImports(t,{
+  'v2/server.ts':"import {createServer} from 'node:http'; import '@warppact/contracts-v2'; import './owner-tx.js';",
+  'v2/server-main.ts':"import {readFileSync} from 'node:fs'; import './server.js';",
+  'v2/owner-tx.ts':"import {createHash} from 'node:crypto'; import '@warppact/contracts-v2';",
+  'v2/browser-main.ts':"import '@warppact/contracts-v2';",
+ });
+ assert.equal(goodServer.status,0,goodServer.stderr);
+ for(const badSource of [
+  "import {readFileSync} from 'node:fs';",
+  "import './server.js';",
+  "import './server-main.js';",
+  "import './owner-tx.js';",
+  "import {createEngineRuntime} from '@warppact/engine';",
+ ]){
+  const bad=checkImports(t,{'v2/server.ts':'export {};','v2/server-main.ts':'export {};','v2/owner-tx.ts':'export {};','v2/browser-main.ts':badSource});
+  assert.notEqual(bad.status,0,badSource);
+ }
 });

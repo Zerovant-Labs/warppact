@@ -73,6 +73,7 @@ function main() {
     ...['E01', 'E02', 'E03', 'E04', 'E05', 'E06', 'E07'].flatMap((id) =>
       collectTests(`verification/${id}`),
     ),
+    ...collectTests('verification/v2/final'),
   ];
 
   console.log(`Running ${files.length} verification test file(s): ${files.join(', ')}`);

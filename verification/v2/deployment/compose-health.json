@@ -1,0 +1,170 @@
+{
+  "status": "BLOCKED_DOCKER_DAEMON_LOCAL_RUNTIME_PASS",
+  "checkedAt": "2026-12-13T14:38:19.456Z",
+  "composeFile": "deploy/v2/compose.yaml",
+  "dockerDaemon": {
+    "status": "BLOCKED",
+    "attempts": 18,
+    "intervalSeconds": 5,
+    "clientVersion": "29.1.3",
+    "composeVersion": "v2.40.3-desktop.1",
+    "context": "desktop-linux",
+    "error": "failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine; check if the path is correct and if the daemon is running: open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified."
+  },
+  "checks": {
+    "composeConfigQuiet": {
+      "command": "docker compose -f deploy/v2/compose.yaml config --quiet",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    "composeUp": {
+      "status": "BLOCKED",
+      "reason": "Docker Desktop daemon unavailable on //./pipe/dockerDesktopLinuxEngine"
+    },
+    "localFiveServiceRuntime": {
+      "status": "PASS",
+      "services": {
+        "observer": {
+          "port": 60379,
+          "status": 200,
+          "ok": true,
+          "payload": {
+            "status": "ok",
+            "service": "warppact-observer",
+            "network": "preprod",
+            "mode": "read-only",
+            "providerProfile": "blockfrost-koios",
+            "providerReady": false,
+            "reasonCode": null
+          }
+        },
+        "api": {
+          "port": 60380,
+          "status": 200,
+          "ok": true,
+          "payload": {
+            "status": "ok",
+            "service": "warppact-api",
+            "network": "preprod"
+          }
+        },
+        "gateway": {
+          "port": 60381,
+          "status": 200,
+          "ok": true,
+          "payload": {
+            "ok": true,
+            "ready": true
+          }
+        },
+        "merchant": {
+          "port": 60382,
+          "status": 200,
+          "ok": true,
+          "payload": {
+            "ok": true
+          }
+        },
+        "web": {
+          "port": 60383,
+          "status": 200,
+          "ok": true,
+          "payload": {
+            "ok": true,
+            "service": "warppact-web",
+            "version": "2",
+            "network": "preprod",
+            "ready": true,
+            "schemaVersion": "2.0.0",
+            "upstreams": {
+              "api": {
+                "configured": true,
+                "reachable": true,
+                "status": null
+              },
+              "gateway": {
+                "configured": true,
+                "reachable": true,
+                "status": null
+              },
+              "merchant": {
+                "configured": true,
+                "reachable": true,
+                "status": null
+              },
+              "observer": {
+                "configured": true,
+                "reachable": true,
+                "status": null
+              }
+            }
+          }
+        }
+      }
+    },
+    "playwrightUiVerification": {
+      "status": "PASS",
+      "reportPath": "verification/v2/deployment/ui-verification.json",
+      "siteRoutesPassed": 7,
+      "siteRoutesTotal": 7,
+      "consoleRoutesPassed": 19,
+      "consoleRoutesTotal": 19
+    }
+  },
+  "containers": {
+    "postgres": {
+      "status": "BLOCKED",
+      "reason": "Docker daemon unavailable"
+    },
+    "observer": {
+      "status": "BLOCKED",
+      "reason": "Docker daemon unavailable",
+      "localEquivalent": "PASS"
+    },
+    "api": {
+      "status": "BLOCKED",
+      "reason": "Docker daemon unavailable",
+      "localEquivalent": "PASS"
+    },
+    "gateway": {
+      "status": "BLOCKED",
+      "reason": "Docker daemon unavailable",
+      "localEquivalent": "PASS"
+    },
+    "merchant": {
+      "status": "BLOCKED",
+      "reason": "Docker daemon unavailable",
+      "localEquivalent": "PASS"
+    },
+    "web": {
+      "status": "BLOCKED",
+      "reason": "Docker daemon unavailable",
+      "localEquivalent": "PASS"
+    },
+    "site": {
+      "status": "BLOCKED",
+      "reason": "Docker daemon unavailable",
+      "localEquivalent": "PASS"
+    }
+  },
+  "localDeploymentFilesObserved": {
+    "envFilePresent": true,
+    "secretsPresent": [
+      "provider_api_key.txt",
+      "pg_password.txt",
+      "api_hmac_key.txt",
+      "gateway_sealing_key.txt",
+      "merchant_hmac_key.txt",
+      "delegate_keystore.enc"
+    ],
+    "secretsMissing": []
+  },
+  "screenshots": [
+    "verification/v2/deployment/screenshots/site-landing.png",
+    "verification/v2/deployment/screenshots/site-plans.png",
+    "verification/v2/deployment/screenshots/console-overview.png",
+    "verification/v2/deployment/screenshots/console-vaults.png",
+    "verification/v2/deployment/screenshots/console-recovery.png",
+    "verification/v2/deployment/screenshots/console-payroll.png"
+  ]
+}

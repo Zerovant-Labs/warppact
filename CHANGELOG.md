@@ -15,9 +15,11 @@ All notable changes to WarpPact are documented in this file.
 - **Commerce (`@warppact/commerce`)**: Added x402 order/quote/delivery CLI (`merchant-main.ts`) with merchant-operated and facilitator verification profiles plus direct-ADA fallback (`x402Available: false` when `WARPPACT_FACILITATOR_URL` is unset).
 - **SDK, CLI, MCP & Web (`@warppact/sdk`, `@warppact/web`, `site/v2`, `deploy/v2`)**: Exposed `@warppact/sdk/v2` client/CLI/stdio+OAuth MCP adapters, 16 `/v2/*` console routes with CIP-30 multiwallet actions on `vaults`/`policies`/`security`/`activity`/`settings`, static landing/demo/pricing pages (`site/v2/`), and digest-pinned 7-service Docker Compose deployment (`deploy/v2/compose.yaml`).
 
-### Documentation & Security
-- Added root `LICENSE`, package licenses, `SECURITY.md`, `on-chain/THIRD-PARTY-NOTICES.md`, `release/v2/acceptance-record-v2.md`, `release/v2/preprod-manifest-v2.template.json`, and updated `README.md`.
-- Note: V1 CI (`tools/ownership/check.mjs`, `.github/workflows/verify.yml`) remains scoped to V1 paths until `M14B` V2-inventory update; Preprod V2 live drills (`M02/M06/M07/M10/M13`) await operator execution.
+### Preprod L3 Execution & M14B Reporting Reconciliation
+- Fixed Blockfrost Conway withdrawal `EvaluationResult` mapping, Koios `tx_info`/`utxo_info` hydration, chain-tip anchored validity windows, `Pay` pre-eval fee caps, dotted unit normalization in `toSettlementMeshUtxo`, and `delegatePool.release` cleanup (`914b275`).
+- Confirmed live Preprod V2 core vault, gateway, and payroll lifecycle (`v2/guard` publish `5b354a3a...` + partner `bcd9158` stake registration `fadbed5d...` & `15,750`-byte `v2/core` publish `30b761e7...`, Lead `46300b3a...`, `Create` `f0eb978a...`, `Fund` `dadb9fed...`, `Configure` `0eeeee4b...`, HTTP Gateway `Pay` + 422 refusal + replay `af465f2b...`, `Revoke` `37af3669...`, Gateway-OFF `Withdraw` `7ea8276c...`, Gateway-OFF `Close` `a7cebed7...`, and `v2/payroll` `CreateLock` `f99e8158...` + `Claim` `678dcf71...`) in `release/v2/preprod-evidence-v2.json`.
+- Added root `LICENSE`, package licenses, `SECURITY.md`, `on-chain/THIRD-PARTY-NOTICES.md`, `release/v2/` acceptance/reconciliation suite (`release-status.md`, `requirements-matrix.md`, `known-limitations.md`, `operator-validation-report.md`, `preprod-manifest-v2.json`), and reconciled `README.md`, `PLANNING-PROGRESS.md`, and `integration-ledger.md`.
+- Remaining open gaps: live Preprod USDM (`NOT_RUN`), hosted `x402` facilitator (`INCOMPLETE`), `v2/rewards`/`v2/governance` live Preprod txs (`NOT_RUN`), external `OP-01..OP-05` interviews (`NOT_RUN`), batched Yaci `S1`/`S2` + `verification/v2/final/` clean-clone L4 seal, and V2 CI inventory alignment (`tools/ownership/check.mjs`, `.github/workflows/verify.yml`).
 
 ## V0.1 (Cardano DevX Hackathon V1 Baseline)
 

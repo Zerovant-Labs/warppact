@@ -4,8 +4,9 @@ import {readFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 
 test('all product skeletons reject live startup and preserve typed injection',async()=>{
- const build=spawnSync('npm',['run','build','--workspace','@warppact/v1'],{encoding:'utf8'});assert.equal(build.status,0,build.stdout+build.stderr);
- const packages=spawnSync('npm',['run','build:packages'],{encoding:'utf8'});assert.equal(packages.status,0,packages.stdout+packages.stderr);
+ const npmArgs={encoding:'utf8',shell:process.platform==='win32'};
+ const build=spawnSync('npm',['run','build','--workspace','@warppact/v1'],npmArgs);assert.equal(build.status,0,build.stdout+build.stderr);
+ const packages=spawnSync('npm',['run','build:packages'],npmArgs);assert.equal(packages.status,0,packages.stdout+packages.stderr);
  for(const name of ['engine','commerce','gateway','sdk','web']){
   const module=await import(`@warppact/${name}`);assert.equal(typeof module.inject,'function');
   await assert.rejects(module.startLive({}),{code:'PROVIDER_UNAVAILABLE'});

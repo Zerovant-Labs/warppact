@@ -1,0 +1,246 @@
+{
+  "schemaVersion": "warppact.v2.chain-report.v1",
+  "mode": "smoke",
+  "ok": true,
+  "group": null,
+  "requestedGate": null,
+  "gates": [],
+  "owners": {},
+  "caseIdsByGate": {},
+  "seedDigest": "8cc5b1550274aa4120a5b4d83c00c16aff63ffc122e530550de19e61cd325f27",
+  "genesisHash": "39b2abf4b81f841843a9527427bcbd769f05d75c5822c9fd11fc59263bc72077",
+  "genesisDigest": "5798938585c5fe105bbaff15c0c60f6df57dfcaa0e04b64eee6a7a05e22707b1",
+  "expectedGenesis": {
+    "networkMagic": 42,
+    "epochLength": 600,
+    "slotLengthMs": "1000"
+  },
+  "observedGenesis": {
+    "active_slots_coefficient": 1,
+    "update_quorum": 1,
+    "max_lovelace_supply": "45000000000000000",
+    "network_magic": 42,
+    "epoch_length": 600,
+    "system_start": 1797170634,
+    "slots_per_kes_period": 10000000,
+    "slot_length": 1,
+    "max_kes_evolutions": 62,
+    "security_param": 100
+  },
+  "runtime": {
+    "platform": "win32",
+    "backend": "wsl",
+    "wslDistro": "Ubuntu",
+    "apiUrl": "http://127.0.0.1:8080/api/v1",
+    "adminUrl": "http://127.0.0.1:10000",
+    "ports": [
+      8080,
+      10000,
+      1337,
+      8090
+    ]
+  },
+  "lifecycle": {
+    "startsUsed": 1,
+    "reusesUsed": 0,
+    "retainedHealthy": false,
+    "teardownCompleted": true,
+    "portsConfirmedFree": true,
+    "attempts": [
+      {
+        "attempt": 1,
+        "outcome": "ready",
+        "cleanedUp": false
+      }
+    ]
+  },
+  "readiness": {
+    "genesisVerified": true,
+    "initialTipHeight": "31",
+    "readyTip": {
+      "height": "34",
+      "slot": "1825",
+      "block": "669db163fb6f49e3ed0400caef97adfc363c9b6698e3942e437dc26a98ea8009"
+    },
+    "faucetReady": true,
+    "verifiedFundedRefs": [],
+    "polls": 10
+  },
+  "snapshot": {
+    "snapshotId": "07eaa937-cbab-4649-811b-ea5623abbdc8",
+    "genesisHash": "39b2abf4b81f841843a9527427bcbd769f05d75c5822c9fd11fc59263bc72077",
+    "seedDigest": "8cc5b1550274aa4120a5b4d83c00c16aff63ffc122e530550de19e61cd325f27",
+    "checkpoint": {
+      "height": "34",
+      "slot": "1825",
+      "block": "669db163fb6f49e3ed0400caef97adfc363c9b6698e3942e437dc26a98ea8009"
+    },
+    "fundedRefs": [
+      "ef7816997b57fc576f55d086aaf607be2d69b3f920f870c3311149dbe6ab5fc5#0",
+      "72a200f4a51ca666b7e48b23f39dddd25baf9da3f0454bb991c4a462ba4cb000#0"
+    ],
+    "createdAtMs": "1797172461430",
+    "lastVerifiedAtMs": "1797172461430",
+    "reuseCount": 0,
+    "status": "seeded"
+  },
+  "chainPoints": {
+    "readyTip": {
+      "height": "34",
+      "slot": "1825",
+      "block": "669db163fb6f49e3ed0400caef97adfc363c9b6698e3942e437dc26a98ea8009"
+    },
+    "afterTip": {
+      "height": "36",
+      "slot": "1827",
+      "block": "b9dc0a1f1a4b124880266bae42fd5a7c70d638583350cf1cadbc8f01e5c77b7e"
+    }
+  },
+  "fundedRefs": [
+    "ef7816997b57fc576f55d086aaf607be2d69b3f920f870c3311149dbe6ab5fc5#0",
+    "72a200f4a51ca666b7e48b23f39dddd25baf9da3f0454bb991c4a462ba4cb000#0"
+  ],
+  "bookings": [],
+  "summary": {
+    "preUtxos": [
+      {
+        "ref": "ef7816997b57fc576f55d086aaf607be2d69b3f920f870c3311149dbe6ab5fc5#0",
+        "address": "addr_test1vqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqd9tg5t",
+        "lovelace": "2000000"
+      },
+      {
+        "ref": "72a200f4a51ca666b7e48b23f39dddd25baf9da3f0454bb991c4a462ba4cb000#0",
+        "address": "addr_test1vqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqd9tg5t",
+        "lovelace": "2000000"
+      }
+    ],
+    "postUtxos": [],
+    "txIds": [
+      "ef7816997b57fc576f55d086aaf607be2d69b3f920f870c3311149dbe6ab5fc5",
+      "72a200f4a51ca666b7e48b23f39dddd25baf9da3f0454bb991c4a462ba4cb000"
+    ],
+    "executionUnits": [],
+    "chainPoints": [
+      {
+        "height": "34",
+        "slot": "1825",
+        "block": "669db163fb6f49e3ed0400caef97adfc363c9b6698e3942e437dc26a98ea8009"
+      },
+      {
+        "height": "36",
+        "slot": "1827",
+        "block": "b9dc0a1f1a4b124880266bae42fd5a7c70d638583350cf1cadbc8f01e5c77b7e"
+      }
+    ],
+    "units": {
+      "lovelace": "4000000"
+    }
+  },
+  "logs": [
+    "Payment Key         : [REDACTED_KEY]",
+    "Staking Key         : [REDACTED_KEY]",
+    "Utxo                : 27bc6c090c20dc1fe66f07ac200d5e97493a11c9554f3fc92f0ea7036fb11df9#0 - 10000 Ada",
+    "Address #6          : addr_test1qpgkf2ccvu2uscmcqgy4dkyjeae0va3kk7yk04nuleekq3u3xrwgnnm6n0yfzz0e8x2kkehex2f6mexrjg9h9l2qhm4qkms53s",
+    "Derivation Path     : m/1852'/1815'/6'/0/0",
+    "Stake Address       : stake_test1uzgnphyfeaafhjy3p8unn9ttvmun9yadunpeyzmjl4qta6sq7le4m",
+    "Payment Key         : [REDACTED_KEY]",
+    "Staking Key         : [REDACTED_KEY]",
+    "Utxo                : 5b5b9626afd8846240e3c05de23634b1b6e76620be69b5a249670071b3c3fb60#0 - 10000 Ada",
+    "Address #7          : addr_test1qq7a8p6zaxzgcmcjcy7ak8u5vn7qec9mjggzw6qg096nzlj6n7rflnv3x43vnv8q7q0h0ef4n6ncp5mljd2ljupwl79s5mqneq",
+    "Derivation Path     : m/1852'/1815'/7'/0/0",
+    "Stake Address       : stake_test1updflp5lekgn2ckfkrs0q8mhu56eafuq6dlex40ewqh0lzcurksaw",
+    "Payment Key         : [REDACTED_KEY]",
+    "Staking Key         : [REDACTED_KEY]",
+    "Utxo                : 979a06c4cc5a1902d68f469d6d6e9a780a2667f5ce8557c199fcfa882e05c92e#0 - 10000 Ada",
+    "Address #8          : addr_test1qzyw0ensk3w2kgezk5vw77m0vmfs4mqdjg7ugclyvuy357g0vaukh8a8zgj09prvaw70f9gvz8sypmsjf5c0dctyhn2slcvsjn",
+    "Derivation Path     : m/1852'/1815'/8'/0/0",
+    "Stake Address       : stake_test1uq8kw7ttn7n3yf8js3kwh085j5xprczqacfy6v8ku9jte4g4p9737",
+    "Payment Key         : [REDACTED_KEY]",
+    "Staking Key         : [REDACTED_KEY]",
+    "Utxo                : a2857a9eb8e140c6183137bf8aadbb47eeea23b96b9f4a13e4155c1ef83716a6#0 - 10000 Ada",
+    "Address #9          : addr_test1qrrshpppv9uq95lj89tv4vv40cwnqmx5szzcndqhvr5hjfltl4s98wsjkwpg3v4k6h2vgcvdd2xwt82stq8fcmmsft6s8dzp8f",
+    "Derivation Path     : m/1852'/1815'/9'/0/0",
+    "Stake Address       : stake_test1ur4l6cznhgft8q5gk2mdt4xyvxxk4r89n4g9sr5udacy4agpu0rzh",
+    "Payment Key         : [REDACTED_KEY]",
+    "Staking Key         : [REDACTED_KEY]",
+    "Utxo                : 6793565c7c64e2a979137e7876b2c560c194a0a6372b15f1473b72e64f4e1ab8#0 - 10000 Ada",
+    "Address #10         : addr_test1qrqfxwuz8rm0xvewfrp5eudgup24jsan8n22h3f6a7mavyjt0njqm4ykhhqzkdrq9ua8w0lhen8wsuuerexgsehn5u9syjlrxr",
+    "Derivation Path     : m/1852'/1815'/10'/0/0",
+    "Stake Address       : stake_test1up9heeqd6jttmsptx3sz7wnh8lmuenhgwwv3unygvme6wzcsw9hpp",
+    "Payment Key         : [REDACTED_KEY]",
+    "Staking Key         : [REDACTED_KEY]",
+    "Utxo                : 08419f77fa20aec0a8b66047d0040be1c5446b2ddbe88e656dc62390260a997c#0 - 10000 Ada",
+    "Address #11         : addr_test1qp5l04egnh30q8x3uqn943d7jsa5za66htsvu6e74s8dacxwnjkm0n0v900d8mu20wlrx55xn07p8pm4fj0wdvtc9kwq7pztl7",
+    "Derivation Path     : m/1852'/1815'/11'/0/0",
+    "Stake Address       : stake_test1ur8fetdhehkzhhkna798h03n22rfhlqnsa65e8hxk9uzm8qv0yvjv",
+    "Payment Key         : [REDACTED_KEY]",
+    "Staking Key         : [REDACTED_KEY]",
+    "Utxo                : 592b36fd2dff5c8ff8c7125b9dd7ac027de661d55b2fc9ea4ef5b22b53cffda7#0 - 10000 Ada",
+    "Address #12         : addr_test1qpcf5ursqpwx2tp8maeah00rxxdfpvf8h65k4hk3chac0fvu28duly863yqhgjtl8an2pkksd6mlzv0qv4nejh5u2zjsshr90k",
+    "Derivation Path     : m/1852'/1815'/12'/0/0",
+    "Stake Address       : stake_test1uzw9rk70jragjqt5f9ln7e4qmtgxadl3x8sx2euet6w9pfgnc2aa9",
+    "Payment Key         : [REDACTED_KEY]",
+    "Staking Key         : [REDACTED_KEY]",
+    "Utxo                : ce5179fbf81eb92907e8e5ca7d2180b561871c87c4136a2deaf9dd75f34b51be#0 - 10000 Ada",
+    "Address #13         : addr_test1qr79wm0n5fucskn6f58u2qph9k4pm9hjd3nkx4pwe54ds4gh2vpy4h4r0sf5ah4mdrwqe7hdtfcqn6pstlslakxsengsgyx75q",
+    "Derivation Path     : m/1852'/1815'/13'/0/0",
+    "Stake Address       : stake_test1uqt4xqj2m63hcy6wm6ak3hqvltk45uqfaqc9lc07mrgve5g0snxf6",
+    "Payment Key         : [REDACTED_KEY]",
+    "Staking Key         : [REDACTED_KEY]",
+    "Utxo                : d9d325322d157b007eb936bbd54968844e6e0f845994ad1843874d82a1521832#0 - 10000 Ada",
+    "Address #14         : addr_test1qqe5df3su6tjhuuve6rjr8d36ccxre7dxfx2mzxp3egy72vsetrga9el2yjke2fcdql6f6sjzu7h6prajs8mhzpm6r5qpkfq9m",
+    "Derivation Path     : m/1852'/1815'/14'/0/0",
+    "Stake Address       : stake_test1uzgv435wjul4zftv4yuxs0ayagfpw0taq37egram3qaap6q2ag2w7",
+    "Payment Key         : [REDACTED_KEY]",
+    "Staking Key         : [REDACTED_KEY]",
+    "Utxo                : c408f9103ba7e0f207e211b53f5cca42f79f3e9c9d24024731d648be909497a8#0 - 10000 Ada",
+    "Address #15         : addr_test1qq5tscksq8n2vjszkdtqe0zn9645246ex3mu88x9y0stnlzjwyqgnrq3uuc3jst3hyy244rrwuxke0m7ezr3cn93u5vq0rfv8t",
+    "Derivation Path     : m/1852'/1815'/15'/0/0",
+    "Stake Address       : stake_test1upf8zqyf3sg7wvgeg9cmjz92633hwrtvhalv3pcufjc72xqgl8gja",
+    "Payment Key         : [REDACTED_KEY]",
+    "Staking Key         : [REDACTED_KEY]",
+    "Utxo                : 6712b9e13e7e433397ea2888899b8a5ba57b12c427dc72f1c1c684ac05f32b1a#0 - 10000 Ada",
+    "Address #16         : addr_test1qp0qu4cypvrwn4c7pu50zf3x9qu2drdsk545l5dnsa7a5gsr6htafuvutm36rm23hdnsw7w7r82q4tljuh55drxqt30q6vm8vs",
+    "Derivation Path     : m/1852'/1815'/16'/0/0",
+    "Stake Address       : stake_test1uqpat4757xw9acapa4gmkec8080pn4q24lewt62x3nq9chs2k9etm",
+    "Payment Key         : [REDACTED_KEY]",
+    "Staking Key         : [REDACTED_KEY]",
+    "Utxo                : 1c2498914a63269e7d4ab7f6b7d493d0d41a87b0cacaab7412c591219dcc21c4#0 - 10000 Ada",
+    "Address #17         : addr_test1qqm87edtdxc7vu2u34dpf9jzzny4qhk3wqezv6ejpx3vgrwt46dz4zq7vqll88fkaxrm4nac0m5cq50jytzlu0hax5xqwlraql",
+    "Derivation Path     : m/1852'/1815'/17'/0/0",
+    "Stake Address       : stake_test1ur96ax323q0xq0lnn5mwnpa6e7u8a6vq28ez93078m7n2rq9emzd3",
+    "Payment Key         : [REDACTED_KEY]",
+    "Staking Key         : [REDACTED_KEY]",
+    "Utxo                : 8b96680725c4fcf461214054d0b364a86e43d7d6be0475d610e980971b101ad0#0 - 10000 Ada",
+    "Address #18         : addr_test1qrzufj3g0ua489yt235wtc3mrjrlucww2tqdnt7kt5rs09grsag6vxw5v053atks5a6whke03cf2qx3h3g2nhsmzwv3sgml3ed",
+    "Derivation Path     : m/1852'/1815'/18'/0/0",
+    "Stake Address       : stake_test1uqpcw5dxr82x86g74mg2wa8tmvhcuy4qrgmc59fmcd38xgcmfuasu",
+    "Payment Key         : [REDACTED_KEY]",
+    "Staking Key         : [REDACTED_KEY]",
+    "Utxo                : c7565416e7553cdf8fdac8bf054b4b3de19d06b72efd00c47823335d7156ed1f#0 - 10000 Ada",
+    "Address #19         : addr_test1qrh3nrahcd0pj6ps3g9htnlw2jjxuylgdhfn2s5rxqyrr43yzewr2766qsfeq6stl65t546cwvclpqm2rpkkxtksgxuq90xn5f",
+    "Derivation Path     : m/1852'/1815'/19'/0/0",
+    "Stake Address       : stake_test1uqjpvhp40ddqgyusdg9la2962av8xv0ssd4psmtr9mgyrwq9gaf6k",
+    "Payment Key         : [REDACTED_KEY]",
+    "Staking Key         : [REDACTED_KEY]",
+    "Utxo                : a6ce90a9a5ef8ef73858effdae375ba50f302d3c6c8b587a15eaa8fa98ddf741#0 - 10000 Ada",
+    "Waiting for next block...",
+    "✅ Started ogmios : http://localhost:1337",
+    "💡 Yaci Store tx evaluator mode: ogmios",
+    "  Starting Yaci Store ...",
+    "  Starting Yaci Store: started (5s)",
+    "  Yaci Store syncing to chain tip ...",
+    "  Yaci Store syncing to chain tip: height 30 (node 30, lag 0) (2s)",
+    "[💡 Txn Cbor] 84a400d901028182582024252a78e1d13f74ceeb97018ca857f4ef72b092554096ccde6e42c2850395af00018282581d60000000000000000000000000000000000000000000000000000000001a001e848082581d60a0f1aa7dca95017c11e7e373aebcf0c4568cf47ec12b94f8eb5bba8b1b000aa87b94a12412021a0002915107582024ff08a7f728937e5d01cc55619870ba457d17c94659637acabc5584f9dc440da100d90102818258209b0ee7e26318d3675742c8b841b981ae57c37bcbb2cc5625f80606b3256d08145840c346be9760927d6467ee376df669b1f18b3c335c8964050b07409e884c6a5783cb0676122860a8c872800bceee652db32cfe5b89e7cf7b0d803c490b17167c0df5a11902a2a1636d7367816a546f7075702046756e64",
+    "✅ Transaction submitted successfully",
+    "Waiting for tx to be included in block...",
+    "Waiting for tx to be included in block...",
+    "[💡 Txn# : ] 72a200f4a51ca666b7e48b23f39dddd25baf9da3f0454bb991c4a462ba4cb000",
+    "[💡 Txn Cbor] 84a400d901028182582072a200f4a51ca666b7e48b23f39dddd25baf9da3f0454bb991c4a462ba4cb00001018282581d60000000000000000000000000000000000000000000000000000000001a001e848082581d60a0f1aa7dca95017c11e7e373aebcf0c4568cf47ec12b94f8eb5bba8b1b000aa87b94800e41021a0002915107582024ff08a7f728937e5d01cc55619870ba457d17c94659637acabc5584f9dc440da100d90102818258209b0ee7e26318d3675742c8b841b981ae57c37bcbb2cc5625f80606b3256d08145840231cffe159f6e706103c15d18ea7e058333d3ad08df2b76689133f0b6b804980627fddafd2192953e0df5808ebf68a9cda19d9ffc7867ece11ede1a4b2c28408f5a11902a2a1636d7367816a546f7075702046756e64",
+    "✅ Transaction submitted successfully",
+    "Waiting for tx to be included in block...",
+    "Waiting for tx to be included in block...",
+    "[💡 Txn# : ] ef7816997b57fc576f55d086aaf607be2d69b3f920f870c3311149dbe6ab5fc5"
+  ],
+  "error": null
+}
