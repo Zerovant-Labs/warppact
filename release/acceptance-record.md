@@ -113,7 +113,7 @@ On 13 December the coordinator verified the exact `develop` baseline `15b614c347
 
 The `E07-T03` integrated audit (`verification/E07/E07-T03.test.mjs`) and `E07-R` release suite (`verification/E07/E07-R.test.mjs`) ran in the earlier clean-clone verification recorded in section 8.
 
-## 8. Independent Verification and Historical Fresh-Clone Results
+## 8. Release-Candidate Fresh-Clone Verification
 
 ### Candidate and final-main checks
 
