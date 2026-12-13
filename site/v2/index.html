@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="WarpPact V2 programmable Cardano smart accounts for autonomous agents with ledger-enforced spending budgets, transparent plans, and gateway-off owner recovery.">
+  <meta name="description" content="WarpPact V2 - programmable Cardano financial platform for business treasuries, bounded AI agent spending, payroll vesting locks, reward pools, and multisig governance.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
-  <title>WarpPact V2 - Programmable Cardano Accounts for Autonomous Agents</title>
+  <title>WarpPact V2 - One Treasury. Programmable Financial Operations.</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -27,36 +27,108 @@
   </header>
 
   <main id="main" tabindex="-1" class="container">
-    <section class="panel" aria-labelledby="hero-title">
-      <span class="badge ok">Cardano V2 Protocol Architecture</span>
-      <h1 id="hero-title">Programmable smart accounts for software agents with ledger-enforced spending budgets</h1>
-      <p class="lead">Owners create and fund Cardano script vaults (marker <code>575032</code>), delegate bounded payment authority to narrow agent keys, verify x402 or direct merchant payments on chain, and retain independent gateway-off recovery at all times.</p>
+    <section class="panel hero-panel" aria-labelledby="hero-title">
+      <div class="hero-badges">
+        <span class="badge ok">Cardano V2 Financial Control Plane</span>
+        <span class="badge info">Marker 575032 | 5 Aiken V3 Validators</span>
+      </div>
+      <h1 id="hero-title">One treasury. Programmable financial operations.</h1>
+      <p class="lead">Organize capital, control spending, automate authorized payments, manage payroll and rewards, and govern shared funds with programmable Cardano smart accounts.</p>
+      <p class="sublead">Give your business and its software agents a financial operating layer without handing autonomous software unrestricted control of the treasury.</p>
       <div class="actions">
-        <a class="btn" href="quickstart.html">Read Judge Quickstart</a>
-        <a class="btn secondary" href="#plans">Compare Plans &amp; Pricing</a>
+        <a class="btn" href="#arch-preview-h">Explore the Platform</a>
+        <a class="btn secondary" href="quickstart.html">Read Judge Quickstart</a>
         <a class="btn secondary" href="demo.html">Open Read-Only Replay Demo</a>
-        <a class="btn secondary" href="costs-and-demand.html">Estimate Costs &amp; Margin</a>
+        <a class="btn secondary" href="#plans">Compare Plans &amp; Pricing</a>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="arch-preview-h">
+      <div class="panel-head">
+        <h2 id="arch-preview-h">How the platform works together</h2>
+        <a href="showcase.html">All 4 architecture and UI visuals</a>
+      </div>
+      <p class="muted">One organization workspace connects owner-authorized treasury allocations to four purpose-specific on-chain rails. Dashed paths show off-chain preparation; solid paths require ledger witness validation.</p>
+      <figure>
+        <img src="assets/architecture-flow.svg" alt="Architecture flow from Business Organization DAO and Central treasury into Operations AI gateway, Payroll vesting locks, Rewards campaign pool, and Governance multisig, settled on Cardano smart contracts, observed into SQLite WAL journal, and surfaced in the unified dashboard alongside gateway-off owner recovery.">
+        <figcaption>Owners retain direct CIP-30 and CLI recovery (WP-08); scoped AI agents use narrow gateway credentials and never sign payroll, rewards, or governance.</figcaption>
+      </figure>
+      <div class="actions">
+        <a class="btn secondary" href="showcase.html">Inspect Console &amp; Recovery Visuals</a>
+        <a class="btn secondary" href="demo.html">Walk Through Synthetic Trace</a>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="pools-title">
+      <div class="panel-head">
+        <h2 id="pools-title">One workspace, five distinct financial boundaries</h2>
+        <span class="badge info">Preprod + Devnet Evidence</span>
+      </div>
+      <p class="muted">WarpPact never mixes planned department budgets with spendable vault liquidity, payroll commitments, or governance authority.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Pool / Account</th>
+              <th>Role</th>
+              <th>Authorization Path</th>
+              <th>Current Verification Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Treasury budget pool</strong></td>
+              <td>Department planning &amp; internal capital commitments</td>
+              <td>Organization RBAC + owner-witnessed child allocation</td>
+              <td><span class="badge info">Devnet S2 &amp; local tested</span></td>
+            </tr>
+            <tr>
+              <td><strong>Operational vault</strong> (<code>v2/core</code> + <code>v2/guard</code>)</td>
+              <td>Bounded spending balances for teams and software agents</td>
+              <td>Scoped delegate within caps, windows &amp; merchant allowlists</td>
+              <td><span class="badge ok">Preprod verified</span></td>
+            </tr>
+            <tr>
+              <td><strong>Payroll lock</strong> (<code>v2/payroll</code>)</td>
+              <td>Dedicated vesting commitments for staff and contributors</td>
+              <td>Authorized creator funding + eligible beneficiary claim</td>
+              <td><span class="badge ok">Preprod verified</span></td>
+            </tr>
+            <tr>
+              <td><strong>Reward pool</strong> (<code>v2/rewards</code>)</td>
+              <td>Incentive campaigns with replay-safe nullifiers</td>
+              <td>Campaign authority + attestor signature + claimant</td>
+              <td><span class="badge info">Devnet S2 &amp; local tested</span></td>
+            </tr>
+            <tr>
+              <td><strong>Governance vault</strong> (<code>v2/governance</code>)</td>
+              <td>Shared multi-owner treasury proposals &amp; delayed recovery</td>
+              <td>Distinct owner quorum signatures meeting threshold</td>
+              <td><span class="badge info">Devnet S2 &amp; local tested</span></td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </section>
 
     <section class="panel" aria-labelledby="caps-title">
-      <h2 id="caps-title">Protocol guarantees</h2>
+      <h2 id="caps-title">Security boundaries and agent automation surface</h2>
       <div class="grid">
         <article class="card">
           <h3>Ledger-enforced limits</h3>
-          <p>Lifetime caps, per-payment ceilings, day/week/month/custom period windows, UTC hours, merchant allowlists, and denied address lists are checked on chain by the Aiken V3 validator.</p>
+          <p>Lifetime ceilings, per-payment caps, day/week/month/custom period windows, UTC hours, merchant allowlists, and denied addresses are enforced on chain by Aiken V3 validators.</p>
+        </article>
+        <article class="card">
+          <h3>Typed SDK, CLI &amp; MCP verbs</h3>
+          <p>Agents use seven narrow wallet verbs (<code>select</code>, <code>balance</code>, <code>permissions</code>, <code>preview</code>, <code>pay</code>, <code>status</code>, <code>receipt</code>) plus read-only merchant quote/fetch. No raw signing or limit edits exist.</p>
         </article>
         <article class="card">
           <h3>Independent owner exit</h3>
-          <p>Owner withdrawal, vault close, and 7-day delayed recovery work directly against an independent node via CIP-30 wallet or local recovery CLI without delegate or gateway cooperation.</p>
+          <p>Owner withdrawal, vault close, and delayed recovery execute directly against Cardano nodes via CIP-30 or local recovery CLI without delegate or gateway cooperation.</p>
         </article>
         <article class="card">
-          <h3>Typed SDK, CLI, and MCP parity</h3>
-          <p>Seven immutable-base verbs (<code>select</code>, <code>balance</code>, <code>permissions</code>, <code>preview</code>, <code>pay</code>, <code>status</code>, <code>receipt</code>) share identical RFC 8785 schemas across TypeScript SDK, CLI, stdio MCP, and remote OAuth PKCE MCP.</p>
-        </article>
-        <article class="card">
-          <h3>No raw agent signing</h3>
-          <p>Agents never hold owner keys or call arbitrary transaction signing APIs. Gateway credentials are strictly scoped and separated from on-chain grant authority.</p>
+          <h3>Honest runtime scope</h3>
+          <p>API and gateway currently persist to SQLite WAL (Postgres schema reserved), direct Preprod ADA settlement is verified, and hosted x402 facilitator + issuer USDM settlement remain incomplete.</p>
         </article>
       </div>
     </section>
@@ -125,21 +197,6 @@
       <div class="actions">
         <a class="btn" href="plans.html">View Full Plans &amp; Matrix</a>
         <a class="btn secondary" href="costs-and-demand.html">Open Cost &amp; Margin Estimator</a>
-      </div>
-    </section>
-
-    <section class="panel" aria-labelledby="arch-preview-h">
-      <div class="panel-head">
-        <h2 id="arch-preview-h">Architecture and independent recovery flow</h2>
-        <a href="showcase.html">All 4 architecture and UI visuals</a>
-      </div>
-      <figure>
-        <img src="assets/architecture-flow.svg" alt="Logical trust boundary diagram showing CIP-30 owner signing, scoped agent gateway, read-only observer, and direct gateway-off owner recovery path to Cardano">
-        <figcaption>Read-only observer holds zero signing keys; owner recovery reaches Cardano directly without gateway or delegate cooperation.</figcaption>
-      </figure>
-      <div class="actions">
-        <a class="btn secondary" href="showcase.html">Inspect Console &amp; Recovery Visuals</a>
-        <a class="btn secondary" href="demo.html">Walk Through Synthetic Trace</a>
       </div>
     </section>
   </main>
