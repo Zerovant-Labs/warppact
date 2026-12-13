@@ -9,7 +9,7 @@ import type {
   Receipt,
   Scope,
 } from '@warppact/contracts-v2';
-import { signOwnerChallengeWithCip30, type ConnectedCip30Wallet } from './wallet.ts';
+import { signOwnerChallengeWithCip30, signTransactionWithCip30, type ConnectedCip30Wallet } from './wallet.ts';
 
 export class WebApiError extends Error {
   readonly code: Failure['code'];
@@ -356,10 +356,26 @@ export function createOrgConsoleClient(basePrefix = '/v2/api/org', defaults: Req
         readonly creationTx: string;
         readonly ownerSetHash: string;
         readonly marker?: '575032';
+        readonly version?: string;
       },
       authToken?: string,
     ) {
-      return call(`${orgPath(b)}/vaults`, 'POST', payload, authToken);
+      return call(
+        `${orgPath(b)}/vaults`,
+        'POST',
+        {
+          account: payload.account,
+          type: payload.vaultType,
+          manifest: {
+            address: payload.address,
+            creationTx: payload.creationTx,
+            ownerSetHash: payload.ownerSetHash,
+            marker: payload.marker ?? '575032',
+          },
+          ...(payload.version !== undefined ? { version: payload.version } : {}),
+        },
+        authToken,
+      );
     },
     listAgents(b: VaultBaseParams, authToken?: string) {
       return call<{ readonly items: readonly unknown[]; readonly next: string | null }>(
@@ -398,6 +414,33 @@ export function createOrgConsoleClient(basePrefix = '/v2/api/org', defaults: Req
     executeProposal(b: VaultBaseParams, digest: string, authToken?: string) {
       return call(`${vaultPath(b)}/proposals/${encodeURIComponent(digest)}/execute`, 'POST', {}, authToken);
     },
+    cancelProposal(b: VaultBaseParams, digest: string, authToken?: string) {
+      return call(`${vaultPath(b)}/proposals/${encodeURIComponent(digest)}/cancel`, 'POST', {}, authToken);
+    },
+    listPayroll(b: OrgBaseParams, account?: string, authToken?: string) {
+      const qs = account ? `?account=${encodeURIComponent(account)}` : '';
+      return call<{ readonly items: readonly unknown[]; readonly next: string | null }>(
+        `${orgPath(b)}/payroll${qs}`,
+        'GET',
+        undefined,
+        authToken,
+      );
+    },
+    upsertPayroll(b: OrgBaseParams, payload: Record<string, unknown>, authToken?: string) {
+      return call(`${orgPath(b)}/payroll`, 'POST', payload, authToken);
+    },
+    listCampaigns(b: OrgBaseParams, account?: string, authToken?: string) {
+      const qs = account ? `?account=${encodeURIComponent(account)}` : '';
+      return call<{ readonly items: readonly unknown[]; readonly next: string | null }>(
+        `${orgPath(b)}/campaigns${qs}`,
+        'GET',
+        undefined,
+        authToken,
+      );
+    },
+    upsertCampaign(b: OrgBaseParams, payload: Record<string, unknown>, authToken?: string) {
+      return call(`${orgPath(b)}/campaigns`, 'POST', payload, authToken);
+    },
     listJournalReport(b: OrgBaseParams, account?: string, authToken?: string) {
       const qs = account ? `?account=${encodeURIComponent(account)}` : '';
       return call<{ readonly items: readonly unknown[]; readonly next: string | null }>(
@@ -406,6 +449,17 @@ export function createOrgConsoleClient(basePrefix = '/v2/api/org', defaults: Req
         undefined,
         authToken,
       );
+    },
+    listDepartments(b: OrgBaseParams, authToken?: string) {
+      return call<{ readonly items: readonly unknown[] }>(
+        `${orgPath(b)}/treasury/departments`,
+        'GET',
+        undefined,
+        authToken,
+      );
+    },
+    upsertDepartment(b: OrgBaseParams, payload: Record<string, unknown>, authToken?: string) {
+      return call(`${orgPath(b)}/treasury/departments`, 'POST', payload, authToken);
     },
     listAllocations(b: OrgBaseParams, account?: string, authToken?: string) {
       const qs = account ? `?account=${encodeURIComponent(account)}` : '';
@@ -419,6 +473,17 @@ export function createOrgConsoleClient(basePrefix = '/v2/api/org', defaults: Req
     requestAllocation(b: VaultBaseParams, payload: Record<string, unknown>, authToken?: string) {
       return call(`${vaultPath(b)}/treasury/allocations`, 'POST', payload, authToken);
     },
+    confirmAllocation(b: VaultBaseParams, payload: Record<string, unknown>, authToken?: string) {
+      return call(`${vaultPath(b)}/treasury/allocations/confirm`, 'POST', payload, authToken);
+    },
+    cancelAllocation(b: VaultBaseParams, allocationId: string, authToken?: string) {
+      return call(
+        `${vaultPath(b)}/treasury/allocations/${encodeURIComponent(allocationId)}/cancel`,
+        'POST',
+        {},
+        authToken,
+      );
+    },
     listExpenses(b: OrgBaseParams, account?: string, authToken?: string) {
       const qs = account ? `?account=${encodeURIComponent(account)}` : '';
       return call<{ readonly items: readonly unknown[]; readonly next: string | null }>(
@@ -428,8 +493,34 @@ export function createOrgConsoleClient(basePrefix = '/v2/api/org', defaults: Req
         authToken,
       );
     },
+    submitExpense(b: VaultBaseParams, payload: Record<string, unknown>, authToken?: string) {
+      return call(`${vaultPath(b)}/treasury/expenses`, 'POST', payload, authToken);
+    },
+    approveExpense(b: VaultBaseParams, expenseId: string, authToken?: string) {
+      return call(
+        `${vaultPath(b)}/treasury/expenses/${encodeURIComponent(expenseId)}/approve`,
+        'POST',
+        {},
+        authToken,
+      );
+    },
+    rejectExpense(b: VaultBaseParams, expenseId: string, reason: string, authToken?: string) {
+      return call(
+        `${vaultPath(b)}/treasury/expenses/${encodeURIComponent(expenseId)}/reject`,
+        'POST',
+        { reason },
+        authToken,
+      );
+    },
     getVaultAccounting(b: VaultBaseParams, authToken?: string) {
       return call(`${vaultPath(b)}/treasury/accounting`, 'GET', undefined, authToken);
+    },
+    reconcileTreasury(b: VaultBaseParams, authToken?: string) {
+      return call(`${vaultPath(b)}/treasury/reconcile`, 'POST', {}, authToken);
+    },
+    getTreasuryReport(b: OrgBaseParams, account?: string, authToken?: string) {
+      const qs = account ? `?account=${encodeURIComponent(account)}` : '';
+      return call(`${orgPath(b)}/treasury/reports${qs}`, 'GET', undefined, authToken);
     },
     verifyInternalNetZero(b: OrgBaseParams, authToken?: string) {
       return call<{ readonly balanced: boolean; readonly internalNetDelta: string }>(
@@ -438,6 +529,70 @@ export function createOrgConsoleClient(basePrefix = '/v2/api/org', defaults: Req
         undefined,
         authToken,
       );
+    },
+  };
+}
+
+export type OwnerTxBuildResponse = {
+  readonly draft: {
+    readonly preview: Preview;
+    readonly bodyHex: string;
+    readonly bodyHash: string;
+  };
+  readonly unsignedTxHex: string;
+  readonly nextState: unknown;
+  readonly action: unknown;
+  readonly role: 'owner' | 'recovery';
+  readonly requiredSignerHashes: readonly string[];
+  readonly validToSlot: string;
+  readonly upperMs: string;
+  readonly changeAddress: string;
+  readonly payouts: readonly unknown[];
+};
+
+export function createOwnerTxClient(basePrefix = '/v2/api/owner/tx', defaults: RequestOptions = {}) {
+  const base = basePrefix.replace(/\/+$/, '');
+  return {
+    build(payload: Record<string, unknown>) {
+      return requestJsonBounded<OwnerTxBuildResponse>(`${base}/build`, {
+        ...defaults,
+        method: 'POST',
+        body: payload,
+      });
+    },
+    assemble(payload: {
+      readonly draft: OwnerTxBuildResponse['draft'];
+      readonly witness: { readonly bodyHash: string; readonly witnessSetHex: string };
+      readonly network?: 'preprod' | 'devnet';
+    }) {
+      return requestJsonBounded<{ readonly signedTxCborHex: string; readonly txHash: string }>(
+        `${base}/assemble`,
+        {
+          ...defaults,
+          method: 'POST',
+          body: payload,
+        },
+      );
+    },
+    async buildAndSignWithWallet(
+      wallet: ConnectedCip30Wallet,
+      payload: Record<string, unknown>,
+      partialSign = true,
+    ) {
+      const builtRes = await this.build(payload);
+      const built = builtRes.data;
+      const signed = await signTransactionWithCip30(wallet.api, built.unsignedTxHex, partialSign);
+      if (!signed.ok) {
+        throw new WebApiError(signed.code === 'DECLINED' ? 'AUTH' : 'POLICY', signed.reason);
+      }
+      const assembled = await this.assemble({
+        draft: built.draft,
+        witness: {
+          bodyHash: built.draft.bodyHash,
+          witnessSetHex: signed.witnessSetHex,
+        },
+      });
+      return { built, assembled: assembled.data };
     },
   };
 }
