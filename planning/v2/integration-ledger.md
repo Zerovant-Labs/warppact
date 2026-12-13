@@ -55,4 +55,11 @@ Base `500250c0c98eeadfa4e7738f21cf6adf53ebbd1c` | Integrated octopus merge `d858
 - `lead-chain` (`Lead`, `v2/lead-chain`): merge `ffaaeb1b5951d4908cedf2d5840ecdb072932d9f` | `chain.test.mjs` `7/7 pass`, live WSL Yaci smoke `exit 0` | `PASS` (`tools/v2/chain.mjs` operational).
 - `M07-prep` (`W04`, `v2/M07-prep`): merge `3fdcd8729cf0516b36c7f3bae1175cad8532193b` | `15/15 pass` (`M07A` + `M07-prep`) | `PREP_MERGED` (awaiting `M05B`/`M06B` + `M07B` gate).
 - `M06-prep` (`W03`, `v2/M06-prep`): merge `c9256a0ff65701250df226b4550e8208e259f4d3` | `8/8 pass` (`M06-prep`) | `PREP_MERGED` (awaiting `M04B` + `M06B` gate).
-- Lead disposition: Wave 2 closed (`M01B`, `M02B`, `M03B`, `M08B` + `M10A`/`M11A`). **`M04B` (`W02`, `on-chain/lib/v2/policy/**`) released immediately.**
+- `M13-sdk-prep` (`W09`, `v2/M13-sdk-prep`): merge `6c5040ba406cb529bff188d8134dee63b0afdbc4` | `15/15 pass` (`M13A` + `M13-sdk-prep`) | `PREP_MERGED` (awaiting full `M13B` gate).
+- `M13-web-prep` (`W09`, `v2/M13-web-prep`): merge `9d24c6e810fc5f3e61f4e9c5b6b1d43491bcba91` | `16/16 pass` (`M13A` + `M13-web-prep`, Playwright Chromium E2E) | `PREP_MERGED` (awaiting full `M13B` gate).
+- `M11-prep` (`W08`, `v2/M11-prep`): merge `ff356d5ea7a5cd38132b09cbf6466c3d230b108d` | `12/12 pass` (`M11A` + `M11-prep`) | `PREP_MERGED` (awaiting `M09B` + `M11B` gate).
+
+## Wave 3 M04B integration & M05B/M06B release (2026-12-13T09:52Z)
+
+- `M04B` (`W02`, `v2/M04B`): branch `6d7990cca95216d273336e8e6db0c965c15ef47d` | merge `c93ed6c290b51a592fafdee1905249ba231fc08f` | `check.mjs M04B` `7/7 pass`, `M04A` `12/12 pass` (`19/19` combined), `aiken check` `725/725`, `gitleaks` `0` leaks, `STEALTH_CLEAN` | `PASS` (`M06B` must add `referenceScriptUtxo` support matching `on-chain/lib/v2/core/tx-builder.ts` and handle Close accrued fees `< 849070` lovelace; batched S1 Yaci devnet runs after `M05B`/`M06B`).
+- Lead disposition: **`M05B` (`W05`, `off-chain/gateway/src/v2/**`) and `M06B` (`W03`, `off-chain/engine/src/v2/settlement/**`) released immediately.**
