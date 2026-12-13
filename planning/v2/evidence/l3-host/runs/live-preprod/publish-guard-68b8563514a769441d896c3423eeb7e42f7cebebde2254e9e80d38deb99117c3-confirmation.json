@@ -1,0 +1,75 @@
+{
+  "observedAt": "2026-12-13T13:22:12.722Z",
+  "status": "confirmed",
+  "depth": "3",
+  "point": {
+    "slot": "141484927",
+    "block": "ce4f433fcd25597811e98c5862ed63e93a41a5ab41c3202ca14b2fd2f53fa023"
+  },
+  "agreed": true,
+  "primary": {
+    "kind": "included",
+    "txId": "68b8563514a769441d896c3423eeb7e42f7cebebde2254e9e80d38deb99117c3",
+    "point": {
+      "slot": "141484927",
+      "block": "ce4f433fcd25597811e98c5862ed63e93a41a5ab41c3202ca14b2fd2f53fa023"
+    },
+    "depth": "3",
+    "txBlock": "b8e36d581ee25f6bda8a4ffe50295210d86a3abcd903bfe341331233152195cd",
+    "txSlot": "141484917",
+    "validContract": true,
+    "outputs": [
+      {
+        "index": 0,
+        "address": "addr_test1vq7sl7k4653ru255ptg3nmnq65gwwlrsntks7usx0uaqf7qzr55hs",
+        "lovelace": "32156910",
+        "assets": {},
+        "inlineDatumHex": null,
+        "datumHash": null,
+        "collateral": false
+      },
+      {
+        "index": 1,
+        "address": "addr_test1vq7sl7k4653ru255ptg3nmnq65gwwlrsntks7usx0uaqf7qzr55hs",
+        "lovelace": "117357797",
+        "assets": {},
+        "inlineDatumHex": null,
+        "datumHash": null,
+        "collateral": false
+      }
+    ]
+  },
+  "observer": {
+    "kind": "included",
+    "txId": "68b8563514a769441d896c3423eeb7e42f7cebebde2254e9e80d38deb99117c3",
+    "point": {
+      "slot": "141484927",
+      "block": "ce4f433fcd25597811e98c5862ed63e93a41a5ab41c3202ca14b2fd2f53fa023"
+    },
+    "depth": "3",
+    "txBlock": "b8e36d581ee25f6bda8a4ffe50295210d86a3abcd903bfe341331233152195cd",
+    "txSlot": "141484917",
+    "validContract": true,
+    "outputs": [
+      {
+        "index": 0,
+        "address": "addr_test1vq7sl7k4653ru255ptg3nmnq65gwwlrsntks7usx0uaqf7qzr55hs",
+        "lovelace": "32156910",
+        "assets": {},
+        "inlineDatumHex": null,
+        "datumHash": null,
+        "collateral": false
+      },
+      {
+        "index": 1,
+        "address": "addr_test1vq7sl7k4653ru255ptg3nmnq65gwwlrsntks7usx0uaqf7qzr55hs",
+        "lovelace": "117357797",
+        "assets": {},
+        "inlineDatumHex": null,
+        "datumHash": null,
+        "collateral": false
+      }
+    ]
+  },
+  "reasonCode": null
+}

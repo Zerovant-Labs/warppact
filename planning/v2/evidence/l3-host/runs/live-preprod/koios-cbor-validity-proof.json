@@ -1,0 +1,19 @@
+{
+  "observedAt": "2026-12-13T13:17:16.146Z",
+  "source": "https://preprod.koios.rest/api/v1/tx_cbor",
+  "status": 200,
+  "fieldNames": [
+    "tx_hash",
+    "block_hash",
+    "block_height",
+    "epoch_no",
+    "absolute_slot",
+    "tx_timestamp",
+    "cbor"
+  ],
+  "txHash": "ca33cd8d567af889ad60263e0fbeaeec2d0bdcaee28af8fb6818d86dd26b6424",
+  "hashMatches": true,
+  "isValid": true,
+  "blockHash": "2eadafd2d4244c6174acecc6c86056baa89a15ed59d490d3ec4528ddcdac784f",
+  "blockHeight": 5524419
+}

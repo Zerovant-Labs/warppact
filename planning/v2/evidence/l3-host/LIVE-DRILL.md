@@ -51,6 +51,16 @@ fresh approval for a fresh preview. A pending or ambiguous signed attempt
 blocks new construction. Reconcile its existing hash rather than creating
 another transaction. A missing signing key is never silently replaced.
 
+For an already signed pending transaction, `operator/reconcile-v2-live.mjs`
+performs read-only verification through both providers and compares every
+confirmed output with the exact approved preview. It never signs or submits.
+The observed Koios API compatibility is isolated in `koios-live-fetch.mjs`:
+unsupported `_outputs` is removed, assets and scripts are requested explicitly,
+nested addresses are copied exactly, and missing validity is obtained from
+Koios's hash- and block-matched on-chain CBOR. No success flag is assumed and
+the dual-provider comparator remains active. The application owner must carry
+the equivalent fix into the main provider implementation.
+
 Ordered steps:
 
 1. `provision-signers`

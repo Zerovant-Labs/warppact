@@ -1,0 +1,216 @@
+{
+  "observedAt": "2026-12-13T13:14:25.957Z",
+  "results": [
+    {
+      "label": "current-adapter",
+      "request": {
+        "_tx_hashes": [
+          "ca33cd8d567af889ad60263e0fbeaeec2d0bdcaee28af8fb6818d86dd26b6424"
+        ],
+        "_inputs": true,
+        "_outputs": true
+      },
+      "status": 404,
+      "response": "Query not Found! Please verify syntax referring to examples from https://api.koios.rest"
+    },
+    {
+      "label": "without-output-flag",
+      "request": {
+        "_tx_hashes": [
+          "ca33cd8d567af889ad60263e0fbeaeec2d0bdcaee28af8fb6818d86dd26b6424"
+        ],
+        "_inputs": true,
+        "_assets": true
+      },
+      "status": 200,
+      "response": [
+        {
+          "tx_hash": "ca33cd8d567af889ad60263e0fbeaeec2d0bdcaee28af8fb6818d86dd26b6424",
+          "block_hash": "2eadafd2d4244c6174acecc6c86056baa89a15ed59d490d3ec4528ddcdac784f",
+          "block_height": 5524419,
+          "epoch_no": 331,
+          "epoch_slot": 133857,
+          "absolute_slot": 141484257,
+          "tx_timestamp": 1797167457,
+          "tx_block_index": 15,
+          "tx_size": 539,
+          "total_output": "9447640090",
+          "fee": "179141",
+          "treasury_donation": "0",
+          "deposit": "0",
+          "invalid_before": null,
+          "invalid_after": "141484438",
+          "collateral_inputs": [],
+          "collateral_output": null,
+          "reference_inputs": [],
+          "inputs": [
+            {
+              "value": "9447819231",
+              "tx_hash": "e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc",
+              "tx_index": 10,
+              "asset_list": [],
+              "datum_hash": null,
+              "stake_addr": null,
+              "inline_datum": null,
+              "payment_addr": {
+                "cred": "9a8f1004dd695f82233f247d0b6ebc62242a81c432fb6d49316a6e4a",
+                "bech32": "addr_test1vzdg7yqym454lq3r8uj86zmwh33zg25pcse0km2fx94xujs6rk68n"
+              },
+              "reference_script": null
+            }
+          ],
+          "outputs": [
+            {
+              "value": "25000000",
+              "tx_hash": "ca33cd8d567af889ad60263e0fbeaeec2d0bdcaee28af8fb6818d86dd26b6424",
+              "tx_index": 7,
+              "asset_list": [],
+              "datum_hash": null,
+              "stake_addr": null,
+              "inline_datum": null,
+              "payment_addr": {
+                "cred": "4fd43017df9640c1ff21c86c49614cefdb6356da69e6fa23e8fb4baa",
+                "bech32": "addr_test1vp8agvqhm7typs0ly8yxcjtpfnhakc6kmf57d73rara5h2skvrkym"
+              },
+              "reference_script": null
+            },
+            {
+              "value": "5000000",
+              "tx_hash": "ca33cd8d567af889ad60263e0fbeaeec2d0bdcaee28af8fb6818d86dd26b6424",
+              "tx_index": 8,
+              "asset_list": [],
+              "datum_hash": null,
+              "stake_addr": null,
+              "inline_datum": null,
+              "payment_addr": {
+                "cred": "4fd43017df9640c1ff21c86c49614cefdb6356da69e6fa23e8fb4baa",
+                "bech32": "addr_test1vp8agvqhm7typs0ly8yxcjtpfnhakc6kmf57d73rara5h2skvrkym"
+              },
+              "reference_script": null
+            },
+            {
+              "value": "150000000",
+              "tx_hash": "ca33cd8d567af889ad60263e0fbeaeec2d0bdcaee28af8fb6818d86dd26b6424",
+              "tx_index": 4,
+              "asset_list": [],
+              "datum_hash": null,
+              "stake_addr": null,
+              "inline_datum": null,
+              "payment_addr": {
+                "cred": "3d0ffad5d5223e2a940ad119ee60d510e77c709aed0f72067f3a04f8",
+                "bech32": "addr_test1vq7sl7k4653ru255ptg3nmnq65gwwlrsntks7usx0uaqf7qzr55hs"
+              },
+              "reference_script": null
+            },
+            {
+              "value": "30000000",
+              "tx_hash": "ca33cd8d567af889ad60263e0fbeaeec2d0bdcaee28af8fb6818d86dd26b6424",
+              "tx_index": 5,
+              "asset_list": [],
+              "datum_hash": null,
+              "stake_addr": null,
+              "inline_datum": null,
+              "payment_addr": {
+                "cred": "3d0ffad5d5223e2a940ad119ee60d510e77c709aed0f72067f3a04f8",
+                "bech32": "addr_test1vq7sl7k4653ru255ptg3nmnq65gwwlrsntks7usx0uaqf7qzr55hs"
+              },
+              "reference_script": null
+            },
+            {
+              "value": "5000000",
+              "tx_hash": "ca33cd8d567af889ad60263e0fbeaeec2d0bdcaee28af8fb6818d86dd26b6424",
+              "tx_index": 6,
+              "asset_list": [],
+              "datum_hash": null,
+              "stake_addr": null,
+              "inline_datum": null,
+              "payment_addr": {
+                "cred": "3d0ffad5d5223e2a940ad119ee60d510e77c709aed0f72067f3a04f8",
+                "bech32": "addr_test1vq7sl7k4653ru255ptg3nmnq65gwwlrsntks7usx0uaqf7qzr55hs"
+              },
+              "reference_script": null
+            },
+            {
+              "value": "25000000",
+              "tx_hash": "ca33cd8d567af889ad60263e0fbeaeec2d0bdcaee28af8fb6818d86dd26b6424",
+              "tx_index": 0,
+              "asset_list": [],
+              "datum_hash": null,
+              "stake_addr": null,
+              "inline_datum": null,
+              "payment_addr": {
+                "cred": "3f71bdf077c217a1c9a730f1fbf34621425d6823df04f56363ce40f1",
+                "bech32": "addr_test1vqlhr00swlpp0gwf5uc0r7lngcs5yhtgy00sfatrv08ypug2c9ykr"
+              },
+              "reference_script": null
+            },
+            {
+              "value": "100000000",
+              "tx_hash": "ca33cd8d567af889ad60263e0fbeaeec2d0bdcaee28af8fb6818d86dd26b6424",
+              "tx_index": 1,
+              "asset_list": [],
+              "datum_hash": null,
+              "stake_addr": null,
+              "inline_datum": null,
+              "payment_addr": {
+                "cred": "3f71bdf077c217a1c9a730f1fbf34621425d6823df04f56363ce40f1",
+                "bech32": "addr_test1vqlhr00swlpp0gwf5uc0r7lngcs5yhtgy00sfatrv08ypug2c9ykr"
+              },
+              "reference_script": null
+            },
+            {
+              "value": "50000000",
+              "tx_hash": "ca33cd8d567af889ad60263e0fbeaeec2d0bdcaee28af8fb6818d86dd26b6424",
+              "tx_index": 2,
+              "asset_list": [],
+              "datum_hash": null,
+              "stake_addr": null,
+              "inline_datum": null,
+              "payment_addr": {
+                "cred": "3f71bdf077c217a1c9a730f1fbf34621425d6823df04f56363ce40f1",
+                "bech32": "addr_test1vqlhr00swlpp0gwf5uc0r7lngcs5yhtgy00sfatrv08ypug2c9ykr"
+              },
+              "reference_script": null
+            },
+            {
+              "value": "5000000",
+              "tx_hash": "ca33cd8d567af889ad60263e0fbeaeec2d0bdcaee28af8fb6818d86dd26b6424",
+              "tx_index": 3,
+              "asset_list": [],
+              "datum_hash": null,
+              "stake_addr": null,
+              "inline_datum": null,
+              "payment_addr": {
+                "cred": "3f71bdf077c217a1c9a730f1fbf34621425d6823df04f56363ce40f1",
+                "bech32": "addr_test1vqlhr00swlpp0gwf5uc0r7lngcs5yhtgy00sfatrv08ypug2c9ykr"
+              },
+              "reference_script": null
+            },
+            {
+              "value": "9052640090",
+              "tx_hash": "ca33cd8d567af889ad60263e0fbeaeec2d0bdcaee28af8fb6818d86dd26b6424",
+              "tx_index": 9,
+              "asset_list": [],
+              "datum_hash": null,
+              "stake_addr": null,
+              "inline_datum": null,
+              "payment_addr": {
+                "cred": "9a8f1004dd695f82233f247d0b6ebc62242a81c432fb6d49316a6e4a",
+                "bech32": "addr_test1vzdg7yqym454lq3r8uj86zmwh33zg25pcse0km2fx94xujs6rk68n"
+              },
+              "reference_script": null
+            }
+          ],
+          "withdrawals": [],
+          "assets_minted": [],
+          "metadata": null,
+          "certificates": [],
+          "native_scripts": [],
+          "plutus_contracts": [],
+          "voting_procedures": [],
+          "proposal_procedures": []
+        }
+      ]
+    }
+  ]
+}

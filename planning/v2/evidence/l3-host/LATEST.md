@@ -13,11 +13,25 @@ The Blockfrost.io plus Koios live probe passed: `ok`, `genesisMatch`, tip and
 UTxO agreement, and `writeAllowed` were all true. The credential stays in its
 local 0600 file and was not printed or committed.
 
-The direct-engine operator script is prepared. A concrete preliminary
-395-test-ADA internal funding preview for normal Ed25519 signing accounts
-awaits human approval. No new live transaction has been signed or submitted
-in this phase. See [live run instructions](LIVE-DRILL.md) and
-`runs/phase2-80f6273/M02-live.json`.
+The preliminary normal-key funding transaction
+`ca33cd8d567af889ad60263e0fbeaeec2d0bdcaee28af8fb6818d86dd26b6424`
+was submitted after human approval and reconciled at depth 26 on both sources,
+without resubmission. The guard publication
+`68b8563514a769441d896c3423eeb7e42f7cebebde2254e9e80d38deb99117c3`
+was separately approved and confirmed at depth three on both sources. Its
+reference output is index 0, holding 32,156,910 lovelace at the sponsor address.
+The publication fee was 485,293 lovelace. The next registration preview stopped
+before construction when provider tips diverged by 31 slots; the write guard
+was retained.
+
+Actual Koios confirmation requests revealed an unsupported `_outputs` flag,
+missing top-level validity, and nested output addresses. The operator-local
+compatibility wrapper uses supported request fields, copies actual output
+addresses, and derives validity only from Koios's included CBOR after matching
+transaction hash and inclusion block. Four focused tests passed. Application
+files are unchanged. Raw diagnostics and independent confirmations are under
+`runs/live-preprod/`. Lead was notified on PR #89. See
+[live run instructions](LIVE-DRILL.md) and `runs/phase2-80f6273/M02-live.json`.
 
 The gateway work still awaits the new usable integration described in the
 latest partner handoff. Its old health response must not be treated as

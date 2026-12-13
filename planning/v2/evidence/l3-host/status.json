@@ -156,10 +156,14 @@
     "guardHashVerified": true,
     "M02dualObserverReadiness": "PASSED",
     "M02liveWriteAndFailover": "NOT_RUN",
-    "preliminarySignerFunding": "AWAITING_HUMAN_APPROVAL",
+    "preliminarySignerFunding": "CONFIRMED_BOTH_SOURCES",
     "contractPublication": "NOT_RUN",
     "create": "NOT_RUN",
     "pay": "NOT_RUN",
-    "gateway": "AWAITING_NEW_APPROVED_SHA"
+    "gateway": "AWAITING_NEW_APPROVED_SHA",
+    "guardPublication": "CONFIRMED_BOTH_SOURCES",
+    "guardReferenceScriptRef": "68b8563514a769441d896c3423eeb7e42f7cebebde2254e9e80d38deb99117c3#0",
+    "M02liveWrite": "CONFIRMED_KEY_WALLET_AND_SCRIPT_PUBLICATION",
+    "M02liveFailover": "NOT_RUN"
   }
 }

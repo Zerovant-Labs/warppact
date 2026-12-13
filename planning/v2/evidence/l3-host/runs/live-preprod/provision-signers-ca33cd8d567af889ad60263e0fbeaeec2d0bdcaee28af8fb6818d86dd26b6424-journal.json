@@ -1,0 +1,9 @@
+{
+  "step": "provision-signers",
+  "txHash": "ca33cd8d567af889ad60263e0fbeaeec2d0bdcaee28af8fb6818d86dd26b6424",
+  "status": "CONFIRMED",
+  "acknowledgedAt": "2026-12-13T13:10:50.546Z",
+  "depth": "26",
+  "confirmedAt": "2026-12-13T13:18:47.468Z",
+  "reconciledWithoutResubmission": true
+}

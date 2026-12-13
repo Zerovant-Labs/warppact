@@ -1,0 +1,9 @@
+{
+  "recordedAt": "2026-12-13T13:24:59.082977+00:00",
+  "step": "register-guard",
+  "stage": "preview",
+  "error": "Primary and observer tips diverge by 31 slots",
+  "signed": false,
+  "submitted": false,
+  "thresholdChanged": false
+}

@@ -13,9 +13,10 @@ import {
 } from '../../../../../off-chain/engine/src/v2/provider/index.ts';
 import {
   createLiveSettlementEngine, createLiveVaultScriptRegistry, createEd25519DigestSigner,
-  enterpriseKeyAddress, ADA_ASSET, toSettlementMeshUtxo, toMeshProtocolParams,
+  enterpriseKeyAddress, scriptRewardAddress, ADA_ASSET, toSettlementMeshUtxo, toMeshProtocolParams,
 } from '../../../../../off-chain/engine/src/v2/settlement/index.ts';
 import { buildDeployScriptTx, buildRegisterGuardTx, loadCoreGuard } from '../../../../../on-chain/lib/v2/core/tx-builder.ts';
+import { createKoiosLiveFetch } from './koios-live-fetch.mjs';
 
 process.umask(0o077);
 const [mode, step, expectedHash] = process.argv.slice(2);
@@ -76,7 +77,7 @@ async function main() {
   sensitive.push(providerKey);
   const runtime = createPreprodProviderRuntime({
     blockfrost: { baseUrl: 'https://cardano-preprod.blockfrost.io/api/v0', projectId: providerKey },
-    koios: { baseUrl: 'https://preprod.koios.rest/api/v1' },
+    koios: { baseUrl: 'https://preprod.koios.rest/api/v1', fetch: createKoiosLiveFetch() },
     minConfirmations: '3',
   });
   const ready = await runtime.readiness.checkReadiness();
@@ -162,6 +163,19 @@ async function main() {
     if (step === 'publish-core') requireDone(['register-guard']);
     const payer = { changeAddress: actors.sponsor.address, utxos: (await feeFunds('sponsor')).map(toSettlementMeshUtxo) };
     if (step === 'register-guard') {
+      const rewardAddress = scriptRewardAddress(guardScript.scriptHash, 0);
+      const response = await fetch(`https://cardano-preprod.blockfrost.io/api/v0/accounts/${rewardAddress}/registrations?order=desc&count=1`, { headers: { project_id: providerKey }, signal: AbortSignal.timeout(20000) });
+      if (response.status !== 404 && !response.ok) throw new Error(`Guard registration lookup returned HTTP ${response.status}`);
+      const history = response.ok ? await response.json() : [];
+      save(join(runDir, 'guard-registration-before.json'), { observedAt: new Date().toISOString(), rewardAddress, status: response.status, history });
+      if (history[0]?.action === 'registered') {
+        const observation = await runtime.dual.observeConfirmedTx(history[0].tx_hash);
+        if (observation.status !== 'confirmed' || !observation.agreed || BigInt(observation.depth) < 3n) throw new Error('Existing guard registration is not independently confirmed');
+        state.completed[step] = { txHash: history[0].tx_hash, status: 'CONFIRMED_EXISTING', depth: observation.depth, submittedByThisOperator: false };
+        save(statePath, state);
+        save(join(runDir, 'guard-registration-existing-confirmation.json'), observation);
+        process.stdout.write(stringify({ step, ...state.completed[step] })); return;
+      }
       built = await buildRegisterGuardTx({ guard: guardScript, payer, config });
     } else {
       if (step === 'publish-core') {
@@ -289,7 +303,12 @@ async function main() {
           socket.end(JSON.stringify({ ok: true, step, txHash, status: 'SUBMITTED', signedBytes: signed.length / 2 }));
           cleanup();
           for (let n = 0; n < 120; n++) {
-            const observation = await runtime.dual.observeConfirmedTx(txHash);
+            let observation;
+            try { observation = await runtime.dual.observeConfirmedTx(txHash); }
+            catch (error) {
+              save(join(runDir, `${step}-${txHash}-observation-error.json`), { observedAt: new Date().toISOString(), readOnly: true, txHash, code: error.code ?? null, reasonCode: error.reasonCode ?? null, error: scrub(error.message) });
+              await pause(5000); continue;
+            }
             save(join(runDir, `${step}-${txHash}-confirmation.json`), { observedAt: new Date().toISOString(), ...observation });
             if (observation.status === 'failed' || observation.status === 'reconciliation-required') throw new Error(`Transaction ${observation.status}; do not create another transaction`);
             if (observation.status === 'confirmed' && observation.agreed && BigInt(observation.depth) >= 3n) {

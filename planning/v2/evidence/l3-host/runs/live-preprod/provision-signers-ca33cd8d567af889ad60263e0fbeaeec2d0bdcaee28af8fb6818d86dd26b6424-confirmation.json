@@ -1,0 +1,222 @@
+{
+  "observedAt": "2026-12-13T13:18:47.460Z",
+  "readOnlyReconciliation": true,
+  "step": "provision-signers",
+  "txHash": "ca33cd8d567af889ad60263e0fbeaeec2d0bdcaee28af8fb6818d86dd26b6424",
+  "status": "confirmed",
+  "depth": "26",
+  "point": {
+    "slot": "141484712",
+    "block": "9bdad54c2a4a8c8587b4bb40a89fb407697902987b9507e74e2a0de0b3fc2260"
+  },
+  "agreed": true,
+  "primary": {
+    "kind": "included",
+    "txId": "ca33cd8d567af889ad60263e0fbeaeec2d0bdcaee28af8fb6818d86dd26b6424",
+    "point": {
+      "slot": "141484712",
+      "block": "9bdad54c2a4a8c8587b4bb40a89fb407697902987b9507e74e2a0de0b3fc2260"
+    },
+    "depth": "26",
+    "txBlock": "2eadafd2d4244c6174acecc6c86056baa89a15ed59d490d3ec4528ddcdac784f",
+    "txSlot": "141484257",
+    "validContract": true,
+    "outputs": [
+      {
+        "index": 0,
+        "address": "addr_test1vqlhr00swlpp0gwf5uc0r7lngcs5yhtgy00sfatrv08ypug2c9ykr",
+        "lovelace": "25000000",
+        "assets": {},
+        "inlineDatumHex": null,
+        "datumHash": null,
+        "collateral": false
+      },
+      {
+        "index": 1,
+        "address": "addr_test1vqlhr00swlpp0gwf5uc0r7lngcs5yhtgy00sfatrv08ypug2c9ykr",
+        "lovelace": "100000000",
+        "assets": {},
+        "inlineDatumHex": null,
+        "datumHash": null,
+        "collateral": false
+      },
+      {
+        "index": 2,
+        "address": "addr_test1vqlhr00swlpp0gwf5uc0r7lngcs5yhtgy00sfatrv08ypug2c9ykr",
+        "lovelace": "50000000",
+        "assets": {},
+        "inlineDatumHex": null,
+        "datumHash": null,
+        "collateral": false
+      },
+      {
+        "index": 3,
+        "address": "addr_test1vqlhr00swlpp0gwf5uc0r7lngcs5yhtgy00sfatrv08ypug2c9ykr",
+        "lovelace": "5000000",
+        "assets": {},
+        "inlineDatumHex": null,
+        "datumHash": null,
+        "collateral": false
+      },
+      {
+        "index": 4,
+        "address": "addr_test1vq7sl7k4653ru255ptg3nmnq65gwwlrsntks7usx0uaqf7qzr55hs",
+        "lovelace": "150000000",
+        "assets": {},
+        "inlineDatumHex": null,
+        "datumHash": null,
+        "collateral": false
+      },
+      {
+        "index": 5,
+        "address": "addr_test1vq7sl7k4653ru255ptg3nmnq65gwwlrsntks7usx0uaqf7qzr55hs",
+        "lovelace": "30000000",
+        "assets": {},
+        "inlineDatumHex": null,
+        "datumHash": null,
+        "collateral": false
+      },
+      {
+        "index": 6,
+        "address": "addr_test1vq7sl7k4653ru255ptg3nmnq65gwwlrsntks7usx0uaqf7qzr55hs",
+        "lovelace": "5000000",
+        "assets": {},
+        "inlineDatumHex": null,
+        "datumHash": null,
+        "collateral": false
+      },
+      {
+        "index": 7,
+        "address": "addr_test1vp8agvqhm7typs0ly8yxcjtpfnhakc6kmf57d73rara5h2skvrkym",
+        "lovelace": "25000000",
+        "assets": {},
+        "inlineDatumHex": null,
+        "datumHash": null,
+        "collateral": false
+      },
+      {
+        "index": 8,
+        "address": "addr_test1vp8agvqhm7typs0ly8yxcjtpfnhakc6kmf57d73rara5h2skvrkym",
+        "lovelace": "5000000",
+        "assets": {},
+        "inlineDatumHex": null,
+        "datumHash": null,
+        "collateral": false
+      },
+      {
+        "index": 9,
+        "address": "addr_test1vzdg7yqym454lq3r8uj86zmwh33zg25pcse0km2fx94xujs6rk68n",
+        "lovelace": "9052640090",
+        "assets": {},
+        "inlineDatumHex": null,
+        "datumHash": null,
+        "collateral": false
+      }
+    ]
+  },
+  "observer": {
+    "kind": "included",
+    "txId": "ca33cd8d567af889ad60263e0fbeaeec2d0bdcaee28af8fb6818d86dd26b6424",
+    "point": {
+      "slot": "141484712",
+      "block": "9bdad54c2a4a8c8587b4bb40a89fb407697902987b9507e74e2a0de0b3fc2260"
+    },
+    "depth": "26",
+    "txBlock": "2eadafd2d4244c6174acecc6c86056baa89a15ed59d490d3ec4528ddcdac784f",
+    "txSlot": "141484257",
+    "validContract": true,
+    "outputs": [
+      {
+        "index": 0,
+        "address": "addr_test1vqlhr00swlpp0gwf5uc0r7lngcs5yhtgy00sfatrv08ypug2c9ykr",
+        "lovelace": "25000000",
+        "assets": {},
+        "inlineDatumHex": null,
+        "datumHash": null,
+        "collateral": false
+      },
+      {
+        "index": 1,
+        "address": "addr_test1vqlhr00swlpp0gwf5uc0r7lngcs5yhtgy00sfatrv08ypug2c9ykr",
+        "lovelace": "100000000",
+        "assets": {},
+        "inlineDatumHex": null,
+        "datumHash": null,
+        "collateral": false
+      },
+      {
+        "index": 2,
+        "address": "addr_test1vqlhr00swlpp0gwf5uc0r7lngcs5yhtgy00sfatrv08ypug2c9ykr",
+        "lovelace": "50000000",
+        "assets": {},
+        "inlineDatumHex": null,
+        "datumHash": null,
+        "collateral": false
+      },
+      {
+        "index": 3,
+        "address": "addr_test1vqlhr00swlpp0gwf5uc0r7lngcs5yhtgy00sfatrv08ypug2c9ykr",
+        "lovelace": "5000000",
+        "assets": {},
+        "inlineDatumHex": null,
+        "datumHash": null,
+        "collateral": false
+      },
+      {
+        "index": 4,
+        "address": "addr_test1vq7sl7k4653ru255ptg3nmnq65gwwlrsntks7usx0uaqf7qzr55hs",
+        "lovelace": "150000000",
+        "assets": {},
+        "inlineDatumHex": null,
+        "datumHash": null,
+        "collateral": false
+      },
+      {
+        "index": 5,
+        "address": "addr_test1vq7sl7k4653ru255ptg3nmnq65gwwlrsntks7usx0uaqf7qzr55hs",
+        "lovelace": "30000000",
+        "assets": {},
+        "inlineDatumHex": null,
+        "datumHash": null,
+        "collateral": false
+      },
+      {
+        "index": 6,
+        "address": "addr_test1vq7sl7k4653ru255ptg3nmnq65gwwlrsntks7usx0uaqf7qzr55hs",
+        "lovelace": "5000000",
+        "assets": {},
+        "inlineDatumHex": null,
+        "datumHash": null,
+        "collateral": false
+      },
+      {
+        "index": 7,
+        "address": "addr_test1vp8agvqhm7typs0ly8yxcjtpfnhakc6kmf57d73rara5h2skvrkym",
+        "lovelace": "25000000",
+        "assets": {},
+        "inlineDatumHex": null,
+        "datumHash": null,
+        "collateral": false
+      },
+      {
+        "index": 8,
+        "address": "addr_test1vp8agvqhm7typs0ly8yxcjtpfnhakc6kmf57d73rara5h2skvrkym",
+        "lovelace": "5000000",
+        "assets": {},
+        "inlineDatumHex": null,
+        "datumHash": null,
+        "collateral": false
+      },
+      {
+        "index": 9,
+        "address": "addr_test1vzdg7yqym454lq3r8uj86zmwh33zg25pcse0km2fx94xujs6rk68n",
+        "lovelace": "9052640090",
+        "assets": {},
+        "inlineDatumHex": null,
+        "datumHash": null,
+        "collateral": false
+      }
+    ]
+  },
+  "reasonCode": null
+}

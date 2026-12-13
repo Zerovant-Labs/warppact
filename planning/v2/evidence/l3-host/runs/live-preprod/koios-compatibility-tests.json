@@ -1,0 +1,8 @@
+{
+  "recordedAt": "2026-12-13T13:24:59.083282+00:00",
+  "command": "node --test planning/v2/evidence/l3-host/operator/koios-live-fetch.test.mjs",
+  "tests": 4,
+  "passed": 4,
+  "failed": 0,
+  "network": "none; transport unit tests only"
+}

@@ -13,9 +13,29 @@
     "funding": "NOT_RUN",
     "utxos": null
   },
-  "completed": {},
+  "completed": {
+    "provision-signers": {
+      "txHash": "ca33cd8d567af889ad60263e0fbeaeec2d0bdcaee28af8fb6818d86dd26b6424",
+      "status": "CONFIRMED",
+      "depth": "26",
+      "confirmedAt": "2026-12-13T13:18:47.468Z",
+      "reconciledWithoutResubmission": true
+    },
+    "publish-guard": {
+      "txHash": "68b8563514a769441d896c3423eeb7e42f7cebebde2254e9e80d38deb99117c3",
+      "status": "CONFIRMED",
+      "depth": "3",
+      "confirmedAt": "2026-12-13T13:22:12.723Z"
+    }
+  },
   "pending": null,
-  "refs": {},
+  "refs": {
+    "seed": "ca33cd8d567af889ad60263e0fbeaeec2d0bdcaee28af8fb6818d86dd26b6424#0",
+    "owner-collateral": "ca33cd8d567af889ad60263e0fbeaeec2d0bdcaee28af8fb6818d86dd26b6424#3",
+    "sponsor-collateral": "ca33cd8d567af889ad60263e0fbeaeec2d0bdcaee28af8fb6818d86dd26b6424#6",
+    "delegate-collateral": "ca33cd8d567af889ad60263e0fbeaeec2d0bdcaee28af8fb6818d86dd26b6424#8",
+    "guard": "68b8563514a769441d896c3423eeb7e42f7cebebde2254e9e80d38deb99117c3#0"
+  },
   "descriptor": null,
   "gatewayPaymentConfirmed": false,
   "actors": {
