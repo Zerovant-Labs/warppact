@@ -1,15 +1,31 @@
+import { timingSafeEqual } from 'node:crypto';
 import {
   WarpPactV2Error,
   sha256Hex,
   type OrgBase,
 } from './codecs.ts';
 import type { WarpPactV2Client } from './client.ts';
-import { TOOLS_V2, callToolV2, type BoundMcpBase } from './mcp.ts';
-import { ALLOWED_WALLET_SCOPES, VERB_BY_MCP_TOOL, type McpToolName, type VerbScope } from './verbs.ts';
+import type { CommerceClientV2 } from './commerce.ts';
+import {
+  FULL_TOOLS_V2,
+  TOOLS_V2,
+  callToolV2,
+  isKnownMcpTool,
+  type BoundMcpBase,
+} from './mcp.ts';
+import {
+  ALLOWED_WALLET_SCOPES,
+  FORBIDDEN_SIGNER_SCOPES,
+  FORBIDDEN_TOOL_NAMES,
+  TOOL_SPEC_BY_NAME,
+  type AnyMcpToolName,
+  type VerbScope,
+} from './verbs.ts';
 
 export const MAX_REMOTE_TOKEN_TTL_SECONDS = 900;
-const FORBIDDEN_SIGNER_SCOPES = new Set(['sign', 'raw_sign', 'owner', 'admin', 'wallet.sign']);
 const PKCE_VERIFIER_RE = /^[A-Za-z0-9._~-]{43,128}$/;
+const PKCE_CHALLENGE_S256_RE = /^[A-Za-z0-9_-]{43}$/;
+const ALLOWED_SCOPE_SET: ReadonlySet<string> = new Set(ALLOWED_WALLET_SCOPES);
 
 export type ProtectedResourceMetadata = {
   readonly resource: string;
@@ -40,6 +56,40 @@ export type ScopedTokenClaims = {
 
 export type TokenVerifier = (token: string) => Promise<ScopedTokenClaims | null>;
 
+export type OAuthAuthorizeRequest = {
+  readonly response_type: string;
+  readonly client_id: string;
+  readonly redirect_uri: string;
+  readonly code_challenge: string;
+  readonly code_challenge_method: string;
+  readonly resource: string;
+  readonly scope: string;
+  readonly state?: string;
+};
+
+export type StoredAuthCodeGrant = {
+  readonly clientId: string;
+  readonly redirectUri: string;
+  readonly codeChallenge: string;
+  readonly resource: string;
+  readonly scopes: readonly VerbScope[];
+  readonly expiresAtEpochSeconds: number;
+};
+
+export type OAuthTokenExchangeRequest = {
+  readonly grant_type: string;
+  readonly client_id: string;
+  readonly redirect_uri: string;
+  readonly code: string;
+  readonly code_verifier: string;
+  readonly resource: string;
+  readonly requestedTtlSeconds?: number;
+};
+
+function isLoopbackHost(hostname: string): boolean {
+  return hostname === '127.0.0.1' || hostname === '[::1]' || hostname === '::1';
+}
+
 function validateOrigin(origin: string, allowLoopbackHttp: boolean): string {
   let parsed: URL;
   try {
@@ -47,13 +97,47 @@ function validateOrigin(origin: string, allowLoopbackHttp: boolean): string {
   } catch {
     throw new WarpPactV2Error('INVALID');
   }
-  const loopback = parsed.hostname === '127.0.0.1' || parsed.hostname === '::1';
   const okProto =
-    parsed.protocol === 'https:' || (allowLoopbackHttp && parsed.protocol === 'http:' && loopback);
-  if (!okProto || parsed.pathname !== '/' || parsed.search || parsed.hash) {
+    parsed.protocol === 'https:' ||
+    (allowLoopbackHttp && parsed.protocol === 'http:' && isLoopbackHost(parsed.hostname));
+  if (!okProto || parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) {
     throw new WarpPactV2Error('INVALID');
   }
   return parsed.origin;
+}
+
+function validateRedirectUri(rawUri: string, allowLoopbackHttp: boolean): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUri);
+  } catch {
+    throw new WarpPactV2Error('INVALID');
+  }
+  const okProto =
+    parsed.protocol === 'https:' ||
+    (allowLoopbackHttp && parsed.protocol === 'http:' && isLoopbackHost(parsed.hostname));
+  if (!okProto || parsed.username || parsed.password || parsed.hash) {
+    throw new WarpPactV2Error('INVALID');
+  }
+  return parsed.href;
+}
+
+export function validateRequestedScopes(rawScopes: readonly string[] | string): readonly VerbScope[] {
+  const list =
+    typeof rawScopes === 'string'
+      ? rawScopes.trim().split(/\s+/).filter(Boolean)
+      : rawScopes;
+  if (list.length === 0) {
+    throw new WarpPactV2Error('SCOPE');
+  }
+  const unique = new Set<VerbScope>();
+  for (const s of list) {
+    if (FORBIDDEN_SIGNER_SCOPES.has(s) || !ALLOWED_SCOPE_SET.has(s)) {
+      throw new WarpPactV2Error('SCOPE');
+    }
+    unique.add(s as VerbScope);
+  }
+  return Array.from(unique);
 }
 
 export function buildProtectedResourceMetadata(
@@ -123,11 +207,94 @@ export async function verifyPkceChallenge(
   expectedChallenge: string,
   method: string,
 ): Promise<boolean> {
-  if (method !== 'S256' || !PKCE_VERIFIER_RE.test(verifier)) {
+  if (
+    method !== 'S256' ||
+    !PKCE_VERIFIER_RE.test(verifier) ||
+    !PKCE_CHALLENGE_S256_RE.test(expectedChallenge)
+  ) {
     return false;
   }
   const derived = await derivePkceChallenge(verifier);
-  return derived === expectedChallenge;
+  const a = Buffer.from(derived, 'utf8');
+  const b = Buffer.from(expectedChallenge, 'utf8');
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+export function validateOAuthAuthorizeRequest(
+  req: OAuthAuthorizeRequest,
+  origin: string,
+  allowLoopbackHttp = false,
+): {
+  readonly clientId: string;
+  readonly redirectUri: string;
+  readonly codeChallenge: string;
+  readonly resource: string;
+  readonly scopes: readonly VerbScope[];
+} {
+  const normalizedOrigin = validateOrigin(origin, allowLoopbackHttp);
+  const expectedResource = `${normalizedOrigin}/v2/mcp`;
+  if (req.response_type !== 'code') {
+    throw new WarpPactV2Error('INVALID');
+  }
+  if (!req.client_id || !/^[A-Za-z0-9._-]{3,128}$/.test(req.client_id)) {
+    throw new WarpPactV2Error('INVALID');
+  }
+  if (req.code_challenge_method !== 'S256' || !PKCE_CHALLENGE_S256_RE.test(req.code_challenge)) {
+    throw new WarpPactV2Error('INVALID');
+  }
+  if (req.resource !== expectedResource) {
+    throw new WarpPactV2Error('SCOPE');
+  }
+  const redirectUri = validateRedirectUri(req.redirect_uri, allowLoopbackHttp);
+  const scopes = validateRequestedScopes(req.scope);
+  return {
+    clientId: req.client_id,
+    redirectUri,
+    codeChallenge: req.code_challenge,
+    resource: expectedResource,
+    scopes,
+  };
+}
+
+export async function validateOAuthTokenExchange(
+  req: OAuthTokenExchangeRequest,
+  storedGrant: StoredAuthCodeGrant,
+  origin: string,
+  nowEpochSeconds: number,
+  allowLoopbackHttp = false,
+): Promise<{
+  readonly scopes: readonly VerbScope[];
+  readonly resource: string;
+  readonly ttlSeconds: number;
+}> {
+  const normalizedOrigin = validateOrigin(origin, allowLoopbackHttp);
+  const expectedResource = `${normalizedOrigin}/v2/mcp`;
+  if (req.grant_type !== 'authorization_code') {
+    throw new WarpPactV2Error('INVALID');
+  }
+  if (nowEpochSeconds >= storedGrant.expiresAtEpochSeconds) {
+    throw new WarpPactV2Error('AUTH');
+  }
+  if (req.client_id !== storedGrant.clientId || req.redirect_uri !== storedGrant.redirectUri) {
+    throw new WarpPactV2Error('AUTH');
+  }
+  if (req.resource !== expectedResource || storedGrant.resource !== expectedResource) {
+    throw new WarpPactV2Error('SCOPE');
+  }
+  const pkceOk = await verifyPkceChallenge(req.code_verifier, storedGrant.codeChallenge, 'S256');
+  if (!pkceOk) {
+    throw new WarpPactV2Error('AUTH');
+  }
+  const ttlSeconds = req.requestedTtlSeconds ?? MAX_REMOTE_TOKEN_TTL_SECONDS;
+  if (
+    !Number.isInteger(ttlSeconds) ||
+    ttlSeconds <= 0 ||
+    ttlSeconds > MAX_REMOTE_TOKEN_TTL_SECONDS
+  ) {
+    throw new WarpPactV2Error('POLICY');
+  }
+  const scopes = validateRequestedScopes(storedGrant.scopes);
+  return { scopes, resource: expectedResource, ttlSeconds };
 }
 
 export function validateScopedBearerToken(
@@ -149,8 +316,11 @@ export function validateScopedBearerToken(
   if (claims.aud !== expectedResource) {
     throw new WarpPactV2Error('SCOPE');
   }
+  if (!Array.isArray(claims.scopes) || claims.scopes.length === 0) {
+    throw new WarpPactV2Error('SCOPE');
+  }
   for (const s of claims.scopes) {
-    if (FORBIDDEN_SIGNER_SCOPES.has(s)) {
+    if (FORBIDDEN_SIGNER_SCOPES.has(s) || !ALLOWED_SCOPE_SET.has(s)) {
       throw new WarpPactV2Error('SCOPE');
     }
   }
@@ -174,39 +344,86 @@ export type RemoteMcpResponse = {
   readonly body: unknown;
 };
 
+const BASE_SEC_HEADERS = {
+  'content-type': 'application/json',
+  'cache-control': 'no-store',
+  'x-content-type-options': 'nosniff',
+} as const;
+
+function readHeader(
+  headers: Readonly<Record<string, string | undefined>>,
+  target: string,
+): string | undefined {
+  const lower = target.toLowerCase();
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() === lower) return v;
+  }
+  return undefined;
+}
+
 export function createRemoteMcpHandler(deps: {
   readonly origin: string;
   readonly allowLoopbackHttp?: boolean;
+  readonly allowedOrigins?: readonly string[];
   readonly verifyToken: TokenVerifier;
   readonly client: WarpPactV2Client;
   readonly defaultBoundBase?: OrgBase;
+  readonly includeMerchantTools?: boolean;
+  readonly commerce?: CommerceClientV2;
 }) {
-  const normalizedOrigin = validateOrigin(deps.origin, deps.allowLoopbackHttp ?? false);
+  const allowLoopback = deps.allowLoopbackHttp ?? false;
+  const normalizedOrigin = validateOrigin(deps.origin, allowLoopback);
+  const allowedOriginSet = new Set<string>([
+    normalizedOrigin,
+    ...(deps.allowedOrigins ?? []).map((o) => validateOrigin(o, allowLoopback)),
+  ]);
   const resource = `${normalizedOrigin}/v2/mcp`;
-  const prm = buildProtectedResourceMetadata(normalizedOrigin, deps.allowLoopbackHttp ?? false);
-  const asm = buildAuthServerMetadata(normalizedOrigin, deps.allowLoopbackHttp ?? false);
+  const prm = buildProtectedResourceMetadata(normalizedOrigin, allowLoopback);
+  const asm = buildAuthServerMetadata(normalizedOrigin, allowLoopback);
+  const activeTools = (deps.includeMerchantTools ?? true) ? FULL_TOOLS_V2 : TOOLS_V2;
 
   return async function handleRemoteMcp(req: RemoteMcpRequest): Promise<RemoteMcpResponse> {
     if (req.method === 'GET' && req.path === '/.well-known/oauth-protected-resource') {
-      return { status: 200, headers: { 'content-type': 'application/json' }, body: prm };
+      return { status: 200, headers: { ...BASE_SEC_HEADERS }, body: prm };
     }
     if (req.method === 'GET' && req.path === '/.well-known/oauth-authorization-server') {
-      return { status: 200, headers: { 'content-type': 'application/json' }, body: asm };
+      return { status: 200, headers: { ...BASE_SEC_HEADERS }, body: asm };
     }
     if (req.method !== 'POST' || req.path !== '/v2/mcp') {
       return {
         status: 404,
-        headers: { 'content-type': 'application/json' },
+        headers: { ...BASE_SEC_HEADERS },
         body: { code: 'ABSENT', op: null, retryable: false },
       };
     }
 
-    const authHeader = req.headers.authorization ?? req.headers.Authorization;
+    const requestOrigin = readHeader(req.headers, 'origin');
+    if (requestOrigin !== undefined) {
+      let normalizedReqOrigin: string;
+      try {
+        normalizedReqOrigin = validateOrigin(requestOrigin, allowLoopback);
+      } catch {
+        return {
+          status: 403,
+          headers: { ...BASE_SEC_HEADERS },
+          body: { code: 'SCOPE', op: null, retryable: false },
+        };
+      }
+      if (!allowedOriginSet.has(normalizedReqOrigin)) {
+        return {
+          status: 403,
+          headers: { ...BASE_SEC_HEADERS },
+          body: { code: 'SCOPE', op: null, retryable: false },
+        };
+      }
+    }
+
+    const authHeader = readHeader(req.headers, 'authorization');
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
       return {
         status: 401,
         headers: {
-          'content-type': 'application/json',
+          ...BASE_SEC_HEADERS,
           'www-authenticate': `Bearer resource_metadata="${normalizedOrigin}/.well-known/oauth-protected-resource"`,
         },
         body: { code: 'AUTH', op: null, retryable: false },
@@ -214,8 +431,24 @@ export function createRemoteMcpHandler(deps: {
     }
 
     const token = authHeader.slice('Bearer '.length).trim();
+    if (!token || token.length < 8) {
+      return {
+        status: 401,
+        headers: { ...BASE_SEC_HEADERS },
+        body: { code: 'AUTH', op: null, retryable: false },
+      };
+    }
+
     const rawClaims = await deps.verifyToken(token);
     const nowSec = req.nowEpochSeconds ?? Math.floor(Date.now() / 1000);
+
+    if (Array.isArray(req.body)) {
+      return {
+        status: 400,
+        headers: { ...BASE_SEC_HEADERS },
+        body: { code: 'INVALID', op: null, retryable: false },
+      };
+    }
 
     const payload = req.body as {
       readonly jsonrpc?: unknown;
@@ -227,35 +460,73 @@ export function createRemoteMcpHandler(deps: {
     if (!payload || typeof payload !== 'object' || payload.jsonrpc !== '2.0') {
       return {
         status: 400,
-        headers: { 'content-type': 'application/json' },
+        headers: { ...BASE_SEC_HEADERS },
         body: { code: 'INVALID', op: null, retryable: false },
       };
     }
 
     try {
+      if (payload.method === 'initialize') {
+        validateScopedBearerToken(rawClaims, null, resource, nowSec);
+        return {
+          status: 200,
+          headers: { ...BASE_SEC_HEADERS },
+          body: {
+            jsonrpc: '2.0',
+            id: payload.id ?? null,
+            result: {
+              protocolVersion: '2025-03-26',
+              capabilities: { tools: {} },
+              serverInfo: { name: 'warppact-v2-remote', version: '2.0.0' },
+            },
+          },
+        };
+      }
+
+      if (payload.method === 'ping') {
+        validateScopedBearerToken(rawClaims, null, resource, nowSec);
+        return {
+          status: 200,
+          headers: { ...BASE_SEC_HEADERS },
+          body: { jsonrpc: '2.0', id: payload.id ?? null, result: {} },
+        };
+      }
+
       if (payload.method === 'tools/list') {
         const claims = validateScopedBearerToken(rawClaims, null, resource, nowSec);
-        const visible = TOOLS_V2.filter((tool) => {
-          const spec = VERB_BY_MCP_TOOL[tool.name as McpToolName];
+        const visible = activeTools.filter((tool) => {
+          if (!isKnownMcpTool(tool.name)) return false;
+          const spec = TOOL_SPEC_BY_NAME[tool.name];
           return claims.scopes.includes(spec.scope);
         });
         return {
           status: 200,
-          headers: { 'content-type': 'application/json' },
+          headers: { ...BASE_SEC_HEADERS },
           body: { jsonrpc: '2.0', id: payload.id ?? null, result: { tools: visible } },
         };
       }
 
       if (payload.method === 'tools/call') {
         const toolName = payload.params?.name;
-        if (typeof toolName !== 'string' || !Object.hasOwn(VERB_BY_MCP_TOOL, toolName)) {
+        if (typeof toolName === 'string' && FORBIDDEN_TOOL_NAMES.has(toolName)) {
+          validateScopedBearerToken(rawClaims, null, resource, nowSec);
+          throw new WarpPactV2Error('SCOPE');
+        }
+        if (typeof toolName !== 'string' || !isKnownMcpTool(toolName)) {
           return {
             status: 400,
-            headers: { 'content-type': 'application/json' },
+            headers: { ...BASE_SEC_HEADERS },
             body: { code: 'INVALID', op: null, retryable: false },
           };
         }
-        const spec = VERB_BY_MCP_TOOL[toolName as McpToolName];
+        if (!activeTools.some((t) => t.name === toolName)) {
+          return {
+            status: 403,
+            headers: { ...BASE_SEC_HEADERS },
+            body: { code: 'SCOPE', op: null, retryable: false },
+          };
+        }
+        const spec = TOOL_SPEC_BY_NAME[toolName as AnyMcpToolName];
         const claims = validateScopedBearerToken(rawClaims, spec.scope, resource, nowSec);
         const boundBase = claims.boundBase ?? deps.defaultBoundBase;
         const result = await callToolV2(
@@ -264,17 +535,21 @@ export function createRemoteMcpHandler(deps: {
           toolName,
           payload.params?.arguments,
           new AbortController().signal,
+          {
+            commerce: deps.commerce,
+            allowLoopbackHttp: allowLoopback,
+          },
         );
         return {
           status: 200,
-          headers: { 'content-type': 'application/json' },
+          headers: { ...BASE_SEC_HEADERS },
           body: { jsonrpc: '2.0', id: payload.id ?? null, result },
         };
       }
 
       return {
         status: 400,
-        headers: { 'content-type': 'application/json' },
+        headers: { ...BASE_SEC_HEADERS },
         body: { code: 'INVALID', op: null, retryable: false },
       };
     } catch (error) {
@@ -282,13 +557,13 @@ export function createRemoteMcpHandler(deps: {
         const status = error.code === 'AUTH' ? 401 : error.code === 'SCOPE' ? 403 : 400;
         return {
           status,
-          headers: { 'content-type': 'application/json' },
+          headers: { ...BASE_SEC_HEADERS },
           body: error.toFailure(),
         };
       }
       return {
         status: 503,
-        headers: { 'content-type': 'application/json' },
+        headers: { ...BASE_SEC_HEADERS },
         body: { code: 'UNKNOWN', op: null, retryable: true },
       };
     }

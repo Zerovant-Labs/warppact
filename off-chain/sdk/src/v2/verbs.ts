@@ -9,6 +9,8 @@ export type VerbName =
 
 export type VerbScope = `wallet.${VerbName}`;
 export type McpToolName = `wallet_${VerbName}`;
+export type MerchantToolName = 'merchant_quote' | 'merchant_fetch';
+export type AnyMcpToolName = McpToolName | MerchantToolName;
 
 export interface VerbSpec {
   readonly verb: VerbName;
@@ -17,6 +19,14 @@ export interface VerbSpec {
   readonly mcpTool: McpToolName;
   readonly scope: VerbScope;
   readonly httpMethod: 'GET' | 'POST';
+  readonly readOnly: boolean;
+  readonly requiresAccount: boolean;
+  readonly summary: string;
+}
+
+export interface MerchantToolSpec {
+  readonly mcpTool: MerchantToolName;
+  readonly scope: VerbScope;
   readonly readOnly: boolean;
   readonly requiresAccount: boolean;
   readonly summary: string;
@@ -102,6 +112,23 @@ export const VERB_SPECS: readonly VerbSpec[] = [
   },
 ];
 
+export const MERCHANT_TOOL_SPECS: readonly MerchantToolSpec[] = [
+  {
+    mcpTool: 'merchant_quote',
+    scope: 'wallet.preview',
+    readOnly: true,
+    requiresAccount: true,
+    summary: 'Probe an HTTPS merchant x402 resource URL for verified quote terms without paying.',
+  },
+  {
+    mcpTool: 'merchant_fetch',
+    scope: 'wallet.receipt',
+    readOnly: true,
+    requiresAccount: true,
+    summary: 'Fetch and SHA-256 verify a paid merchant resource by quoteId without exposing gateway secrets.',
+  },
+];
+
 export const VERB_BY_NAME: Readonly<Record<VerbName, VerbSpec>> = Object.fromEntries(
   VERB_SPECS.map((spec) => [spec.verb, spec]),
 ) as Readonly<Record<VerbName, VerbSpec>>;
@@ -110,4 +137,77 @@ export const VERB_BY_MCP_TOOL: Readonly<Record<McpToolName, VerbSpec>> = Object.
   VERB_SPECS.map((spec) => [spec.mcpTool, spec]),
 ) as Readonly<Record<McpToolName, VerbSpec>>;
 
+export const MERCHANT_TOOL_BY_NAME: Readonly<Record<MerchantToolName, MerchantToolSpec>> =
+  Object.fromEntries(
+    MERCHANT_TOOL_SPECS.map((spec) => [spec.mcpTool, spec]),
+  ) as Readonly<Record<MerchantToolName, MerchantToolSpec>>;
+
+export const TOOL_SPEC_BY_NAME: Readonly<Record<AnyMcpToolName, {
+  readonly mcpTool: AnyMcpToolName;
+  readonly scope: VerbScope;
+  readonly readOnly: boolean;
+  readonly requiresAccount: boolean;
+  readonly summary: string;
+}>> = {
+  ...VERB_BY_MCP_TOOL,
+  ...MERCHANT_TOOL_BY_NAME,
+};
+
 export const ALLOWED_WALLET_SCOPES: readonly VerbScope[] = VERB_SPECS.map((spec) => spec.scope);
+
+export const FORBIDDEN_SIGNER_SCOPES: ReadonlySet<string> = new Set([
+  'sign',
+  'raw_sign',
+  'sign_tx',
+  'wallet_sign',
+  'owner_sign',
+  'owner',
+  'admin',
+  'wallet.sign',
+  'secret',
+  'export_key',
+  'wallet.*',
+  '*',
+]);
+
+export const FORBIDDEN_TOOL_NAMES: ReadonlySet<string> = new Set([
+  'sign',
+  'raw_sign',
+  'sign_tx',
+  'wallet_sign',
+  'owner_sign',
+  'export_key',
+  'export_seed',
+  'get_secret',
+  'read_token',
+  'raw_tx_submit',
+  'wallet_export',
+]);
+
+export const HUMAN_PAGES_V2 = [
+  'members',
+  'vaults',
+  'agents',
+  'merchants',
+  'overview',
+  'treasury',
+  'policies',
+  'analytics',
+  'reports',
+  'security',
+  'settings',
+] as const;
+
+export type HumanPageV2 = (typeof HUMAN_PAGES_V2)[number];
+
+export const EXTENDED_PAGES_V2 = [
+  ...HUMAN_PAGES_V2,
+  'payroll',
+  'campaigns',
+  'governance',
+  'commerce',
+  'activity',
+  'developer',
+] as const;
+
+export type ExtendedPageV2 = (typeof EXTENDED_PAGES_V2)[number];
