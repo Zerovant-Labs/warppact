@@ -4,15 +4,27 @@ import { action as parseAction, envelope as parseEnvelope } from '@warppact/cont
 
 type Envelope = ReturnType<typeof parseEnvelope>;
 import type { TxBuilderOptions } from '@meshsdk/transaction';
-import type { EraParameters, ExUnitEvaluation, ProviderAdapter, ProviderProtocolParameters } from '../provider/index.ts';
+import type { EraParameters, ExUnitEvaluation, ProviderAdapter, ProviderProtocolParameters, ProviderUtxo } from '../provider/index.ts';
 import { slotToTimeMs } from '../provider/index.ts';
+import {
+  createCore,
+  encodeAction as encodeCoreAction,
+  encodeEnvelope as encodeCoreEnvelope,
+  ownersHash as coreOwnersHash,
+} from '../../../../../on-chain/lib/v2/core/index.ts';
+import { applyCoreBlueprintParams } from '../../../../../on-chain/lib/v2/core/tx-builder.ts';
+import {
+  createPolicy as createPolicyInstance,
+  evaluateState as evaluatePolicyState,
+  requiresApproval as policyRequiresApproval,
+} from '../../../../../on-chain/lib/v2/policy/evaluator.ts';
 import {
   MARKER_ASSET_NAME_HEX,
   MAX_PAY_INTERVAL_MS,
   MAX_UINT63,
   parseUint63,
 } from './accounting.ts';
-import { addressToPlutusDataCbor, parseAddress, requireVaultScriptAddress } from './address.ts';
+import { addressBech32ToHex, addressToPlutusDataCbor, parseAddress, requireVaultScriptAddress } from './address.ts';
 import { SettlementError } from './errors.ts';
 
 interface CstPlutusList {
@@ -87,6 +99,13 @@ export interface CoreCodec extends Core {
  * Dependency-injected Policy boundary (M04B wires on-chain/lib/v2/policy/evaluator.ts here).
  */
 export interface PolicyEvaluator extends Policy {
+  evaluateForAccount?(
+    account: string,
+    state: State,
+    act: Action,
+    lower: string,
+    upper: string
+  ): Promise<State> | State;
   requiresApproval?(state: State, act: Action): boolean | null | Promise<boolean | null>;
 }
 
@@ -101,7 +120,129 @@ export type VaultScriptDescriptor = {
   readonly genesis32: string;
   readonly seedRef: string;
   readonly initialOwnersHash32: string;
+  readonly referenceScriptUtxo?: ProviderUtxo;
 };
+
+export interface LiveVaultScriptRegistry extends VaultScriptRegistry {
+  register(descriptor: VaultScriptDescriptor): void;
+  setReferenceScriptUtxo(account: string, referenceScriptUtxo: ProviderUtxo): void;
+  deriveDescriptor(params: {
+    readonly genesis32: string;
+    readonly seedRef: string;
+    readonly initialOwners: State['owners'];
+    readonly network: 'preprod' | 'devnet';
+    readonly referenceScriptUtxo?: ProviderUtxo;
+  }): VaultScriptDescriptor;
+}
+
+export function createLiveCoreCodec(): CoreCodec {
+  const instance = createCore();
+  return {
+    encode: (state: State) => instance.encode(state),
+    decode: (datumHex: string) => instance.decode(datumHex),
+    encodeAction: (act: Action) => encodeCoreAction(act),
+    encodeEnvelope: (env: EnvelopeInput) => encodeCoreEnvelope(env),
+    ownersHash: (owners: State['owners']) => coreOwnersHash(owners),
+  };
+}
+
+export function createLivePolicyEvaluator(accountOrVaultId?: string): PolicyEvaluator {
+  const base = createPolicyInstance(accountOrVaultId);
+  return {
+    evaluate: (state: State, act: Action, lower: string, upper: string) =>
+      base.evaluate(state, act, lower, upper),
+    evaluateForAccount: (account: string, state: State, act: Action, lower: string, upper: string) =>
+      evaluatePolicyState(state, act, lower, upper, account),
+    requiresApproval: (state: State, act: Action) => policyRequiresApproval(state, act),
+  };
+}
+
+export function createLiveVaultScriptRegistry(options?: {
+  readonly plutusJsonPath?: string;
+  readonly method?: 'mesh-cst' | 'aiken-cli';
+  readonly verifyParity?: boolean;
+  readonly initialDescriptors?: readonly VaultScriptDescriptor[];
+}): LiveVaultScriptRegistry {
+  const byAccount = new Map<string, VaultScriptDescriptor>();
+
+  const deriveDescriptor = (params: {
+    readonly genesis32: string;
+    readonly seedRef: string;
+    readonly initialOwners: State['owners'];
+    readonly network: 'preprod' | 'devnet';
+    readonly referenceScriptUtxo?: ProviderUtxo;
+  }): VaultScriptDescriptor => {
+    const initialOwnersHash32 = coreOwnersHash(params.initialOwners);
+    const applied = applyCoreBlueprintParams(
+      {
+        genesis32: params.genesis32,
+        seed: params.seedRef,
+        initialOwnersHash32,
+      },
+      {
+        plutusJsonPath: options?.plutusJsonPath,
+        method: options?.method ?? 'mesh-cst',
+        verifyParity: options?.verifyParity ?? false,
+        network: params.network === 'preprod' ? 'preprod' : 'preview',
+      }
+    );
+    const descriptor: VaultScriptDescriptor = {
+      account: applied.scriptHash,
+      scriptHash: applied.scriptHash,
+      scriptAddress: applied.enterpriseAddress,
+      scriptAddressHex: addressBech32ToHex(applied.enterpriseAddress),
+      markerAssetNameHex: MARKER_ASSET_NAME_HEX,
+      code: applied.compiledCode,
+      version: 'V3',
+      genesis32: params.genesis32,
+      seedRef: params.seedRef,
+      initialOwnersHash32,
+      ...(params.referenceScriptUtxo ? { referenceScriptUtxo: params.referenceScriptUtxo } : {}),
+    };
+    byAccount.set(descriptor.account, descriptor);
+    return descriptor;
+  };
+
+  const register = (descriptor: VaultScriptDescriptor): void => {
+    const verified = verifyVaultScriptDescriptor(descriptor, descriptor.account, descriptor.genesis32);
+    byAccount.set(verified.account, verified);
+  };
+
+  if (options?.initialDescriptors) {
+    for (const d of options.initialDescriptors) {
+      register(d);
+    }
+  }
+
+  return {
+    deriveDescriptor,
+    register,
+    setReferenceScriptUtxo(account: string, referenceScriptUtxo: ProviderUtxo): void {
+      const existing = byAccount.get(account);
+      if (!existing) {
+        throw new SettlementError('ABSENT', 'VAULT_NOT_FOUND', `No descriptor registered for ${account}`);
+      }
+      if (referenceScriptUtxo.referenceScriptHash !== existing.scriptHash) {
+        throw new SettlementError(
+          'POLICY',
+          'SCRIPT_IDENTITY_MISMATCH',
+          'Reference script UTxO hash does not match vault scriptHash'
+        );
+      }
+      byAccount.set(account, { ...existing, referenceScriptUtxo });
+    },
+    resolveVaultScript(scope: Scope): VaultScriptDescriptor {
+      const found = byAccount.get(scope.account);
+      if (!found) {
+        throw new SettlementError('ABSENT', 'VAULT_NOT_FOUND', `Vault script descriptor not registered for ${scope.account}`);
+      }
+      return found;
+    },
+    resolveCreateScript(params): VaultScriptDescriptor {
+      return deriveDescriptor(params);
+    },
+  };
+}
 
 export interface VaultScriptRegistry {
   resolveVaultScript(scope: Scope): Promise<VaultScriptDescriptor> | VaultScriptDescriptor;
