@@ -1,5 +1,65 @@
 {
-  "artifacts": [],
+  "artifacts": [
+    {
+      "hash": "df16ec45327c992907d4ad4c130e5486d153b3117d3b5a9cb867f75d",
+      "name": "v2/core",
+      "parameters": [
+        "genesis32",
+        "seed",
+        "initial_owners_hash32"
+      ],
+      "sizeBytes": 27360,
+      "titles": [
+        "v2/core.core.mint",
+        "v2/core.core.spend",
+        "v2/core.core.else"
+      ]
+    },
+    {
+      "hash": "bd66f59ab0256faa925ad6c3e075428210d0e7c84b1a48101c1f08a8",
+      "name": "v2/governance",
+      "parameters": [
+        "genesis32",
+        "seed",
+        "initial_owners_hash32"
+      ],
+      "sizeBytes": 21800,
+      "titles": [
+        "v2/governance.governance.mint",
+        "v2/governance.governance.spend",
+        "v2/governance.governance.else"
+      ]
+    },
+    {
+      "hash": "617c419725caeb8b399bde6d0f86951a8d7b5a186702a1b85cd07ed3",
+      "name": "v2/payroll",
+      "parameters": [
+        "genesis32",
+        "seed"
+      ],
+      "sizeBytes": 6568,
+      "titles": [
+        "v2/payroll.payroll.mint",
+        "v2/payroll.payroll.spend",
+        "v2/payroll.payroll.else"
+      ]
+    },
+    {
+      "hash": "c764c3354b7ebbdb2226887bcba451fc4d2bed41521c2541273223f8",
+      "name": "v2/rewards",
+      "parameters": [
+        "genesis32",
+        "seed",
+        "attestor_vk"
+      ],
+      "sizeBytes": 6908,
+      "titles": [
+        "v2/rewards.rewards.mint",
+        "v2/rewards.rewards.spend",
+        "v2/rewards.rewards.else"
+      ]
+    }
+  ],
   "constructors": [
     {
       "action": "Create",
@@ -56,6 +116,6 @@
     "seed",
     "initialOwnersHash32"
   ],
-  "status": "UNCOMPILED",
+  "status": "COMPILED",
   "version": "2"
 }

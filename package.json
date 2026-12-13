@@ -2,6 +2,7 @@
   "name": "warppact",
   "version": "0.1.0",
   "private": true,
+  "license": "Apache-2.0",
   "type": "module",
   "packageManager": "npm@10.9.4",
   "engines": {
@@ -21,6 +22,7 @@
   "scripts": {
     "check:v2": "node tools/v2/check.mjs M00B",
     "build": "npm run build --workspaces --if-present",
+    "build:v2": "node tools/v2/check.mjs M00B && node -e \"import('esbuild').then(async ({build})=>{const ep=['off-chain/engine/src/v2/observer-main.ts','off-chain/org/src/base/api-main.ts','off-chain/gateway/src/v2/main.ts','off-chain/commerce/src/v2/merchant-main.ts','off-chain/web/src/v2/server-main.ts'];await build({entryPoints:ep,bundle:true,platform:'node',format:'esm',packages:'external',write:false,outdir:'dist/v2'});console.log('V2 build verified:',ep.length,'entrypoints')})\"",
     "test:contract": "node --test shared/v1/tests/contract.test.mjs",
     "build:packages": "npm run build --workspace @warppact/engine --workspace @warppact/commerce --workspace @warppact/gateway --workspace @warppact/sdk --workspace @warppact/web",
     "test:ownership": "node --test tools/ownership/check.test.mjs"
