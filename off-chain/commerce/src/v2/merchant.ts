@@ -1372,8 +1372,37 @@ export function createEngineSubmitter(engine: Pick<Engine, 'submit'>): DirectSub
   };
 }
 
+export type BridgeProviderPort = {
+  observeTx(
+    txId: string,
+    inputRef?: string
+  ): Promise<{
+    readonly kind: 'included' | 'inMempool' | 'unseen' | 'conflicting' | 'expiredUnspent' | 'unknown';
+    readonly depth: string;
+    readonly txBlock: string | null;
+    readonly txSlot: string | null;
+    readonly validContract: boolean | null;
+    readonly outputs: ReadonlyArray<{
+      readonly address: string;
+      readonly lovelace: string;
+      readonly assets: Readonly<Record<string, string>>;
+      readonly collateral?: boolean;
+    }>;
+  }>;
+};
+
+function normalizeBridgeAssetUnit(unit: string): string {
+  if (unit === 'lovelace') return 'lovelace';
+  if (unit.includes('.')) return unit.toLowerCase();
+  if (/^[0-9a-f]{56,}$/i.test(unit)) {
+    return `${unit.slice(0, 56).toLowerCase()}.${unit.slice(56).toLowerCase()}`;
+  }
+  return unit.toLowerCase();
+}
+
 export function createEngineObserver(input: {
   readonly engine: Pick<Engine, 'observe'>;
+  readonly provider?: BridgeProviderPort;
   readonly minConfirmations?: bigint;
   readonly resolveOutputs?: (
     txHash: string,
@@ -1384,6 +1413,84 @@ export function createEngineObserver(input: {
   const seenPoints = new Map<string, Point>();
   const confirmedDepth = input.minConfirmations ?? LOCAL_MIN_CANONICAL_BLOCKS;
   return async (txHash, inputRef) => {
+    if (input.provider) {
+      const obs = await input.provider.observeTx(txHash, inputRef);
+      if (obs.kind === 'conflicting') {
+        seenPoints.delete(txHash);
+        return {
+          kind: 'rolledBack',
+          point: null,
+          depth: '0',
+          success: null,
+          outputs: [],
+        };
+      }
+      if (obs.kind === 'unseen' || obs.kind === 'inMempool' || obs.kind === 'expiredUnspent' || obs.kind === 'unknown') {
+        if (seenPoints.has(txHash) && obs.kind === 'unseen') {
+          seenPoints.delete(txHash);
+          return {
+            kind: 'rolledBack',
+            point: null,
+            depth: '0',
+            success: null,
+            outputs: [],
+          };
+        }
+        return {
+          kind: obs.kind,
+          point: null,
+          depth: obs.depth,
+          success: obs.validContract,
+          outputs: [],
+        };
+      }
+      const point: Point | null =
+        obs.txSlot && obs.txBlock ? { slot: obs.txSlot, block: obs.txBlock } : await input.engine.observe(txHash);
+      if (point === null) {
+        return {
+          kind: 'unseen',
+          point: null,
+          depth: '0',
+          success: null,
+          outputs: [],
+        };
+      }
+      const previous = seenPoints.get(txHash);
+      if (previous && (previous.block !== point.block || previous.slot !== point.slot)) {
+        seenPoints.delete(txHash);
+        return {
+          kind: 'rolledBack',
+          point: null,
+          depth: '0',
+          success: null,
+          outputs: [],
+        };
+      }
+      seenPoints.set(txHash, point);
+      const outputs = input.resolveOutputs
+        ? await input.resolveOutputs(txHash, inputRef, point)
+        : obs.outputs
+            .filter((o) => !o.collateral)
+            .map((o) => {
+              const normalizedAssets: Record<string, string> = {};
+              for (const [k, v] of Object.entries(o.assets)) {
+                normalizedAssets[normalizeBridgeAssetUnit(k)] = v;
+              }
+              return {
+                address: o.address,
+                lovelace: o.lovelace,
+                assets: normalizedAssets,
+              };
+            });
+      return {
+        kind: 'included',
+        point,
+        depth: obs.depth,
+        success: obs.validContract,
+        outputs,
+      };
+    }
+
     const point = await input.engine.observe(txHash);
     if (point === null) {
       if (seenPoints.has(txHash)) {
@@ -1429,6 +1536,7 @@ export function createEngineObserver(input: {
 
 export function createEngineCommerceBridge(input: {
   readonly engine: Engine;
+  readonly provider?: BridgeProviderPort;
   readonly minConfirmations?: bigint;
   readonly resolveOutputs?: (
     txHash: string,
@@ -1443,6 +1551,7 @@ export function createEngineCommerceBridge(input: {
     directSubmitter: createEngineSubmitter(input.engine),
     observe: createEngineObserver({
       engine: input.engine,
+      provider: input.provider,
       minConfirmations: input.minConfirmations,
       resolveOutputs: input.resolveOutputs,
     }),

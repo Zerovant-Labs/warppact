@@ -428,6 +428,13 @@ export function createMerchantHttpServer(
         ]);
 
         const urlPath = (req.url ?? '/').split('?')[0];
+        if (urlPath === '/health' && req.method === 'GET') {
+          if (req.headers.origin !== undefined) {
+            fail('SCOPE', 'Browser origin refused on health endpoint');
+          }
+          sendJson(200, { ok: true, profile: merchant.profile });
+          return;
+        }
         const isOwnerRoute = urlPath === '/owner/receipts/challenge' || urlPath === '/owner/receipts' || /^\/owner\/receipts\/([0-9a-f-]{36})(?:\/download)?$/.test(urlPath);
         const resolveOwnerOrigin = (bodyOrigin?: unknown): string => {
           const headerOrigin =

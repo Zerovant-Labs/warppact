@@ -888,7 +888,7 @@ export function createSelfHostedFacilitator(options: SelfHostedFacilitatorOption
         detail: 'Ed25519 signature verification failed on transaction body hash',
       };
     }
-    if (decoded.networkId !== networkVector.cardanoNetworkId) {
+    if (decoded.networkId !== undefined && decoded.networkId !== networkVector.cardanoNetworkId) {
       return {
         kind: 'invalid' as const,
         txHash: decoded.txHash,
