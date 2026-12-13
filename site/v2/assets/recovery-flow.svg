@@ -1,24 +1,31 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 240" role="img" aria-label="WarpPact V2 independent owner recovery flow">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 260" role="img" aria-label="WarpPact V2 independent owner recovery flow">
   <title>Gateway-Off Owner Recovery Flow</title>
   <desc>Owner reads independent node, verifies deployment manifest, builds unsigned recovery envelope, and signs via CIP-30 or offline CLI.</desc>
-  <rect x="0" y="0" width="800" height="240" fill="#121218" rx="12"/>
-  <rect x="24" y="64" width="165" height="100" rx="8" fill="#191922" stroke="#8e74f7" stroke-width="2"/>
-  <text x="106" y="106" text-anchor="middle" fill="#f0f0f5" font-family="system-ui,sans-serif" font-size="13" font-weight="700">1. Read Node</text>
-  <text x="106" y="128" text-anchor="middle" fill="#a8a8b5" font-family="system-ui,sans-serif" font-size="11">Verify non-stale UTxO</text>
+  <rect x="0" y="0" width="840" height="260" fill="#121218" rx="12"/>
+  <rect x="24" y="52" width="174" height="112" rx="8" fill="#191922" stroke="#b6a4ff" stroke-width="2"/>
+  <text x="111" y="96" text-anchor="middle" fill="#f0f0f5" font-family="system-ui,sans-serif" font-size="13" font-weight="700">1. Read Node</text>
+  <text x="111" y="118" text-anchor="middle" fill="#b2b2c0" font-family="system-ui,sans-serif" font-size="11">Verify non-stale UTxO</text>
+  <text x="111" y="138" text-anchor="middle" fill="#b2b2c0" font-family="system-ui,sans-serif" font-size="11">observerMode: read-only</text>
 
-  <rect x="218" y="64" width="165" height="100" rx="8" fill="#191922" stroke="#8e74f7" stroke-width="2"/>
-  <text x="300" y="106" text-anchor="middle" fill="#f0f0f5" font-family="system-ui,sans-serif" font-size="13" font-weight="700">2. Verify Manifest</text>
-  <text x="300" y="128" text-anchor="middle" fill="#a8a8b5" font-family="system-ui,sans-serif" font-size="11">Genesis &amp; marker 575032</text>
+  <rect x="228" y="52" width="174" height="112" rx="8" fill="#191922" stroke="#b6a4ff" stroke-width="2"/>
+  <text x="315" y="96" text-anchor="middle" fill="#f0f0f5" font-family="system-ui,sans-serif" font-size="13" font-weight="700">2. Verify Manifest</text>
+  <text x="315" y="118" text-anchor="middle" fill="#b2b2c0" font-family="system-ui,sans-serif" font-size="11">Genesis &amp; marker 575032</text>
+  <text x="315" y="138" text-anchor="middle" fill="#b2b2c0" font-family="system-ui,sans-serif" font-size="11">V2 release/v2 isolated</text>
 
-  <rect x="412" y="64" width="165" height="100" rx="8" fill="#191922" stroke="#f7d98e" stroke-width="2"/>
-  <text x="494" y="106" text-anchor="middle" fill="#f0f0f5" font-family="system-ui,sans-serif" font-size="13" font-weight="700">3. Build Recovery</text>
-  <text x="494" y="128" text-anchor="middle" fill="#f7d98e" font-family="system-ui,sans-serif" font-size="11">GatewayRequired: false</text>
+  <rect x="432" y="52" width="174" height="112" rx="8" fill="#191922" stroke="#f7d98e" stroke-width="2"/>
+  <text x="519" y="96" text-anchor="middle" fill="#f0f0f5" font-family="system-ui,sans-serif" font-size="13" font-weight="700">3. Build Recovery</text>
+  <text x="519" y="118" text-anchor="middle" fill="#f7d98e" font-family="system-ui,sans-serif" font-size="11">gatewayRequired: false</text>
+  <text x="519" y="138" text-anchor="middle" fill="#b2b2c0" font-family="system-ui,sans-serif" font-size="11">warppact-v2 recovery-plan</text>
 
-  <rect x="606" y="64" width="170" height="100" rx="8" fill="#231d40" stroke="#9fe3b6" stroke-width="2"/>
-  <text x="691" y="106" text-anchor="middle" fill="#f0f0f5" font-family="system-ui,sans-serif" font-size="13" font-weight="700">4. Owner Sign</text>
-  <text x="691" y="128" text-anchor="middle" fill="#9fe3b6" font-family="system-ui,sans-serif" font-size="11">Withdraw / Close / Exit</text>
+  <rect x="636" y="52" width="180" height="112" rx="8" fill="#231d40" stroke="#9fe3b6" stroke-width="2"/>
+  <text x="726" y="96" text-anchor="middle" fill="#f0f0f5" font-family="system-ui,sans-serif" font-size="13" font-weight="700">4. Owner Sign &amp; Exit</text>
+  <text x="726" y="118" text-anchor="middle" fill="#9fe3b6" font-family="system-ui,sans-serif" font-size="11">Withdraw / Close / 7d Finish</text>
+  <text x="726" y="138" text-anchor="middle" fill="#dbd4ff" font-family="system-ui,sans-serif" font-size="11">Sweeps principal + reserve</text>
 
-  <line x1="189" y1="114" x2="218" y2="114" stroke="#8e74f7" stroke-width="2"/>
-  <line x1="383" y1="114" x2="412" y2="114" stroke="#8e74f7" stroke-width="2"/>
-  <line x1="577" y1="114" x2="606" y2="114" stroke="#9fe3b6" stroke-width="2"/>
+  <line x1="198" y1="108" x2="228" y2="108" stroke="#b6a4ff" stroke-width="2"/>
+  <line x1="402" y1="108" x2="432" y2="108" stroke="#b6a4ff" stroke-width="2"/>
+  <line x1="606" y1="108" x2="636" y2="108" stroke="#9fe3b6" stroke-width="2"/>
+
+  <text x="420" y="214" text-anchor="middle" fill="#f7d98e" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Zero gateway or delegate cooperation required (C-WP-08 / C-FIX-05 / C-INV-16).</text>
+  <text x="420" y="236" text-anchor="middle" fill="#b2b2c0" font-family="system-ui,sans-serif" font-size="11">Payout goes strictly to first sorted owner key; Close burns marker 575032 and returns reserve ADA.</text>
 </svg>
