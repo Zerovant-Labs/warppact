@@ -1,6 +1,6 @@
 # PLANNING PROGRESS
 
-Planning freeze approved. M00B accepted for first wave on `v2/integration` (`2026-12-13T07:33Z`) after PR #87 merged V0.1 to `main` (`78c204ce7cb679c16e2fcbf78b260cc6dc554024`). Wave 1 (`M01A`, `M02A`, `M03A`, `M04A`, `M05A`, `M07A`, `M08A`, `M13A`) released for parallel execution.
+Planning freeze approved. M00B accepted for first wave on `v2/integration` (`2026-12-13T07:33Z`) after PR #87 merged V0.1 to `main` (`78c204ce7cb679c16e2fcbf78b260cc6dc554024`). Wave 1 (`M01A`, `M02A`, `M03A`, `M04A`, `M05A`, `M07A`, `M08A`, `M13A`) integrated (`68/68` unit/check pass, `634` Aiken checks); Wave 2 (`M01B`, `M03B`, `M08B`, `M10A`, `M11A`) released (`2026-12-13T08:09Z`).
 
 [Lead approval recorded](decisions/M00-approval.md) • `M00B ACCEPTED FOR FIRST WAVE`.
 
