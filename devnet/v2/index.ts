@@ -5,14 +5,15 @@ import {
   openSync,
   readFileSync,
   renameSync,
+  statSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { createConnection } from 'node:net';
 import { hostname, homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { randomUUID } from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { execFileSync, spawn } from 'node:child_process';
 
 export const DEFAULT_DEVNET_PORTS: readonly number[] = Object.freeze([8080, 10000, 1337, 8090]);
 export const DEFAULT_DEVNET_API_URL = 'http://127.0.0.1:8080/api/v1';
@@ -180,8 +181,15 @@ export async function acquireExclusiveHostLock(options: AcquireLockOptions): Pro
       existing = null;
     }
     const existingPid = typeof existing?.pid === 'number' ? existing.pid : -1;
-    const existingAgeMs =
+    let existingAgeMs =
       typeof existing?.acquiredAtMs === 'number' ? clock() - existing.acquiredAtMs : 0;
+    if (existing === null) {
+      try {
+        existingAgeMs = clock() - statSync(options.lockFilePath).mtimeMs;
+      } catch {
+        existingAgeMs = 0;
+      }
+    }
     const alive = existingPid > 0 ? isPidAlive(existingPid) : false;
 
     if (alive) {
@@ -581,7 +589,20 @@ export async function verifyDevnetReadiness(config: DevnetReadinessConfig): Prom
           const g = genRes.data as Record<string, unknown>;
           const magic = Number(g.network_magic);
           const epochLen = Number(g.epoch_length);
-          const slotLenMs = String(BigInt(Number(g.slot_length)) * 1000n);
+          const slotLenSec = Number(g.slot_length);
+          if (
+            !Number.isSafeInteger(magic) ||
+            !Number.isSafeInteger(epochLen) ||
+            !Number.isSafeInteger(slotLenSec) ||
+            slotLenSec <= 0
+          ) {
+            throw new DevnetLifecycleError(
+              'GENESIS_MISMATCH',
+              'Devnet /genesis response contains invalid numeric parameters',
+              false
+            );
+          }
+          const slotLenMs = (BigInt(slotLenSec) * 1000n).toString();
           if (
             magic !== config.expectedGenesis.networkMagic ||
             epochLen !== config.expectedGenesis.epochLength ||
@@ -594,7 +615,19 @@ export async function verifyDevnetReadiness(config: DevnetReadinessConfig): Prom
             );
           }
           if (config.expectedGenesis.systemStartMs !== undefined) {
-            const startMs = (BigInt(Number(g.system_start)) * 1000n).toString();
+            let startMs: string | null = null;
+            if (typeof g.system_start === 'number' && Number.isSafeInteger(g.system_start) && g.system_start >= 0) {
+              startMs = (BigInt(g.system_start) * 1000n).toString();
+            } else if (typeof g.system_start === 'string') {
+              if (/^(?:0|[1-9][0-9]*)$/.test(g.system_start)) {
+                startMs = (BigInt(g.system_start) * 1000n).toString();
+              } else {
+                const parsedMs = Date.parse(g.system_start);
+                if (Number.isFinite(parsedMs) && parsedMs >= 0) {
+                  startMs = String(Math.trunc(parsedMs));
+                }
+              }
+            }
             if (startMs !== config.expectedGenesis.systemStartMs) {
               throw new DevnetLifecycleError(
                 'GENESIS_MISMATCH',
@@ -835,6 +868,7 @@ export type YaciLifecycleConfig = {
   readonly lockFilePath: string;
   readonly snapshotFilePath: string;
   readonly pidFilePath?: string;
+  readonly logFilePath?: string;
   readonly apiUrl?: string;
   readonly adminUrl?: string;
   readonly ports?: readonly number[];
@@ -880,17 +914,52 @@ export type RunningDevnetHandle = {
   releaseForReuse(): void;
 };
 
+function resolveCommandPath(cmd: string): string | null {
+  const pathEnv = process.env.PATH ?? '';
+  const sep = process.platform === 'win32' ? ';' : ':';
+  const exts = process.platform === 'win32' ? ['.exe', '.cmd', '.bat', ''] : [''];
+  for (const dir of pathEnv.split(sep).filter(Boolean)) {
+    for (const ext of exts) {
+      const candidate = join(dir, `${cmd}${ext}`);
+      if (existsSync(candidate)) {
+        return candidate;
+      }
+    }
+  }
+  return null;
+}
+
 function defaultKillProcess(pid: number, signal: NodeJS.Signals): void {
   if (!Number.isInteger(pid) || pid <= 0) {
     return;
   }
-  if (process.platform !== 'win32') {
-    try {
-      process.kill(-pid, signal);
-      return;
-    } catch {
-      // Fall back to direct PID signaling if process group is absent.
+  if (process.platform === 'win32') {
+    if (signal === 'SIGKILL') {
+      try {
+        execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], {
+          stdio: 'ignore',
+          timeout: 5_000,
+          windowsHide: true,
+        });
+        return;
+      } catch {
+        // Fall through to direct process.kill if taskkill fails.
+      }
     }
+    try {
+      process.kill(pid, signal);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code !== 'ESRCH') {
+        throw err;
+      }
+    }
+    return;
+  }
+  try {
+    process.kill(-pid, signal);
+    return;
+  } catch {
+    // Fall back to direct PID signaling if process group is absent.
   }
   try {
     process.kill(pid, signal);
@@ -901,33 +970,48 @@ function defaultKillProcess(pid: number, signal: NodeJS.Signals): void {
   }
 }
 
-function defaultSpawnYaci(): SpawnedProcessHandle {
-  const child = spawn('yaci-devkit', ['up', '--enable-yaci-store'], {
-    detached: process.platform !== 'win32',
-    stdio: 'ignore',
-  });
-  if (!child.pid) {
-    throw new DevnetLifecycleError('PROCESS_EXITED', 'Failed to spawn yaci-devkit process', true);
+function defaultSpawnYaci(logFilePath?: string): SpawnedProcessHandle {
+  const resolved = resolveCommandPath('yaci-devkit') ?? 'yaci-devkit';
+  const isWinScript = process.platform === 'win32' && /\.(?:cmd|bat)$/i.test(resolved);
+  const bin = isWinScript ? (process.env.ComSpec || 'cmd.exe') : resolved;
+  const args = isWinScript
+    ? ['/d', '/s', '/c', resolved, 'up', '--enable-yaci-store']
+    : ['up', '--enable-yaci-store'];
+
+  let logFd: number | null = null;
+  if (logFilePath) {
+    mkdirSync(dirname(logFilePath), { recursive: true });
+    logFd = openSync(logFilePath, 'a', 0o600);
   }
-  const exited = new Promise<{ code: number | null; signal: string | null }>(resolve => {
-    child.once('exit', (code, signal) => resolve({ code, signal }));
-    child.once('error', () => resolve({ code: 1, signal: null }));
-  });
-  return { pid: child.pid, exited };
+
+  try {
+    const child = spawn(bin, args, {
+      detached: process.platform !== 'win32',
+      windowsHide: true,
+      stdio: logFd !== null ? ['ignore', logFd, logFd] : 'ignore',
+    });
+    if (logFd !== null) {
+      closeSync(logFd);
+      logFd = null;
+    }
+    if (!child.pid) {
+      throw new DevnetLifecycleError('PROCESS_EXITED', 'Failed to spawn yaci-devkit process', true);
+    }
+    const exited = new Promise<{ code: number | null; signal: string | null }>(resolve => {
+      child.once('exit', (code, signal) => resolve({ code, signal }));
+      child.once('error', () => resolve({ code: 1, signal: null }));
+    });
+    return { pid: child.pid, exited };
+  } catch (err) {
+    if (logFd !== null) {
+      closeSync(logFd);
+    }
+    throw err;
+  }
 }
 
 function defaultCommandExists(cmd: string): boolean {
-  const pathEnv = process.env.PATH ?? '';
-  const sep = process.platform === 'win32' ? ';' : ':';
-  const exts = process.platform === 'win32' ? ['', '.cmd', '.exe', '.bat'] : [''];
-  for (const dir of pathEnv.split(sep).filter(Boolean)) {
-    for (const ext of exts) {
-      if (existsSync(join(dir, `${cmd}${ext}`))) {
-        return true;
-      }
-    }
-  }
-  return false;
+  return resolveCommandPath(cmd) !== null;
 }
 
 export function createYaciLifecycle(config: YaciLifecycleConfig) {
@@ -949,7 +1033,7 @@ export function createYaciLifecycle(config: YaciLifecycleConfig) {
   const isPidAlive = config.isPidAlive ?? defaultIsPidAlive;
   const killProcess = config.killProcess ?? defaultKillProcess;
   const checkPorts = config.checkPorts ?? defaultCheckPortsFree;
-  const spawnProcess = config.spawnProcess ?? defaultSpawnYaci;
+  const spawnProcess = config.spawnProcess ?? (() => defaultSpawnYaci(config.logFilePath));
   const commandExists = config.commandExists ?? defaultCommandExists;
   const snapshotStore = createSeededSnapshotStore(config.snapshotFilePath, () => BigInt(clock()));
 
@@ -1248,5 +1332,347 @@ export function createYaciLifecycle(config: YaciLifecycleConfig) {
     runScoped,
     snapshotStore,
     cleanupStaleProcesses,
+  };
+}
+
+export type BatchGroup = 'S1' | 'S2';
+
+export const BATCH_GROUP_GATES: Readonly<Record<BatchGroup, readonly string[]>> = Object.freeze({
+  S1: Object.freeze(['M03', 'M04', 'M05', 'M06', 'M07']),
+  S2: Object.freeze(['M09', 'M10', 'M11', 'M12']),
+});
+
+export const BATCH_GATE_OWNERS: Readonly<Record<string, string>> = Object.freeze({
+  M03: 'W01',
+  M04: 'W02',
+  M05: 'W05',
+  M06: 'W03',
+  M07: 'W04',
+  M09: 'W06',
+  M10: 'W07',
+  M11: 'W08',
+  M12: 'W08',
+});
+
+export type BatchUtxoState = {
+  readonly ref: string;
+  readonly address: string;
+  readonly lovelace: string;
+  readonly assets?: Readonly<Record<string, string>>;
+};
+
+export type GateEvidenceRecord = {
+  readonly group: BatchGroup;
+  readonly gate: string;
+  readonly owner: string;
+  readonly caseIds: readonly string[];
+  readonly txIds: readonly string[];
+  readonly consumedRefs: readonly string[];
+  readonly beforeUtxos: readonly BatchUtxoState[];
+  readonly afterUtxos: readonly BatchUtxoState[];
+  readonly units: Readonly<Record<string, string>>;
+  readonly point: {
+    readonly slot: string;
+    readonly block: string;
+  };
+  readonly witnessed: boolean;
+  readonly notes?: string;
+};
+
+export type BatchSeededFixture = {
+  readonly seedDigest: string;
+  readonly genesisHash: string;
+  readonly fundedRefs: readonly string[];
+};
+
+const CASE_ID_RE = /^C-(?:FIX|GAP|V2|BIZ|P0|WP|INV)-\d{2}$/;
+const INTEGER_STR_RE = /^(0|[1-9][0-9]{0,18})$/;
+
+function sortCanonicalValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(sortCanonicalValue);
+  }
+  if (value !== null && typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(obj).sort()) {
+      out[key] = sortCanonicalValue(obj[key]);
+    }
+    return out;
+  }
+  return value;
+}
+
+export function computeSeedDigest(fixture: Record<string, unknown>): string {
+  const canonical = JSON.stringify(sortCanonicalValue(fixture));
+  return createHash('sha256').update(canonical, 'utf8').digest('hex');
+}
+
+function assertValidBookingMeta(
+  group: BatchGroup,
+  gate: string,
+  owner: string,
+  caseIds: readonly string[]
+): void {
+  if (group !== 'S1' && group !== 'S2') {
+    throw new DevnetLifecycleError('INVALID_CONFIG', `Unsupported devnet batch group: ${String(group)}`);
+  }
+  const allowedGates = BATCH_GROUP_GATES[group];
+  if (!allowedGates.includes(gate)) {
+    throw new DevnetLifecycleError('INVALID_CONFIG', `Gate ${gate} does not belong to batch group ${group}`);
+  }
+  if (BATCH_GATE_OWNERS[gate] !== owner) {
+    throw new DevnetLifecycleError(
+      'INVALID_CONFIG',
+      `Gate ${gate} owner mismatch: expected ${BATCH_GATE_OWNERS[gate]}, got ${owner}`
+    );
+  }
+  if (!Array.isArray(caseIds) || caseIds.length === 0) {
+    throw new DevnetLifecycleError('INVALID_CONFIG', `Gate ${gate} must list covered C-* caseIds`);
+  }
+  for (const cid of caseIds) {
+    if (!CASE_ID_RE.test(cid)) {
+      throw new DevnetLifecycleError('INVALID_CONFIG', `Invalid requirement case ID ${cid}`);
+    }
+  }
+}
+
+function validateBatchUtxoList(
+  utxos: readonly BatchUtxoState[],
+  label: string,
+  gate: string
+): Set<string> {
+  const refs = new Set<string>();
+  for (const u of utxos) {
+    if (!OUTREF_RE.test(u.ref) || !INTEGER_STR_RE.test(u.lovelace)) {
+      throw new DevnetLifecycleError('INVALID_CONFIG', `Invalid ${label} entry in ${gate}`);
+    }
+    if (u.assets) {
+      for (const [assetId, qty] of Object.entries(u.assets)) {
+        if (!assetId || typeof qty !== 'string' || !INTEGER_STR_RE.test(qty)) {
+          throw new DevnetLifecycleError('INVALID_CONFIG', `Invalid ${label} asset in ${gate}`);
+        }
+      }
+    }
+    refs.add(u.ref);
+  }
+  return refs;
+}
+
+export function validateGateEvidence(record: GateEvidenceRecord): GateEvidenceRecord {
+  assertValidBookingMeta(record.group, record.gate, record.owner, record.caseIds);
+  if (!Array.isArray(record.txIds) || record.txIds.length === 0) {
+    throw new DevnetLifecycleError('INVALID_CONFIG', `Gate ${record.gate} evidence requires at least one txId`);
+  }
+  for (const txId of record.txIds) {
+    if (!HEX_64_RE.test(txId)) {
+      throw new DevnetLifecycleError('INVALID_CONFIG', `Invalid txId in ${record.gate} evidence: ${txId}`);
+    }
+  }
+  if (!Array.isArray(record.consumedRefs) || record.consumedRefs.length === 0) {
+    throw new DevnetLifecycleError(
+      'INVALID_CONFIG',
+      `Gate ${record.gate} evidence requires consumedRefs proving real UTxO consumption`
+    );
+  }
+  for (const ref of record.consumedRefs) {
+    if (!OUTREF_RE.test(ref)) {
+      throw new DevnetLifecycleError('INVALID_CONFIG', `Invalid consumedRef ${ref}`);
+    }
+  }
+  if (!Array.isArray(record.beforeUtxos) || !Array.isArray(record.afterUtxos)) {
+    throw new DevnetLifecycleError('INVALID_CONFIG', `Gate ${record.gate} must include beforeUtxos and afterUtxos`);
+  }
+  const beforeRefs = validateBatchUtxoList(record.beforeUtxos, 'beforeUtxos', record.gate);
+  const afterRefs = validateBatchUtxoList(record.afterUtxos, 'afterUtxos', record.gate);
+  for (const consumed of record.consumedRefs) {
+    if (!beforeRefs.has(consumed)) {
+      throw new DevnetLifecycleError(
+        'INVALID_CONFIG',
+        `Consumed UTxO ${consumed} missing from beforeUtxos in ${record.gate}`
+      );
+    }
+    if (afterRefs.has(consumed)) {
+      throw new DevnetLifecycleError(
+        'INVALID_CONFIG',
+        `Consumed UTxO ${consumed} still present in afterUtxos in ${record.gate}`
+      );
+    }
+  }
+  if (!record.units || typeof record.units !== 'object' || Object.keys(record.units).length === 0) {
+    throw new DevnetLifecycleError('INVALID_CONFIG', `Gate ${record.gate} evidence requires asset/unit totals`);
+  }
+  for (const [unit, qty] of Object.entries(record.units)) {
+    if (!unit || !INTEGER_STR_RE.test(qty)) {
+      throw new DevnetLifecycleError('INVALID_CONFIG', `Invalid unit quantity ${unit}=${qty} in ${record.gate}`);
+    }
+  }
+  if (!record.point || !INTEGER_STR_RE.test(record.point.slot) || !HEX_64_RE.test(record.point.block)) {
+    throw new DevnetLifecycleError('INVALID_CONFIG', `Invalid chain point in ${record.gate} evidence`);
+  }
+  if (record.witnessed !== true) {
+    throw new DevnetLifecycleError(
+      'INVALID_CONFIG',
+      `Gate ${record.gate} evidence must confirm accepted witnesses (witnessed === true)`
+    );
+  }
+  return record;
+}
+
+export type GateBookingInput = {
+  readonly group: BatchGroup;
+  readonly gate: string;
+  readonly owner: string;
+  readonly caseIds: readonly string[];
+  readonly requiredFundedRefs?: readonly string[];
+  readonly run: (handle: RunningDevnetHandle) => Promise<GateEvidenceRecord>;
+};
+
+export type GateBookingResult = {
+  readonly bookingId: string;
+  readonly group: BatchGroup;
+  readonly gate: string;
+  readonly owner: string;
+  readonly mode: 'started' | 'reused';
+  readonly attempts: readonly StartupAttemptRecord[];
+  readonly evidence: GateEvidenceRecord;
+  readonly retainedHealthy: boolean;
+};
+
+export type BatchRunReport = {
+  readonly group: BatchGroup;
+  readonly startsUsed: number;
+  readonly reusesUsed: number;
+  readonly results: readonly GateBookingResult[];
+  readonly teardownCompleted: boolean;
+};
+
+export function createDevnetBatchHarness(config: YaciLifecycleConfig) {
+  const lifecycle = createYaciLifecycle(config);
+
+  async function runBooking(
+    booking: GateBookingInput,
+    seedFixture: BatchSeededFixture,
+    options: { readonly retainHealthyBetweenBookings?: boolean; readonly reuseIfHealthy?: boolean } = {}
+  ): Promise<GateBookingResult> {
+    assertValidBookingMeta(booking.group, booking.gate, booking.owner, booking.caseIds);
+    if (!HEX_64_RE.test(seedFixture.genesisHash) || !HEX_64_RE.test(seedFixture.seedDigest)) {
+      throw new DevnetLifecycleError('INVALID_CONFIG', 'Seed fixture genesisHash and seedDigest must be 32-byte hex');
+    }
+
+    const bookingId = `${booking.group}-${booking.gate}`;
+    const fundedRefs = booking.requiredFundedRefs ?? seedFixture.fundedRefs;
+    const retainHealthy = options.retainHealthyBetweenBookings ?? false;
+
+    const handle = await lifecycle.start({
+      bookingId,
+      seedDigest: seedFixture.seedDigest,
+      reuseIfHealthy: options.reuseIfHealthy ?? true,
+      requiredFundedRefs: fundedRefs,
+    });
+
+    let completed = false;
+    try {
+      if (handle.mode === 'started') {
+        handle.saveSeededSnapshot({
+          genesisHash: seedFixture.genesisHash,
+          seedDigest: seedFixture.seedDigest,
+          fundedRefs,
+        });
+      }
+
+      const rawEvidence = await booking.run(handle);
+      const evidence = validateGateEvidence(rawEvidence);
+      if (evidence.group !== booking.group || evidence.gate !== booking.gate || evidence.owner !== booking.owner) {
+        throw new DevnetLifecycleError(
+          'INVALID_CONFIG',
+          `Gate ${bookingId} returned mismatched evidence metadata`
+        );
+      }
+      const covered = new Set(evidence.caseIds);
+      for (const expectedCase of booking.caseIds) {
+        if (!covered.has(expectedCase)) {
+          throw new DevnetLifecycleError(
+            'INVALID_CONFIG',
+            `Gate ${bookingId} evidence missing required case ${expectedCase}`
+          );
+        }
+      }
+
+      completed = true;
+      return {
+        bookingId,
+        group: booking.group,
+        gate: booking.gate,
+        owner: booking.owner,
+        mode: handle.mode,
+        attempts: handle.attempts,
+        evidence,
+        retainedHealthy: retainHealthy,
+      };
+    } finally {
+      if (completed && retainHealthy) {
+        handle.releaseForReuse();
+      } else {
+        await handle.teardown();
+      }
+    }
+  }
+
+  async function runBatch(input: {
+    readonly group: BatchGroup;
+    readonly seedFixture: BatchSeededFixture;
+    readonly bookings: readonly GateBookingInput[];
+  }): Promise<BatchRunReport> {
+    if (input.bookings.length === 0) {
+      throw new DevnetLifecycleError('INVALID_CONFIG', `Batch ${input.group} requires at least one gate booking`);
+    }
+    const seenGates = new Set<string>();
+    for (const booking of input.bookings) {
+      if (booking.group !== input.group) {
+        throw new DevnetLifecycleError(
+          'INVALID_CONFIG',
+          `Booking ${booking.gate} group ${booking.group} does not match batch ${input.group}`
+        );
+      }
+      if (seenGates.has(booking.gate)) {
+        throw new DevnetLifecycleError('INVALID_CONFIG', `Duplicate booking for gate ${booking.gate}`);
+      }
+      seenGates.add(booking.gate);
+      assertValidBookingMeta(booking.group, booking.gate, booking.owner, booking.caseIds);
+    }
+
+    const results: GateBookingResult[] = [];
+    let startsUsed = 0;
+    let reusesUsed = 0;
+
+    for (let i = 0; i < input.bookings.length; i++) {
+      const booking = input.bookings[i];
+      const isLast = i === input.bookings.length - 1;
+      const result = await runBooking(booking, input.seedFixture, {
+        reuseIfHealthy: true,
+        retainHealthyBetweenBookings: !isLast,
+      });
+      if (result.mode === 'started') {
+        startsUsed++;
+      } else {
+        reusesUsed++;
+      }
+      results.push(result);
+    }
+
+    return {
+      group: input.group,
+      startsUsed,
+      reusesUsed,
+      results,
+      teardownCompleted: true,
+    };
+  }
+
+  return {
+    lifecycle,
+    runBooking,
+    runBatch,
   };
 }
