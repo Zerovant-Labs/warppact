@@ -11,7 +11,17 @@ import {
   scope as parseScope,
   state as parseState,
 } from '@warppact/contracts-v2';
-import type { Action, Scope, State } from '@warppact/contracts-v2';
+import type { Action, Engine, Scope, State } from '@warppact/contracts-v2';
+import {
+  cancelProposal as cancelOrgProposal,
+  castProposalVote as castOrgProposalVote,
+  createProposal as createOrgProposal,
+  executeProposal as executeOrgProposal,
+  recordPolicySnapshot,
+  rotateVaultOwners as rotateOrgVaultOwners,
+} from '../org/src/base/index.ts';
+import type { DbAdapter, TenantScope } from '../org/src/base/index.ts';
+import type { TreasuryService } from '../org/src/treasury/index.ts';
 import {
   DEFAULT_RECOVERY_DELAY_MS,
   compareHexBytes,
@@ -167,6 +177,11 @@ export interface GovernanceTreasuryAdapter {
     voterKey: string,
     witness: NormalizedVoteWitness,
     nextStatus: ProposalStatus,
+  ): Promise<void>;
+  persistCancel?(
+    scope: { readonly org: string; readonly network: string; readonly account: string },
+    digest: string,
+    actorKey: string,
   ): Promise<void>;
   persistExecutedState(params: {
     readonly org: string;
@@ -1231,6 +1246,103 @@ export function createM09TreasuryBridge(params: {
       return prop;
     },
 
+    async castVote(paramsVote: {
+      readonly proposal: GovernanceProposal;
+      readonly key: string;
+      readonly witness: unknown;
+      readonly nowMs: string;
+    }): Promise<{
+      readonly proposal: GovernanceProposal;
+      readonly result: {
+        readonly digest: string;
+        readonly key: string;
+        readonly votes: string;
+        readonly threshold: string;
+        readonly status: 'open' | 'approved';
+      };
+    }> {
+      const ctx = await params.adapter.loadVaultGovernanceContext(tenantRef);
+      const coord = new GovernanceCoordinator({
+        scope: validScope,
+        genesis,
+        ref: ctx.ref,
+        initialState: ctx.state,
+        cardanoWitnessVerifier: params.cardanoWitnessVerifier,
+      });
+      const rebuilt = coord.createProposal({
+        ref: paramsVote.proposal.ref,
+        version: paramsVote.proposal.version,
+        nonce: paramsVote.proposal.nonce,
+        reserveIncrease: paramsVote.proposal.reserveIncrease,
+        expiry: paramsVote.proposal.expiry,
+        action: paramsVote.proposal.action,
+        nowMs: paramsVote.proposal.createdAtMs,
+      });
+      if (rebuilt.digest !== paramsVote.proposal.digest) {
+        failGovernance('CONFLICT', 'PROPOSAL_DIGEST_MISMATCH', 'Stored proposal digest mismatch');
+      }
+      for (const existing of paramsVote.proposal.votes) {
+        await coord.castVote({
+          digest: rebuilt.digest,
+          key: existing.key,
+          witness: existing.witness,
+          nowMs: existing.votedAtMs,
+        });
+      }
+      const result = await coord.castVote({
+        digest: rebuilt.digest,
+        key: paramsVote.key,
+        witness: paramsVote.witness,
+        nowMs: paramsVote.nowMs,
+      });
+      const updated = coord.getProposal(rebuilt.digest);
+      const latestVote = updated.votes.find((v) => v.key === result.key);
+      if (!latestVote) {
+        failGovernance('INVALID', 'VOTE_NOT_RECORDED', 'Verified vote missing from coordinator state');
+      }
+      await params.adapter.persistVote(tenantRef, rebuilt.digest, result.key, latestVote.witness, result.status);
+      return { proposal: updated, result };
+    },
+
+    async cancelProposal(paramsCancel: {
+      readonly proposal: GovernanceProposal;
+      readonly actorKey: string;
+    }): Promise<GovernanceProposal> {
+      const ctx = await params.adapter.loadVaultGovernanceContext(tenantRef);
+      const coord = new GovernanceCoordinator({
+        scope: validScope,
+        genesis,
+        ref: ctx.ref,
+        initialState: ctx.state,
+        cardanoWitnessVerifier: params.cardanoWitnessVerifier,
+      });
+      const rebuilt = coord.createProposal({
+        ref: paramsCancel.proposal.ref,
+        version: paramsCancel.proposal.version,
+        nonce: paramsCancel.proposal.nonce,
+        reserveIncrease: paramsCancel.proposal.reserveIncrease,
+        expiry: paramsCancel.proposal.expiry,
+        action: paramsCancel.proposal.action,
+        nowMs: paramsCancel.proposal.createdAtMs,
+      });
+      if (rebuilt.digest !== paramsCancel.proposal.digest) {
+        failGovernance('CONFLICT', 'PROPOSAL_DIGEST_MISMATCH', 'Stored proposal digest mismatch');
+      }
+      for (const existing of paramsCancel.proposal.votes) {
+        await coord.castVote({
+          digest: rebuilt.digest,
+          key: existing.key,
+          witness: existing.witness,
+          nowMs: existing.votedAtMs,
+        });
+      }
+      const cancelled = await coord.cancelProposal(rebuilt.digest, paramsCancel.actorKey);
+      if (params.adapter.persistCancel) {
+        await params.adapter.persistCancel(tenantRef, rebuilt.digest, paramsCancel.actorKey);
+      }
+      return cancelled;
+    },
+
     async executePreparedProposal(paramsExec: {
       readonly proposal: GovernanceProposal;
       readonly validityLowerMs: string;
@@ -1289,6 +1401,201 @@ export function createM09TreasuryBridge(params: {
         invalidatedDigests: committed.invalidatedDigests,
       });
       return { bundle, invalidatedDigests: committed.invalidatedDigests };
+    },
+  };
+}
+
+export type LiveM09TreasuryAdapterOptions = {
+  readonly db: DbAdapter;
+  readonly actorUserId: string;
+  readonly engine?: Pick<Engine, 'read' | 'submit' | 'observe'>;
+  readonly treasury?: Pick<TreasuryService, 'reconcileTreasury' | 'syncProjectedOperation'>;
+  readonly clock?: () => bigint;
+  readonly scopePrincipal?: string;
+  readonly resolvePoint?: () => { readonly slot: string; readonly block: string };
+  readonly reconcileOnExecute?: boolean;
+};
+
+function encodeWitnessSetForOrg(witness: NormalizedVoteWitness): string {
+  if (witness.scheme === 'cardano-tx-witness') {
+    return witness.witnessSetHex;
+  }
+  return `${witness.publicKeyHex}${witness.signatureHex}`;
+}
+
+export function createLiveM09TreasuryAdapter(options: LiveM09TreasuryAdapterOptions): GovernanceTreasuryAdapter {
+  const clock = options.clock ?? (() => BigInt(Date.now()));
+  const actorUserId = assertUuidV4(options.actorUserId, 'actorUserId');
+  const scopePrincipal = options.scopePrincipal ? assertUuidV4(options.scopePrincipal, 'scopePrincipal') : actorUserId;
+
+  return {
+    async loadVaultGovernanceContext(scopeInput) {
+      const tenant: TenantScope = { org: scopeInput.org, network: scopeInput.network };
+      const account = assertHex56(scopeInput.account, 'account');
+      if (options.engine) {
+        const read = await options.engine.read({
+          org: tenant.org,
+          network: tenant.network,
+          account,
+          principal: scopePrincipal,
+        });
+        return { ref: read.ref, state: parseState(read.state) };
+      }
+
+      const row = await options.db.withTenantTx(tenant, async (tx) => {
+        const pol = await tx.queryOne<{ state: string | State }>(
+          `SELECT state FROM policy
+           WHERE org_id = $1 AND network = $2 AND account = $3
+           ORDER BY version DESC LIMIT 1`,
+          [tenant.org, tenant.network, account],
+        );
+        const refMeta = await tx.queryOne<{ record: string | { readonly ref?: string } }>(
+          `SELECT record FROM page_metadata
+           WHERE org_id = $1 AND network = $2 AND page = 'governance' AND id = $3`,
+          [tenant.org, tenant.network, `${account}:vault-ref`],
+        );
+        return { pol, refMeta };
+      });
+      if (!row.pol) {
+        failGovernance('ABSENT', 'VAULT_POLICY_ABSENT', 'No policy state recorded for vault');
+      }
+      const rawState = typeof row.pol.state === 'string' ? JSON.parse(row.pol.state) : row.pol.state;
+      const rawMeta = row.refMeta
+        ? (typeof row.refMeta.record === 'string' ? JSON.parse(row.refMeta.record) : row.refMeta.record)
+        : null;
+      const refValue = rawMeta && typeof rawMeta.ref === 'string' ? rawMeta.ref : null;
+      if (!refValue) {
+        failGovernance('ABSENT', 'VAULT_REF_ABSENT', 'No vault UTxO ref recorded and no live engine provided');
+      }
+      return { ref: assertOutRef(refValue, 'ref'), state: parseState(rawState) };
+    },
+
+    async persistProposal(proposal) {
+      const tenant: TenantScope = { org: proposal.org, network: proposal.network };
+      await createOrgProposal(
+        options.db,
+        tenant,
+        actorUserId,
+        proposal.account,
+        {
+          digest: proposal.digest,
+          action: proposal.action,
+          expiry: proposal.expiry,
+          ref: proposal.ref,
+          version: proposal.version,
+          nonce: proposal.nonce,
+          threshold: proposal.requiredThreshold,
+          eligibleKeys: proposal.eligibleKeys,
+        },
+        clock,
+      );
+    },
+
+    async persistVote(scopeInput, digest, voterKey, witness, _nextStatus) {
+      const tenant: TenantScope = { org: scopeInput.org, network: scopeInput.network };
+      await castOrgProposalVote(
+        options.db,
+        tenant,
+        actorUserId,
+        scopeInput.account,
+        digest,
+        {
+          key: voterKey,
+          witness: {
+            bodyHash: digest,
+            witnessSetHex: encodeWitnessSetForOrg(witness),
+          },
+        },
+        clock,
+      );
+    },
+
+    async persistCancel(scopeInput, digest, _actorKey) {
+      const tenant: TenantScope = { org: scopeInput.org, network: scopeInput.network };
+      await cancelOrgProposal(options.db, tenant, actorUserId, scopeInput.account, digest);
+    },
+
+    async persistExecutedState(paramsExec) {
+      const tenant: TenantScope = { org: paramsExec.org, network: paramsExec.network };
+      const account = assertHex56(paramsExec.account, 'account');
+      await executeOrgProposal(options.db, tenant, actorUserId, account, paramsExec.digest, clock);
+
+      if (paramsExec.nextState !== null) {
+        const point = options.resolvePoint ? options.resolvePoint() : { slot: '0', block: paramsExec.txHash };
+        const latestPol = await options.db.withTenantTx(tenant, async (tx) =>
+          tx.queryOne<{ version: number | string | bigint }>(
+            `SELECT version FROM policy
+             WHERE org_id = $1 AND network = $2 AND account = $3
+             ORDER BY version DESC LIMIT 1`,
+            [tenant.org, tenant.network, account],
+          ),
+        );
+        const nextVer = BigInt(paramsExec.nextState.version);
+        if (!latestPol || nextVer > BigInt(latestPol.version)) {
+          await recordPolicySnapshot(options.db, tenant, actorUserId, account, {
+            version: paramsExec.nextState.version,
+            state: paramsExec.nextState,
+            point,
+          });
+        } else {
+          await options.db.withTenantTx(tenant, async (tx) => {
+            await tx.execute(
+              `UPDATE policy SET state = $4, point = $5
+               WHERE org_id = $1 AND network = $2 AND account = $3 AND version = $6`,
+              [
+                tenant.org,
+                tenant.network,
+                account,
+                canonicalJson(paramsExec.nextState),
+                canonicalJson(point),
+                nextVer,
+              ],
+            );
+            for (const invDigest of paramsExec.invalidatedDigests) {
+              await tx.execute(
+                `UPDATE proposal SET status = 'invalidated'
+                 WHERE org_id = $1 AND network = $2 AND account = $3 AND digest = $4 AND status IN ('open', 'approved')`,
+                [tenant.org, tenant.network, account, invDigest],
+              );
+            }
+          });
+        }
+      }
+
+      if (options.reconcileOnExecute && options.treasury) {
+        await options.treasury.reconcileTreasury(tenant, actorUserId, account);
+      }
+    },
+  };
+}
+
+export function createLiveM09GovernanceBridge(
+  options: LiveM09TreasuryAdapterOptions & {
+    readonly scope: Scope;
+    readonly genesis?: string;
+    readonly cardanoWitnessVerifier?: CardanoWitnessVerifier;
+  },
+) {
+  const validScope = parseScope(options.scope);
+  const adapter = createLiveM09TreasuryAdapter(options);
+  const bridge = createM09TreasuryBridge({
+    scope: validScope,
+    genesis: options.genesis,
+    adapter,
+    cardanoWitnessVerifier: options.cardanoWitnessVerifier,
+  });
+  const tenant: TenantScope = { org: validScope.org, network: validScope.network };
+  const actorUserId = assertUuidV4(options.actorUserId, 'actorUserId');
+
+  return {
+    ...bridge,
+    adapter,
+    async rotateVaultOwners(input: {
+      readonly expectedVersion: string;
+      readonly owners: Owners;
+      readonly nextVersion?: string;
+    }) {
+      return rotateOrgVaultOwners(options.db, tenant, actorUserId, validScope.account, input);
     },
   };
 }
