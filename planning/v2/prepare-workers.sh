@@ -26,12 +26,21 @@ for pair in $tasks; do
     task=${pair#*:}
     git cat-file -e "$base:planning/v2/execution/$worker.md"
     if git show-ref --verify --quiet "refs/heads/v2/$task"; then
-        stop "Branch already exists: v2/$task"
+        tip=$(git rev-parse "refs/heads/v2/$task")
+        git merge-base --is-ancestor "$tip" "$base" || stop "Branch diverged: v2/$task"
+        if git worktree list --porcelain | grep -Fxq "branch refs/heads/v2/$task"; then
+            stop "Branch in use: v2/$task"
+        fi
     fi
     [ ! -e "$parent/$task" ] && [ ! -L "$parent/$task" ] || stop "Path occupied: $task"
 done
 mkdir -p "$parent"
 for pair in $tasks; do
     task=${pair#*:}
-    git worktree add -b "v2/$task" "$parent/$task" "$base"
+    if git show-ref --verify --quiet "refs/heads/v2/$task"; then
+        git worktree add "$parent/$task" "v2/$task"
+        git -C "$parent/$task" merge --ff-only "$base"
+    else
+        git worktree add -b "v2/$task" "$parent/$task" "$base"
+    fi
 done

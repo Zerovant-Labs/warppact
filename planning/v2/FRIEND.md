@@ -1,6 +1,21 @@
+# Provisional repository transfer
+
+The local timing exception allows M00 implementation and preparation of branch refs only. No worker is released. Transfer WarpPact-M00.bundle privately. From the directory containing the file, use a new directory named wp2. This is a full repository snapshot with history. Its origin is a local file. Never point it at the judged remote.
+
+```sh
+git clone -b v2/integration ./WarpPact-M00.bundle wp2
+cd wp2
+git branch -r
+node tools/v2/check.mjs M00B
+shasum -a 256 -c spec/v2/MANIFEST.sha256
+sh planning/v2/prepare-workers.sh
+```
+
+The eight provisional heads appear as remote-tracking refs. No push or checkout of a worker branch is needed. After lead acceptance use the reviewed integration clone per below. Existing local task branches must be unused ancestors of the accepted tip. The script fast-forwards those refs and creates missing ones. See [runner requirements](../../spec/v2/README.md).
+
 # WarpPact V2 · one-machine handoff
 
-**HOLD.** The lead approved the plan. M00 implementation and acceptance are pending. This planning branch is based on a historical reference. Do not push to the release remote, enable automation, implement features or run agents yet.
+**HOLD.** The lead approved the plan. M00 local fixtures and ports are present. Final acceptance is pending. This planning branch is based on a historical reference. Do not push to the release remote, enable automation, implement features or run agents yet.
 
 ## Review now
 

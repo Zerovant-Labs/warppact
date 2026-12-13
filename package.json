@@ -11,6 +11,7 @@
   "workspaces": [
     "off-chain",
     "shared/v1",
+    "shared/v2",
     "off-chain/engine",
     "off-chain/commerce",
     "off-chain/gateway",
@@ -18,6 +19,7 @@
     "off-chain/web"
   ],
   "scripts": {
+    "check:v2": "node tools/v2/check.mjs M00B",
     "build": "npm run build --workspaces --if-present",
     "test:contract": "node --test shared/v1/tests/contract.test.mjs",
     "build:packages": "npm run build --workspace @warppact/engine --workspace @warppact/commerce --workspace @warppact/gateway --workspace @warppact/sdk --workspace @warppact/web",

@@ -1,0 +1,61 @@
+{
+  "artifacts": [],
+  "constructors": [
+    {
+      "action": "Create",
+      "index": "0"
+    },
+    {
+      "action": "Fund",
+      "index": "1"
+    },
+    {
+      "action": "Configure",
+      "index": "2"
+    },
+    {
+      "action": "Pay",
+      "index": "3"
+    },
+    {
+      "action": "Withdraw",
+      "index": "4"
+    },
+    {
+      "action": "Sweep",
+      "index": "5"
+    },
+    {
+      "action": "Close",
+      "index": "6"
+    },
+    {
+      "action": "Rotate",
+      "index": "7"
+    },
+    {
+      "action": "Start",
+      "index": "8"
+    },
+    {
+      "action": "Cancel",
+      "index": "9"
+    },
+    {
+      "action": "Finish",
+      "index": "10"
+    },
+    {
+      "action": "Allocate",
+      "index": "11"
+    }
+  ],
+  "marker": "575032",
+  "parameters": [
+    "genesis32",
+    "seed",
+    "initialOwnersHash32"
+  ],
+  "status": "UNCOMPILED",
+  "version": "2"
+}
