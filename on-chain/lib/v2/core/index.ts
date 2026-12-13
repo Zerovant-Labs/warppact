@@ -1092,3 +1092,6 @@ export const core: Core = new VaultCore();
 export function createCore(): Core {
   return new VaultCore();
 }
+
+export * from './tx-builder.ts';
+export * from './s1-harness.ts';

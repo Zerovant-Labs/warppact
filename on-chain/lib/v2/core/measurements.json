@@ -1,0 +1,73 @@
+{
+  "profile": "2 grants, 3 merchants, 2 assets (ADA + USDM), 4 periods (day, week, month, custom), 4 hours",
+  "plutusV3PerTxBudget": {
+    "maxMem": 14000000,
+    "maxCpu": 10000000000,
+    "targetPct": 90,
+    "targetMaxMem": 12600000,
+    "targetMaxCpu": 9000000000
+  },
+  "maxDatumBytes": 8192,
+  "conwayMaxTxBytes": 16384,
+  "datumBytes": {
+    "counters0": 3279,
+    "counters15": 4231,
+    "counters30": 5347,
+    "counters60": 7414
+  },
+  "compiledScript": {
+    "validatorTitle": "v2/core.core.spend",
+    "unparameterizedHash": "df16ec45327c992907d4ad4c130e5486d153b3117d3b5a9cb867f75d",
+    "unparameterizedBytes": 27360,
+    "parameterizedSampleBytes": 27481
+  },
+  "aikenUnitMeasurements": {
+    "v2CoreSpendWorstAdmission60CountersInclTestSetup": {
+      "test": "m03b_core_spend_worst_admission_ok",
+      "mem": 12635228,
+      "cpu": 4925985987,
+      "memPctRaw": 90.25,
+      "cpuPctRaw": 49.26
+    },
+    "v2CoreSpendWorstAdmissionDatumSetupBaseline": {
+      "test": "m03b_core_spend_worst_admission_datum_size_ok",
+      "mem": 573424,
+      "cpu": 1645998763
+    },
+    "v2CoreTestWorstAdmission15CountersInclSetup": {
+      "test": "m03b_worst_admission_15_counters_pay_budget",
+      "mem": 8154867,
+      "cpu": 3984581142,
+      "memPctRaw": 58.25,
+      "cpuPctRaw": 39.85
+    },
+    "v2CoreTestWorstAdmission60CountersInclSetup": {
+      "test": "m03b_worst_admission_60_counters_pay_budget",
+      "mem": 13269078,
+      "cpu": 6628483320,
+      "setupBaselineTest": "m03b_setup_only_60_counters_baseline",
+      "setupMem": 1408082,
+      "setupCpu": 1911649021,
+      "netMem": 11860996,
+      "netCpu": 4716834299,
+      "netMemPct": 84.72,
+      "netCpuPct": 47.17
+    }
+  },
+  "scalusRefScriptPay60Counters": {
+    "txBytes": 8156,
+    "feeLovelace": 1931336,
+    "mem": 11384324,
+    "cpu": 4559158699,
+    "memPct": 81.32,
+    "cpuPct": 45.59
+  },
+  "waveBBlockers": [
+    {
+      "id": "BLK-M03B-SCRIPT-SIZE",
+      "severity": "high",
+      "summary": "Compiled v2/core.core script is 27360 bytes unparameterized (27481 bytes parameterized), exceeding Conway maxTxSize 16384 bytes for inline deployment or reference-script upload.",
+      "impact": "Post-deployment transactions referencing the script UTxO fit easily (Pay with 60 counters is 8156 bytes, 81.32% mem, 45.59% cpu), but the initial deploy/create transaction cannot fit inside 16384-byte Preprod maxTxSize without devnet maxTxSize >= 32768 (S1) or validator split/compression before L3 Preprod."
+    }
+  ]
+}
