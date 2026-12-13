@@ -1,0 +1,13 @@
+{
+  "recordedAt": "2026-12-13T13:28:06.751739+00:00",
+  "acceptedApplicationBase": "f113a38c72cd0de2dde37f73c096d5733a7f1a7b",
+  "operatorMergeSha": "e9e4a1ab93b2e9e8d3ebaf912183e5414686c2c2",
+  "buildV2": "PASSED",
+  "focusedSettlementTests": {
+    "tests": 2,
+    "passed": 2,
+    "failed": 0,
+    "liveChainEvidence": false
+  },
+  "publishedGuardHashUnchanged": true
+}

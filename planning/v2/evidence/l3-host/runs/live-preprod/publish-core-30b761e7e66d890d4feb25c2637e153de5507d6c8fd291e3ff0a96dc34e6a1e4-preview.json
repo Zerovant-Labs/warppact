@@ -1,0 +1,38 @@
+{
+  "createdAt": "2026-12-13T13:32:07.984Z",
+  "sourceSha": "e9e4a1ab93b2e9e8d3ebaf912183e5414686c2c2",
+  "step": "publish-core",
+  "action": "publish-core",
+  "signerRole": "sponsor",
+  "txHash": "30b761e7e66d890d4feb25c2637e153de5507d6c8fd291e3ff0a96dc34e6a1e4",
+  "inputs": [
+    "fadbed5d789c02212d116fdf6b66a089b1e897afc4f6036bbd39792d82267b4d#0"
+  ],
+  "outputs": [
+    {
+      "ref": "30b761e7e66d890d4feb25c2637e153de5507d6c8fd291e3ff0a96dc34e6a1e4#0",
+      "address": "addr_test1vq7sl7k4653ru255ptg3nmnq65gwwlrsntks7usx0uaqf7qzr55hs",
+      "lovelace": "67723030",
+      "assets": {},
+      "hasDatum": false,
+      "hasReferenceScript": true
+    },
+    {
+      "ref": "30b761e7e66d890d4feb25c2637e153de5507d6c8fd291e3ff0a96dc34e6a1e4#1",
+      "address": "addr_test1vq7sl7k4653ru255ptg3nmnq65gwwlrsntks7usx0uaqf7qzr55hs",
+      "lovelace": "46620621",
+      "assets": {},
+      "hasDatum": false,
+      "hasReferenceScript": false
+    }
+  ],
+  "feeLovelace": "848381",
+  "collateralRefs": [],
+  "collateralLovelace": "0",
+  "unsignedBytes": 15644,
+  "estimatedSignedBytes": 15756,
+  "maxTxBytes": 16384,
+  "approvalExpiresAt": "2026-12-13T13:42:07.984Z",
+  "allocations": [],
+  "onChainSubmission": false
+}

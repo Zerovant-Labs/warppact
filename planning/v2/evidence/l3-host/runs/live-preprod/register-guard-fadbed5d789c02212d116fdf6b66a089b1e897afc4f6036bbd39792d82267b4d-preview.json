@@ -1,0 +1,30 @@
+{
+  "createdAt": "2026-12-13T13:26:36.452Z",
+  "sourceSha": "e9e4a1ab93b2e9e8d3ebaf912183e5414686c2c2",
+  "step": "register-guard",
+  "action": "register-guard",
+  "signerRole": "sponsor",
+  "txHash": "fadbed5d789c02212d116fdf6b66a089b1e897afc4f6036bbd39792d82267b4d",
+  "inputs": [
+    "68b8563514a769441d896c3423eeb7e42f7cebebde2254e9e80d38deb99117c3#1"
+  ],
+  "outputs": [
+    {
+      "ref": "fadbed5d789c02212d116fdf6b66a089b1e897afc4f6036bbd39792d82267b4d#0",
+      "address": "addr_test1vq7sl7k4653ru255ptg3nmnq65gwwlrsntks7usx0uaqf7qzr55hs",
+      "lovelace": "115192032",
+      "assets": {},
+      "hasDatum": false,
+      "hasReferenceScript": false
+    }
+  ],
+  "feeLovelace": "165765",
+  "collateralRefs": [],
+  "collateralLovelace": "0",
+  "unsignedBytes": 130,
+  "estimatedSignedBytes": 242,
+  "maxTxBytes": 16384,
+  "approvalExpiresAt": "2026-12-13T13:36:36.452Z",
+  "allocations": [],
+  "onChainSubmission": false
+}

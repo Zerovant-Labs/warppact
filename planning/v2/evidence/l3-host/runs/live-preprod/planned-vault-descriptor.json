@@ -1,0 +1,12 @@
+{
+  "derivedAt": "2026-12-13T13:30:35.495Z",
+  "network": "preprod",
+  "account": "14363902ee9bd53e394461adc6c34fb7657694244c17781e3337d71b",
+  "scriptAddress": "addr_test1wq2rvwgza6da203eg3s6m3krf7mk2a55y3xpw7q7xvmawxc02krkf",
+  "seedRef": "ca33cd8d567af889ad60263e0fbeaeec2d0bdcaee28af8fb6818d86dd26b6424#0",
+  "initialOwnersHash32": "d25104f2fa04d1e5631081ffe0fa13e8d3536b92d759478dbc37926decedb99d",
+  "compiledCodeBytes": 15506,
+  "compiledCodeSha256": "b6592f80ceb03520162c9ec617c8bf5d656b3561188a69e796a89f839b63fd39",
+  "guardHash": "4b5269970ac874320bbb889182bb37992995b13b9fb8ece5a66e8003",
+  "submitted": false
+}

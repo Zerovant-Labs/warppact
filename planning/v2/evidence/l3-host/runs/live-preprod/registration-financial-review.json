@@ -1,0 +1,9 @@
+{
+  "txHash": "fadbed5d789c02212d116fdf6b66a089b1e897afc4f6036bbd39792d82267b4d",
+  "inputLovelace": "117357797",
+  "outputLovelace": "115192032",
+  "feeLovelace": "165765",
+  "registrationDepositLovelace": "2000000",
+  "conservationVerified": true,
+  "humanApproved": true
+}

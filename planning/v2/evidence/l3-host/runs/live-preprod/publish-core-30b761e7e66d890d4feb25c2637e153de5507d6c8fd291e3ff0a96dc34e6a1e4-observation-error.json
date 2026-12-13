@@ -1,0 +1,8 @@
+{
+  "observedAt": "2026-12-13T13:34:00.360Z",
+  "readOnly": true,
+  "txHash": "30b761e7e66d890d4feb25c2637e153de5507d6c8fd291e3ff0a96dc34e6a1e4",
+  "code": "STALE",
+  "reasonCode": "TIP_DIVERGENCE",
+  "error": "Transaction block exceeds current tip"
+}

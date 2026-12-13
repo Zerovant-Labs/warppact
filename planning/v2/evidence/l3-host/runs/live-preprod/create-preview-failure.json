@@ -1,0 +1,13 @@
+{
+  "recordedAt": "2026-12-13T13:37:20.868261+00:00",
+  "applicationBase": "f113a38c72cd0de2dde37f73c096d5733a7f1a7b",
+  "step": "create",
+  "mode": "preview",
+  "code": "POLICY",
+  "reason": "EX_UNITS_EXCEEDED",
+  "error": "Script execution units exceed limits or evaluation failed: script evaluation failed: Invalid EvaluationResult key",
+  "interpretation": "Evaluation response key parsing failed; measured execution-unit exhaustion was not established",
+  "signed": false,
+  "submitted": false,
+  "collateralConsumed": false
+}

@@ -81,7 +81,10 @@ async function main() {
     minConfirmations: '3',
   });
   const ready = await runtime.readiness.checkReadiness();
-  if (!ready.ready || !ready.writeAllowed) throw new Error('Both independent sources must allow writes');
+  if (!ready.ready || !ready.writeAllowed) {
+    save(join(runDir, `readiness-${Date.now()}.json`), { recordedAt: new Date().toISOString(), step, ...ready });
+    throw new Error(`Both independent sources must allow writes (${ready.reasonCode ?? 'unknown'})`);
+  }
   const originalAccounts = read(join(packet, 'public-accounts.json')).accounts;
   let state = existsSync(statePath) ? read(statePath) : {
     version: 1, network: 'preprod', org: randomUUID(), principal: randomUUID(),
@@ -278,9 +281,10 @@ async function main() {
           const resolvedInputs = await runtime.dual.resolveVerifiedUtxos([...inputRefs, ...collateralRefs]);
           if (resolvedInputs.length !== inputRefs.length + collateralRefs.length) throw new Error('An approved input or collateral output is no longer unspent');
           let signed;
+          let engineWitness;
           if (settlement) {
-            const witness = await engine.signDraft(settlement.draft, { role: signRole, signer: signerFor(signRole) });
-            signed = await engine.assembleSignedTransaction(settlement.draft, witness);
+            engineWitness = await engine.signDraft(settlement.draft, { role: signRole, signer: signerFor(signRole) });
+            signed = await engine.assembleSignedTransaction(settlement.draft, engineWitness);
           } else if (originalSigner) {
             const record = privateRead(join(privateRoot, 'owner.wallet.json'));
             const wallet = new MeshWallet({ networkId: 0, key: { type: 'mnemonic', words: record.words } });
@@ -296,7 +300,10 @@ async function main() {
           writeFileSync(join(privateDir, `${step}-${txHash}-signed.json`), stringify({ txHash, signed }), { mode: 0o600, flag: 'wx' });
           state.pending = { step, txHash, status: 'SUBMISSION_ATTEMPTED' }; save(statePath, state);
           save(journalPath, { ...state.pending, attemptedAt: new Date().toISOString() }, true);
-          const result = await runtime.dual.submitVerifiedTx(signed, txHash);
+          const result = settlement
+            ? { outcome: 'ACKNOWLEDGED', txId: await engine.submit(settlement.draft, engineWitness) }
+            : await runtime.dual.submitVerifiedTx(signed, txHash);
+          if (result.txId && result.txId !== txHash) throw new Error('Submitted transaction identity mismatch');
           if (result.outcome !== 'ACKNOWLEDGED') throw new Error(`Submission ${result.outcome}; reconcile this exact hash before any new build`);
           state.pending.status = 'SUBMITTED'; save(statePath, state);
           save(journalPath, { ...state.pending, acknowledgedAt: new Date().toISOString() });
