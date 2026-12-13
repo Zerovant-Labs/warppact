@@ -50,6 +50,10 @@ services:
       NETWORK: ${NETWORK:-preprod}
       WARPPACT_GENESIS_HASH: ${WARPPACT_GENESIS_HASH:-}
       WARPPACT_PROVIDER_PROFILE: ${WARPPACT_PROVIDER_PROFILE:-koios-preprod}
+      WARPPACT_BLOCKFROST_URL: ${WARPPACT_BLOCKFROST_URL:-}
+      WARPPACT_KOIOS_URL: ${WARPPACT_KOIOS_URL:-}
+      WARPPACT_OGMIOS_URL: ${WARPPACT_OGMIOS_URL:-}
+      WARPPACT_KUPO_URL: ${WARPPACT_KUPO_URL:-}
       WARPPACT_OBSERVER_PORT: "8091"
       WARPPACT_OBSERVER_HOST: "0.0.0.0"
       WARPPACT_OBSERVER_MODE: read-only
@@ -66,6 +70,7 @@ services:
       - provider_api_key
     volumes:
       - ../../:/app:ro
+      - api_data:/var/lib/warppact-api
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=32m,uid=1000,gid=1000
     networks:
@@ -100,6 +105,7 @@ services:
       WARPPACT_GENESIS_HASH: ${WARPPACT_GENESIS_HASH:-}
       WARPPACT_API_PORT: "8082"
       WARPPACT_API_HOST: "0.0.0.0"
+      WARPPACT_API_SQLITE_PATH: /var/lib/warppact-api/api.sqlite
       WARPPACT_DB_HOST: postgres
       WARPPACT_DB_PORT: "5432"
       WARPPACT_DB_NAME: warppact_v2
@@ -112,6 +118,7 @@ services:
       - api_hmac_key
     volumes:
       - ../../:/app:ro
+      - api_data:/var/lib/warppact-api
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=32m,uid=1000,gid=1000
     networks:
@@ -150,6 +157,11 @@ services:
       WARPPACT_GATEWAY_HOST: "0.0.0.0"
       WARPPACT_API_URL: http://api:8082
       WARPPACT_OBSERVER_URL: http://observer:8091
+      WARPPACT_PROVIDER_PROFILE: ${WARPPACT_PROVIDER_PROFILE:-koios-preprod}
+      WARPPACT_BLOCKFROST_URL: ${WARPPACT_BLOCKFROST_URL:-}
+      WARPPACT_KOIOS_URL: ${WARPPACT_KOIOS_URL:-}
+      WARPPACT_OGMIOS_URL: ${WARPPACT_OGMIOS_URL:-}
+      WARPPACT_KUPO_URL: ${WARPPACT_KUPO_URL:-}
       WARPPACT_MIN_CONFIRM_BLOCKS: ${WARPPACT_MIN_CONFIRM_BLOCKS:-3}
       WARPPACT_DELEGATE_KEY_FILE: /run/secrets/delegate_keystore
       WARPPACT_SEALING_KEY_FILE: /run/secrets/gateway_sealing_key
@@ -161,6 +173,7 @@ services:
       - provider_api_key
     volumes:
       - ../../:/app:ro
+      - api_data:/var/lib/warppact-api
       - gateway_sqlite:/var/lib/warppact-gateway
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=32m,uid=1000,gid=1000
@@ -202,6 +215,7 @@ services:
       - merchant_hmac_key
     volumes:
       - ../../:/app:ro
+      - api_data:/var/lib/warppact-api
       - merchant_data:/var/lib/warppact-merchant
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=32m,uid=1000,gid=1000
@@ -242,6 +256,7 @@ services:
       WARPPACT_OBSERVER_URL: http://observer:8091
     volumes:
       - ../../:/app:ro
+      - api_data:/var/lib/warppact-api
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=32m,uid=1000,gid=1000
     networks:
@@ -307,5 +322,6 @@ networks:
 
 volumes:
   pg_data:
+  api_data:
   gateway_sqlite:
   merchant_data:

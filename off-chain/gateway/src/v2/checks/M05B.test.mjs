@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -703,6 +703,85 @@ test('C-V2-06: main.ts CLI entrypoint loads secret files, serves /health, reject
   await new Promise((r) => setTimeout(r, 80));
   assert.equal(shutdownSignal, 'SIGTERM');
   await sigRuntime.close();
+
+  const cliDir = makeTempDir(t, 'wp-m05b-cli-');
+  const cliSealFile = join(cliDir, 'gateway_sealing_key.txt');
+  const cliHmacFile = join(cliDir, 'api_hmac_key.txt');
+  writeFileSync(cliSealFile, '78'.repeat(32), 'utf8');
+  writeFileSync(cliHmacFile, '9a'.repeat(32), 'utf8');
+
+  const cliMainPath = join(GATEWAY_V2_DIR, 'main.ts');
+  const child = spawn(process.execPath, [cliMainPath], {
+    cwd: REPO_ROOT,
+    env: {
+      ...process.env,
+      NETWORK: 'preprod',
+      WARPPACT_PROVIDER_PROFILE: 'koios-preprod',
+      WARPPACT_GATEWAY_PORT: '0',
+      WARPPACT_GATEWAY_HOST: '127.0.0.1',
+      WARPPACT_SEALING_KEY_FILE: cliSealFile,
+      WARPPACT_AUTH_HMAC_FILE: cliHmacFile,
+      WARPPACT_SQLITE_DIR: join(cliDir, 'vaults'),
+      WARPPACT_API_SQLITE_PATH: join(cliDir, 'organization.sqlite'),
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let cliStdout = '';
+  let cliStderr = '';
+  child.stdout.on('data', (chunk) => {
+    cliStdout += String(chunk);
+  });
+  child.stderr.on('data', (chunk) => {
+    cliStderr += String(chunk);
+  });
+  try {
+    const boot = await new Promise((resolveBoot, rejectBoot) => {
+      const timer = setTimeout(
+        () => rejectBoot(new Error(`gateway main.ts boot timeout; stderr=${cliStderr}`)),
+        10_000
+      );
+      const poll = () => {
+        const line = cliStdout
+          .split(/\r?\n/)
+          .find((l) => l.trim().startsWith('{'));
+        if (line) {
+          clearTimeout(timer);
+          resolveBoot(JSON.parse(line));
+          return;
+        }
+        if (child.exitCode !== null) {
+          clearTimeout(timer);
+          rejectBoot(new Error(`gateway main.ts exited early (${child.exitCode}): ${cliStderr}`));
+          return;
+        }
+        setTimeout(poll, 40);
+      };
+      poll();
+    });
+    assert.equal(boot.service, 'warppact-gateway');
+    assert.equal(boot.network, 'preprod');
+    assert.ok(typeof boot.origin === 'string' && boot.origin.startsWith('http://127.0.0.1:'));
+
+    const cliHealthRes = await fetch(`${boot.origin}/health`);
+    assert.equal(cliHealthRes.status, 200);
+    const cliHealthJson = await cliHealthRes.json();
+    assert.equal(cliHealthJson.ok, true);
+    assert.equal(cliHealthJson.ready, true);
+  } finally {
+    if (child.exitCode === null) {
+      await new Promise((resolveExit) => {
+        const killTimer = setTimeout(() => {
+          child.kill('SIGKILL');
+          resolveExit();
+        }, 3000);
+        child.once('exit', () => {
+          clearTimeout(killTimer);
+          resolveExit();
+        });
+        child.kill('SIGTERM');
+      });
+    }
+  }
 });
 
 test('C-BIZ-12: M08B select pagination, credential rotation verb preservation, revocation, and status suspension', async (t) => {

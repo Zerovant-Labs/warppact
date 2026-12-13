@@ -786,6 +786,17 @@ test('C-FIX-02 / C-FIX-05 / C-FIX-06 / C-FIX-08 / C-GAP-10 / C-WP-08 / C-INV-16:
   const notFound = await fetch(`${webHandle.origin}/v2/bogus`);
   assert.equal(notFound.status, 404);
 
+  const emptyOvHtml = await (await fetch(`${webHandle.origin}/v2/overview`)).text();
+  assert.equal(emptyOvHtml.includes('wp-v2-unobserved-banner'), true);
+  assert.equal(emptyOvHtml.includes('wp-v2-confirmed-banner'), false);
+
+  const rewRedir = await fetch(`${webHandle.origin}/v2/rewards`, { redirect: 'manual' });
+  assert.equal(rewRedir.status, 302);
+  assert.equal(rewRedir.headers.get('location'), '/v2/campaigns');
+  const recRedir = await fetch(`${webHandle.origin}/v2/recovery`, { redirect: 'manual' });
+  assert.equal(recRedir.status, 302);
+  assert.equal(recRedir.headers.get('location'), '/v2/vaults');
+
   const cssRes = await fetch(`${webHandle.origin}/v2/assets/styles.css`);
   assert.equal(cssRes.status, 200);
   const jsRes = await fetch(`${webHandle.origin}/v2/assets/app.js`);
@@ -953,6 +964,7 @@ test('C-FIX-02 / C-FIX-05 / C-FIX-06 / C-FIX-08 / C-GAP-10 / C-WP-08 / C-INV-16:
 
   const healthAfterGwOff = await (await fetch(`${webHandle.origin}/health`)).json();
   assert.equal(healthAfterGwOff.ok, true);
+  assert.equal(healthAfterGwOff.ready, false);
   assert.equal(healthAfterGwOff.upstreams.gateway.reachable, false);
 
   const gwCallWhenOff = await fetch(

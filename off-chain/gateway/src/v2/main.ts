@@ -1,7 +1,7 @@
 // V2 Gateway live wiring and CLI entrypoint matching deploy/v2/compose.yaml.
 import { createHash, randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Engine, Organization, Policy, Point, Read, Scope } from '@warppact/contracts-v2';
 import {
@@ -10,17 +10,26 @@ import {
   policy as defaultM04BPolicy,
 } from '../../../../on-chain/lib/v2/policy/index.ts';
 import {
+  DEFAULT_KOIOS_PREPROD_URL,
+  DEMETER_BLOCKFROST_PREPROD_URL,
+  PREPROD_ERA_PROFILE,
   PREPROD_GENESIS_HASH,
+  PREPROD_GENESIS_PARAMS,
+  ProviderV2Error,
   createDualObserverProvider,
+  createKoiosV2Adapter,
   createPreprodProviderRuntime,
   createProviderReadiness,
   type DualObserverConfig,
   type PreprodProviderProfileConfig,
   type ProviderAdapter,
+  type ProviderNetwork,
 } from '../../../engine/src/v2/provider/index.ts';
+import { createLiveSettlementEngine } from '../../../engine/src/v2/settlement/index.ts';
 import {
   OrgError,
   createOrganizationPort,
+  createSqlitePgDriver,
   deriveAgentScope,
   listVaults,
   type DbAdapter,
@@ -382,7 +391,7 @@ export function createM08BOrgPorts(options: M08BOrgPortsOptions): M08BOrgPorts {
 }
 
 export type GatewayEnvConfig = {
-  readonly network: string;
+  readonly network: ProviderNetwork;
   readonly genesisHash: string;
   readonly port: number;
   readonly host: string;
@@ -390,12 +399,36 @@ export type GatewayEnvConfig = {
   readonly observerUrl: string;
   readonly minConfirmBlocks: number;
   readonly sqliteDir: string;
+  readonly apiSqlitePath: string | null;
   readonly delegateKeyFile: string | null;
   readonly sealingKeyFile: string | null;
   readonly providerKeyFile: string | null;
+  readonly authHmacFile: string | null;
+  readonly providerProfile: string;
+  readonly koiosUrl: string | null;
+  readonly blockfrostUrl: string | null;
+  readonly ogmiosUrl: string | null;
+  readonly kupoUrl: string | null;
+  readonly allowedHosts: readonly string[];
+  readonly allowEphemeralSealingKey: boolean;
 };
 
+function resolveGatewayGenesisHash(raw: string | undefined, network: ProviderNetwork): string {
+  const trimmed = (raw ?? '').trim().toLowerCase();
+  if (!trimmed || trimmed === '0'.repeat(64)) {
+    return network === 'preprod' ? PREPROD_GENESIS_HASH : '11'.repeat(32);
+  }
+  if (!/^[a-f0-9]{64}$/.test(trimmed)) {
+    throw new GatewayFailure('INVALID', null, false);
+  }
+  return trimmed;
+}
+
 export function parseGatewayEnvConfig(env: NodeJS.ProcessEnv = process.env): GatewayEnvConfig {
+  const netRaw = (env.NETWORK ?? 'preprod').trim().toLowerCase();
+  if (netRaw !== 'preprod' && netRaw !== 'devnet') {
+    throw new GatewayFailure('INVALID', null, false);
+  }
   const portRaw = env.WARPPACT_GATEWAY_PORT ?? '8083';
   const port = Number(portRaw);
   if (!Number.isSafeInteger(port) || port < 0 || port > 65535) {
@@ -406,18 +439,31 @@ export function parseGatewayEnvConfig(env: NodeJS.ProcessEnv = process.env): Gat
   if (!Number.isSafeInteger(minConfirmBlocks) || minConfirmBlocks < 1) {
     throw new GatewayFailure('INVALID', null, false);
   }
+  const allowedHosts = (env.WARPPACT_ALLOWED_HOSTS ?? '')
+    .split(',')
+    .map((h) => h.trim())
+    .filter(Boolean);
   return {
-    network: env.NETWORK ?? 'preprod',
-    genesisHash: env.WARPPACT_GENESIS_HASH || PREPROD_GENESIS_HASH,
+    network: netRaw,
+    genesisHash: resolveGatewayGenesisHash(env.WARPPACT_GENESIS_HASH, netRaw),
     port,
-    host: env.WARPPACT_GATEWAY_HOST ?? '127.0.0.1',
-    apiUrl: env.WARPPACT_API_URL ?? 'http://127.0.0.1:8082',
-    observerUrl: env.WARPPACT_OBSERVER_URL ?? 'http://127.0.0.1:8091',
+    host: env.WARPPACT_GATEWAY_HOST?.trim() || '127.0.0.1',
+    apiUrl: env.WARPPACT_API_URL?.trim() || 'http://127.0.0.1:8082',
+    observerUrl: env.WARPPACT_OBSERVER_URL?.trim() || 'http://127.0.0.1:8091',
     minConfirmBlocks,
-    sqliteDir: env.WARPPACT_SQLITE_DIR ?? './data/gateway-vaults',
-    delegateKeyFile: env.WARPPACT_DELEGATE_KEY_FILE ?? null,
-    sealingKeyFile: env.WARPPACT_SEALING_KEY_FILE ?? null,
-    providerKeyFile: env.WARPPACT_PROVIDER_KEY_FILE ?? null,
+    sqliteDir: env.WARPPACT_SQLITE_DIR?.trim() || './data/gateway-vaults',
+    apiSqlitePath: env.WARPPACT_API_SQLITE_PATH?.trim() || null,
+    delegateKeyFile: env.WARPPACT_DELEGATE_KEY_FILE?.trim() || null,
+    sealingKeyFile: env.WARPPACT_SEALING_KEY_FILE?.trim() || null,
+    providerKeyFile: env.WARPPACT_PROVIDER_KEY_FILE?.trim() || null,
+    authHmacFile: env.WARPPACT_AUTH_HMAC_FILE?.trim() || null,
+    providerProfile: env.WARPPACT_PROVIDER_PROFILE?.trim() || 'koios-preprod',
+    koiosUrl: env.WARPPACT_KOIOS_URL?.trim() || null,
+    blockfrostUrl: env.WARPPACT_BLOCKFROST_URL?.trim() || null,
+    ogmiosUrl: env.WARPPACT_OGMIOS_URL?.trim() || null,
+    kupoUrl: env.WARPPACT_KUPO_URL?.trim() || null,
+    allowedHosts,
+    allowEphemeralSealingKey: env.WARPPACT_ALLOW_EPHEMERAL_SEALING_KEY === 'true',
   };
 }
 
@@ -530,6 +576,202 @@ export async function startGatewayMain(options: GatewayLiveRuntimeOptions): Prom
   };
 }
 
+export async function startGatewayCli(options: {
+  readonly env?: NodeJS.ProcessEnv;
+  readonly onSignalShutdown?: (signal: string) => void;
+} = {}): Promise<GatewayRuntimeV2 & { readonly config: GatewayEnvConfig }> {
+  const env = options.env ?? process.env;
+  const cfg = parseGatewayEnvConfig(env);
+  mkdirSync(cfg.sqliteDir, { recursive: true });
+
+  const sealingKey = cfg.sealingKeyFile
+    ? deriveSealingKeyFromSecret(loadSecretFile(cfg.sealingKeyFile))
+    : cfg.allowEphemeralSealingKey
+      ? randomBytes(32)
+      : (() => {
+          throw new GatewayFailure('AUTH', null, false);
+        })();
+
+  const orgMaterial = cfg.authHmacFile
+    ? Buffer.from(loadSecretFile(cfg.authHmacFile), 'utf8')
+    : sealingKey;
+  const pepper = new Uint8Array(
+    createHash('sha256').update(orgMaterial).update(':gateway-credential-pepper-v2').digest()
+  );
+  const cursorKey = new Uint8Array(
+    createHash('sha256').update(orgMaterial).update(':gateway-cursor-key-v2').digest()
+  );
+
+  const orgDb = createSqlitePgDriver({
+    path: cfg.apiSqlitePath ?? join(cfg.sqliteDir, 'organization.sqlite'),
+  });
+  const orgPorts = createM08BOrgPorts({
+    db: orgDb,
+    pepper,
+    cursorKey,
+    requireProvisionedCredential: true,
+  });
+
+  let providerKey: string | undefined = env.BLOCKFROST_PROJECT_ID?.trim() || undefined;
+  if (!providerKey && cfg.providerKeyFile) {
+    providerKey = loadSecretFile(cfg.providerKeyFile);
+  }
+
+  let engine: Engine;
+  let independentObserver: Pick<Engine, 'read' | 'observe'> | null = null;
+  let readinessCheck: () => Promise<{ readonly ready: boolean; readonly reason?: string }>;
+
+  if (cfg.network === 'preprod') {
+    const hasOgmiosKupo = Boolean(cfg.ogmiosUrl && cfg.kupoUrl);
+    const hasBlockfrost = Boolean(
+      providerKey && (cfg.providerProfile.includes('blockfrost') || cfg.blockfrostUrl)
+    );
+    const hasDualSource = hasOgmiosKupo || hasBlockfrost;
+
+    if (hasDualSource) {
+      const profileCfg: PreprodProviderProfileConfig = {
+        koios: {
+          baseUrl: cfg.koiosUrl ?? DEFAULT_KOIOS_PREPROD_URL,
+          bearerToken: cfg.providerProfile === 'koios-preprod' ? providerKey : undefined,
+        },
+        ...(hasBlockfrost
+          ? {
+              blockfrost: {
+                baseUrl: cfg.blockfrostUrl ?? DEMETER_BLOCKFROST_PREPROD_URL,
+                projectId: providerKey,
+              },
+            }
+          : {}),
+        ...(hasOgmiosKupo
+          ? {
+              ogmiosKupo: {
+                ogmiosUrl: cfg.ogmiosUrl!,
+                kupoUrl: cfg.kupoUrl!,
+              },
+            }
+          : {}),
+        minConfirmations: String(cfg.minConfirmBlocks),
+      };
+      const runtime = createPreprodProviderRuntime(profileCfg);
+      const settlement = createLiveSettlementEngine({
+        network: 'preprod',
+        genesisHash: cfg.genesisHash,
+        genesis: PREPROD_GENESIS_PARAMS,
+        era: PREPROD_ERA_PROFILE,
+        provider: runtime.primary,
+        dual: runtime.dual,
+      });
+      engine = settlement.engine;
+      const obsPort = attachObserverPorts(
+        runtime.dual,
+        runtime.readiness,
+        (s) => engine.read(s),
+        () => BigInt(Date.now())
+      );
+      independentObserver = obsPort.independentObserver;
+      readinessCheck = obsPort.readinessCheck;
+    } else {
+      const koiosAdapter = createKoiosV2Adapter({
+        name: 'koios-preprod',
+        role: 'observer',
+        network: 'preprod',
+        baseUrl: cfg.koiosUrl ?? DEFAULT_KOIOS_PREPROD_URL,
+        bearerToken: cfg.providerProfile === 'koios-preprod' ? providerKey : undefined,
+        genesisHash: PREPROD_GENESIS_HASH,
+        genesis: PREPROD_GENESIS_PARAMS,
+        era: PREPROD_ERA_PROFILE,
+      });
+      const settlement = createLiveSettlementEngine({
+        network: 'preprod',
+        genesisHash: cfg.genesisHash,
+        genesis: PREPROD_GENESIS_PARAMS,
+        era: PREPROD_ERA_PROFILE,
+        provider: koiosAdapter,
+      });
+      engine = settlement.engine;
+      readinessCheck = async () => ({
+        ready: true,
+        reason: 'SINGLE_OBSERVER_READ_ONLY',
+      });
+    }
+  } else {
+    const devnetUnavailable = () => {
+      throw new GatewayFailure('UNKNOWN', null, true);
+    };
+    engine = {
+      async read() {
+        return devnetUnavailable();
+      },
+      async build() {
+        return devnetUnavailable();
+      },
+      async submit() {
+        return devnetUnavailable();
+      },
+      async observe() {
+        return devnetUnavailable();
+      },
+    };
+    readinessCheck = async () => ({
+      ready: true,
+      reason: 'DEVNET_PROVIDER_UNCONFIGURED',
+    });
+  }
+
+  const allowedHosts = Array.from(
+    new Set([
+      '127.0.0.1',
+      'localhost',
+      'gateway',
+      ...(cfg.port > 0 ? [`127.0.0.1:${cfg.port}`, `localhost:${cfg.port}`, `gateway:${cfg.port}`] : []),
+      ...cfg.allowedHosts,
+    ])
+  );
+
+  let runtime: GatewayRuntimeV2;
+  try {
+    runtime = await startGatewayMain({
+      env,
+      sealingKey,
+      engine,
+      organization: orgPorts.organization,
+      independentObserver,
+      readinessCheck,
+      http: {
+        auth: orgPorts.callerAuth,
+        vaultDirectory: orgPorts.vaultDirectory,
+        allowedHosts,
+      },
+      onSignalShutdown: options.onSignalShutdown,
+    });
+  } catch (err) {
+    try {
+      (orgDb as { raw?: { close(): void } }).raw?.close();
+    } catch {
+      // Ignore close error on cleanup.
+    }
+    throw err;
+  }
+
+  const closeRuntime = runtime.close.bind(runtime);
+  return {
+    gateway: runtime.gateway,
+    http: runtime.http,
+    config: cfg,
+    async close() {
+      try {
+        await closeRuntime();
+      } finally {
+        try {
+          (orgDb as { raw?: { close(): void } }).raw?.close();
+        } catch {
+          // Ignore close error on cleanup.
+        }
+      }
+    },
+  };
+}
+
 function isMainEntrypoint(): boolean {
   const entry = process.argv[1];
   if (!entry) return false;
@@ -537,11 +779,27 @@ function isMainEntrypoint(): boolean {
 }
 
 if (isMainEntrypoint()) {
-  try {
-    parseGatewayEnvConfig(process.env);
-    throw new GatewayFailure('INVALID', null, false);
-  } catch (err) {
-    process.stderr.write(`${JSON.stringify(redactSecrets(err))}\n`);
-    process.exitCode = 1;
-  }
+  startGatewayCli({
+    onSignalShutdown: () => {
+      process.exitCode = 0;
+    },
+  })
+    .then((handle) => {
+      process.stdout.write(
+        `${JSON.stringify({
+          service: 'warppact-gateway',
+          network: handle.config.network,
+          genesisHash: handle.config.genesisHash,
+          origin: handle.http.url,
+        })}\n`
+      );
+    })
+    .catch((err: unknown) => {
+      const code =
+        err instanceof GatewayFailure || err instanceof ProviderV2Error || err instanceof OrgError
+          ? err.code
+          : 'UNKNOWN';
+      process.stderr.write(`${JSON.stringify({ error: { code } })}\n`);
+      process.exitCode = 1;
+    });
 }

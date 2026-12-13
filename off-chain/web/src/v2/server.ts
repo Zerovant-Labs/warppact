@@ -540,7 +540,7 @@ export async function createWebConsoleServerV2(options: WebServerV2Options = {})
         version: '2',
         network,
         genesis,
-        ready: status === 200,
+        ready: allConfiguredUp,
         schemaVersion: '2.0.0',
         upstreams: {
           api: apiHealth,
@@ -795,6 +795,22 @@ export async function createWebConsoleServerV2(options: WebServerV2Options = {})
       }
 
       throw new HttpApiFailure('ABSENT', false);
+    }
+
+    if (method === 'GET' && path === '/v2/rewards') {
+      res.statusCode = 302;
+      res.setHeader('location', '/v2/campaigns');
+      res.setHeader('cache-control', 'no-store');
+      res.end();
+      return;
+    }
+
+    if (method === 'GET' && path === '/v2/recovery') {
+      res.statusCode = 302;
+      res.setHeader('location', '/v2/vaults');
+      res.setHeader('cache-control', 'no-store');
+      res.end();
+      return;
     }
 
     const route = parseRouteV2(path, url.search);

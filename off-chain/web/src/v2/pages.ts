@@ -170,7 +170,12 @@ function renderConfidenceBanner(ctx: PageContext): string {
   if (ctx.confidence === 'pending') {
     return `<div class="notice warn" id="wp-v2-pending-banner"><p class="notice-title">Tentative readback (pending)</p><p>Showing last confirmed ledger balances separately from tentative unconfirmed operations. Pending transactions are never labeled confirmed.</p></div>`;
   }
-  return `<div class="notice ok" id="wp-v2-confirmed-banner"><p class="notice-title">Confirmed ledger state</p><p>Point: slot ${escapeHtml(ctx.point?.slot ?? '0')}, block <code class="hash">${escapeHtml(ctx.point?.block ?? '0'.repeat(64))}</code>.</p></div>`;
+  const slot = ctx.point?.slot ?? '0';
+  const block = ctx.point?.block ?? '0'.repeat(64);
+  if (!ctx.state && slot === '0' && block === '0'.repeat(64)) {
+    return `<div class="notice warn" id="wp-v2-unobserved-banner"><p class="notice-title">Ledger state unobserved</p><p>No vault loaded yet. Connect or select a vault to query confirmed ledger state.</p></div>`;
+  }
+  return `<div class="notice ok" id="wp-v2-confirmed-banner"><p class="notice-title">Confirmed ledger state</p><p>Point: slot ${escapeHtml(slot)}, block <code class="hash">${escapeHtml(block)}</code>.</p></div>`;
 }
 
 function renderPendingZone(ctx: PageContext): string {

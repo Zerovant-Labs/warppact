@@ -95,3 +95,12 @@ Base `500250c0c98eeadfa4e7738f21cf6adf53ebbd1c` | Integrated octopus merge `d858
 - `v2/claude-fixes` (`4ca1925`, `v2/core <= 16384 B` with shared `v2/guard`, `v2/governance <= 16384 B` + budget validation fix, `npm run build` + `@warppact/sdk/v2` export): `aiken check` `1080/1080` (`0` err/`0` warn), `npm run build` + `npm run build:v2` `exit 0` (`5` entrypoints), `M03B`+`M04B`+`M06B`+`M12-prep`+`M12B`+`SDK` `27/27 pass`, `M05B`+`M07B`+`M13B` `19/19 pass`, `gitleaks` `0` new leaks, `STEALTH_CLEAN` | `PASS`.
 - Note for Preprod/Yaci S1: `blueprint/v2/registry.json` hashes updated (`v2/core`, `v2/guard`, `v2/governance`); `v2/guard` requires one-time network script publish + stake credential registration (`buildDeployScriptTx`, `buildRegisterGuardTx`) before first `Create` or `Configure`.
 - Lead disposition: Ready for batched Yaci DevKit `S1`/`S2`, partner Phase 2 Preprod `L3` on updated hashes, and final `M14B` (`W10`).
+
+## Partner PR #88 merge and host readiness fixes (2026-12-13T11:40Z)
+
+- `PR #88` (`ops/v2-l3-host`, `af7aafa`): merged into `v2/integration` (`planning/v2/evidence/l3-host/**`, isolated Preprod key-wallet funding `e4a92d7b7b81d8b7c18db8d06aea62390f9d9c0837338b97add164c1823cf0cc` depth 4 verified across 11 UTxOs + 12 audited public-hash `.gitleaksignore` fingerprints + 6 legacy/test fixture fingerprints).
+- Lead host-diagnostic fixes:
+  - `off-chain/gateway/src/v2/main.ts`: implemented `startGatewayCli` and wired `isMainEntrypoint()` so `node off-chain/gateway/src/v2/main.ts` boots and serves `/health` cleanly instead of throwing `INVALID`.
+  - `off-chain/web/src/v2/server.ts` & `pages.ts`: fixed `/health` `ready: allConfiguredUp` accuracy when upstreams are down, added `#wp-v2-unobserved-banner` for unloaded `slot 0` state, and added 302 redirects `/v2/rewards -> /v2/campaigns` and `/v2/recovery -> /v2/vaults`.
+  - `deploy/v2/compose.yaml`: added persistent `api_data` SQLite volume (`WARPPACT_API_SQLITE_PATH`) and provider profile/URL passthrough for `observer` and `gateway`.
+- Verification after final edit: `aiken build` `0` err/`0` warn, `npm run build` & `npm run build:v2` `exit 0` (`5` entrypoints), `M13B`+`M03B`+`M06B`+`M12B` `16/16 pass`, `M05B`+`M13-web-prep`+`M13B` `22/22 pass` (incl. live `gateway/src/v2/main.ts` subprocess boot + `SIGTERM` and Playwright Chromium headless E2E), `docker compose -f deploy/v2/compose.yaml config --quiet` `exit 0`, `check.mjs M00B` `exit 0`, `gitleaks git` (`origin/main..HEAD`, `53` commits) `0` leaks, `STEALTH_CLEAN` | `PASS`.
