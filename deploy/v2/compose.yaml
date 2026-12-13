@@ -31,6 +31,21 @@ services:
       retries: 5
       start_period: 10s
 
+  init-volumes:
+    image: node:22.22.0-alpine@sha256:e4bf2a82ad0a4037d28035ae71529873c069b13eb0455466ae0bc13363826e34
+    user: "0:0"
+    restart: "no"
+    command:
+      [
+        "sh",
+        "-c",
+        "mkdir -p /var/lib/warppact-api /var/lib/warppact-gateway/vaults /var/lib/warppact-merchant && chown -R 1000:1000 /var/lib/warppact-api /var/lib/warppact-gateway /var/lib/warppact-merchant && chmod 0700 /var/lib/warppact-api /var/lib/warppact-gateway /var/lib/warppact-gateway/vaults /var/lib/warppact-merchant",
+      ]
+    volumes:
+      - api_data:/var/lib/warppact-api
+      - gateway_sqlite:/var/lib/warppact-gateway
+      - merchant_data:/var/lib/warppact-merchant
+
   observer:
     image: node:22.22.0-alpine@sha256:e4bf2a82ad0a4037d28035ae71529873c069b13eb0455466ae0bc13363826e34
     user: "1000:1000"
@@ -43,6 +58,7 @@ services:
     working_dir: /app
     command: ["node", "off-chain/engine/src/v2/observer-main.ts"]
     environment:
+      NODE_OPTIONS: "--import=/app/deploy/v2/workspace-loader.mjs"
       NETWORK: ${NETWORK:-preprod}
       WARPPACT_GENESIS_HASH: ${WARPPACT_GENESIS_HASH:-}
       WARPPACT_PROVIDER_PROFILE: ${WARPPACT_PROVIDER_PROFILE:-blockfrost-koios}
@@ -95,6 +111,7 @@ services:
     ports:
       - "127.0.0.1:${WARPPACT_API_PORT:-8082}:8082"
     environment:
+      NODE_OPTIONS: "--import=/app/deploy/v2/workspace-loader.mjs"
       NETWORK: ${NETWORK:-preprod}
       WARPPACT_GENESIS_HASH: ${WARPPACT_GENESIS_HASH:-}
       WARPPACT_API_PORT: "8082"
@@ -119,6 +136,8 @@ services:
       - db_internal
       - app_net
     depends_on:
+      init-volumes:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       observer:
@@ -144,6 +163,7 @@ services:
     ports:
       - "127.0.0.1:${WARPPACT_GATEWAY_PORT:-8083}:8083"
     environment:
+      NODE_OPTIONS: "--import=/app/deploy/v2/workspace-loader.mjs"
       NETWORK: ${NETWORK:-preprod}
       WARPPACT_GENESIS_HASH: ${WARPPACT_GENESIS_HASH:-}
       WARPPACT_GATEWAY_PORT: "8083"
@@ -176,6 +196,8 @@ services:
     networks:
       - app_net
     depends_on:
+      init-volumes:
+        condition: service_completed_successfully
       api:
         condition: service_healthy
     healthcheck:
@@ -199,6 +221,7 @@ services:
     ports:
       - "127.0.0.1:${WARPPACT_MERCHANT_PORT:-8084}:8084"
     environment:
+      NODE_OPTIONS: "--import=/app/deploy/v2/workspace-loader.mjs"
       NETWORK: ${NETWORK:-preprod}
       WARPPACT_GENESIS_HASH: ${WARPPACT_GENESIS_HASH:-}
       WARPPACT_MERCHANT_PORT: "8084"
@@ -221,6 +244,8 @@ services:
     networks:
       - app_net
     depends_on:
+      init-volumes:
+        condition: service_completed_successfully
       observer:
         condition: service_healthy
     healthcheck:
@@ -244,6 +269,7 @@ services:
     ports:
       - "127.0.0.1:${WARPPACT_WEB_PORT:-8080}:8080"
     environment:
+      NODE_OPTIONS: "--import=/app/deploy/v2/workspace-loader.mjs"
       NETWORK: ${NETWORK:-preprod}
       WARPPACT_GENESIS_HASH: ${WARPPACT_GENESIS_HASH:-}
       WARPPACT_WEB_PORT: "8080"

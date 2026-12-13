@@ -1028,8 +1028,11 @@ test('C-GAP-21 / C-INV-16: deploy/v2 compose stack, pinned digests, healthchecks
   for (const svc of ['postgres:', 'observer:', 'api:', 'gateway:', 'merchant:', 'web:', 'site:']) {
     assert.equal(compose.includes(svc), true, `Missing service ${svc}`);
   }
-  const digestCount = (compose.match(/@sha256:[a-f0-9]{64}/g) ?? []).length;
-  assert.equal(digestCount, 7);
+  const imageLines = compose.match(/^\s*image:\s*.+$/gm) ?? [];
+  assert.ok(imageLines.length >= 7);
+  for (const line of imageLines) {
+    assert.match(line, /@sha256:[a-f0-9]{64}/, `Unpinned image line: ${line}`);
+  }
   const healthCount = (compose.match(/healthcheck:/g) ?? []).length;
   assert.equal(healthCount, 7);
   assert.match(compose, /WARPPACT_OBSERVER_MODE:\s*read-only/);

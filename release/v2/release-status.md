@@ -19,7 +19,7 @@
 | Live Preprod USDM payment | `NOT_RUN` | Remains `NOT_RUN` (no verified Preprod USDM faucet in workspace) | `NOT_RUN` |
 | Hosted `x402` facilitator | `NOT_RUN` / `x402Available: false` | Remains `INCOMPLETE` (`x402Available: false` without `WARPPACT_FACILITATOR_URL`; direct ADA confirmed) | `INCOMPLETE` |
 | Batched Yaci `S1`/`S2` & `L4` final | Unverified | `S1` (`M03..M07`) and `S2` (`M09..M12`) passed on local Yaci devnet (`verification/v2/devnet/*-report.json`, `ok: true`); `M14B.test.mjs` `5/5`; independent clean-clone `L4` `NOT_RUN` | `PARTIAL` |
-| Compose stack & console UI | Unverified | Compose `config --quiet` passes; Docker daemon unavailable on verification host (`BLOCKED`); 5 V2 services `/health` 200 and 26/26 UI routes with 0 console errors as local processes (`verification/v2/deployment/`) | `PARTIAL` |
+| Compose stack & console UI | Unverified | All 7 Compose services (`postgres`, `observer`, `api`, `gateway`, `merchant`, `web`, `site`) reached `healthy`, passed `/health?strict=1`, restart persistence (`api`, `gateway`, `merchant`), and Playwright `6/6` site + `16/16` web routes (`verification/v2/deployment/compose-health.json`); external `OP-01..05` and live `x402`/USDM remain open | `PASS` |
 | External `OP-01..OP-05` interviews | `NOT_RUN` | Remains `NOT_RUN` (`0` external interviews, `0` pilots); cost observations documented honestly | `NOT_RUN` |
 
 ---

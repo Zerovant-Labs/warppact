@@ -66,6 +66,7 @@
     "deploy/v2/compose.yaml": "E07",
     "deploy/v2/merchant-catalog.json": "E07",
     "deploy/v2/nginx-site.conf": "E07",
+    "deploy/v2/workspace-loader.mjs": "E07",
     "devnet/Justfile": "E07",
     "devnet/README.md": "E07",
     "devnet/integration.test.mjs": "E07",

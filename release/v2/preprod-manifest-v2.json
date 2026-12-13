@@ -1,7 +1,8 @@
 {
   "version": "2.0.0",
   "status": "PREPROD_CORE_GATEWAY_PAYROLL_VERIFIED",
-  "sha": "PENDING_M14B_SEAL_MERGE",
+  "sha": "SEALED_ON_MAIN_RELEASE",
+  "verifiedIntegrationSha": "ba6811cf6c6fa72af70e7886769e654724618a70",
   "network": "preprod",
   "genesis": "162d29c4e1cf6b8a84f2d692e67a3ac6bc7851bc3e6e4afe64d15778bed8bd86",
   "toolchain": {
@@ -76,11 +77,10 @@
   ],
   "evidenceRoot": "release/v2/preprod-evidence-v2.json",
   "pendingVerification": [
-    "verification/v2/final",
     "Preprod live USDM settlement (NOT_RUN)",
     "Preprod hosted x402 facilitator script-payer settlement (INCOMPLETE)",
-    "Docker Compose 7-container live boot",
+    "Preprod live v2/rewards and v2/governance transactions (NOT_RUN; verified on Yaci devnet S2)",
     "External OP-01..OP-05 interviews (NOT_RUN)",
-    "Final Lead M14B acceptance seal SHA"
+    "Independent clean-clone L4 replay (NOT_RUN)"
   ]
 }
