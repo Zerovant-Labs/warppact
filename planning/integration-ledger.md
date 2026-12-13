@@ -3530,6 +3530,93 @@ Current event provider decision: **DEC-PROVIDER-FINAL** supersedes DEC-PROVIDER-
 }
 ```
 
+```json
+{
+  "id": "FU-E04-PROVIDER-HEALTH-TIMEOUT",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "RESOLVED",
+  "recordedAtUTC": "2026-12-13T05:04:53Z",
+  "supersedes": "OPEN disposition recorded at 2026-12-12T15:36:29.616292+00:00",
+  "candidateReviewed": "15b614c3478c6ee9a43939b6d1fa7a4e444f582d",
+  "pr": "https://github.com/Zerovant-Labs/warppact/pull/77",
+  "fix": "2092a103b47020cb1c3adc079927ab8a7790aa27",
+  "head": "f9a22f84aefef91c5cae5808050876a9d4d5d5bd",
+  "merge": "e3bff4d3174b950cee89bb561982af6414efae55",
+  "headAndMergeTree": "c5c9d66e89b199e4472cf06cc5131254759d65d6",
+  "review": "GitHub records an approval on the exact PR head.",
+  "ci": {
+    "run": "https://github.com/Zerovant-Labs/warppact/actions/runs/49012560451",
+    "classify": "SUCCESS",
+    "fast": "SUCCESS",
+    "strict": "SUCCESS",
+    "ci-required": "SUCCESS"
+  },
+  "evidence": "PR #77 is ancestral to the reviewed candidate. The gateway and E04 verification paths match the merge. E04-T02 covers the 5.5-second delayed provider response, cache expiry, provider refusal, network mismatch, and signer readiness.",
+  "scope": "Gateway readiness allows 12 seconds and can use a last-good provider response up to 60 seconds old during a timeout. The published V1 health response is unchanged. Patched Preprod replay is NOT_RUN. The historical G5 record remains pinned to 1ea5aa620c4048169d9c6748f3ed72a4206b48a1.",
+  "tracking": "The ledger follow-up identifies no separate GitHub issue. PR #77 is the public code-resolution reference.",
+  "leadDecision": "Technical lead approved closure on 2026-12-13 based on merged PR #77."
+}
+```
+
+```json
+{
+  "id": "DEC-G8-E01-SUPPLEMENT-DEFER",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "DEFERRED",
+  "recordedAtUTC": "2026-12-13T05:04:53Z",
+  "candidateReviewed": "15b614c3478c6ee9a43939b6d1fa7a4e444f582d",
+  "branch": "feat/e01-smart-accounts",
+  "commits": [
+    "7de6c11e6e3c13da17d08d54f6021a5d0d149360",
+    "2c9601f7651f1d207e36d4b4cf000c46e8c5334e",
+    "95fcf8c201ab8dc6921763c9a965fc4f55405936"
+  ],
+  "paths": [
+    "planning/progress/E01.md",
+    "verification/E01/G1-VALIDATOR-EVIDENCE.md"
+  ],
+  "reason": "The reviewed candidate includes G1 via PR #39 at 39c71a0e03a38d669cfbbccabef911621b7ac6dd. The validator, blueprint, executable E01 evidence, and E07-T03/E07-R suites already supply the release evidence.",
+  "decision": "Retain the branch history and defer the supplementary Markdown from V0.1. Any later documentation PR can clarify the first Set versus subsequent ceiling bounds, record the exact Set redeemer check added in d24c6daff51ad818ed1cf2be5c0cb3a5ab333a99, and distinguish inclusive and exclusive Pay expiry bounds.",
+  "leadDecision": "Technical lead approved deferral on 2026-12-13.",
+  "scope": "The supplementary docs remain deferred. G8 verification and exact-head merge authorization are still pending."
+}
+```
+
+```json
+{
+  "id": "DEC-G8-CONDITIONAL-PARTIAL-RELEASE",
+  "revision": "WP-PLAN-R2",
+  "owner": "lead",
+  "state": "RECORDED",
+  "decisionDateUTC": "2026-12-13",
+  "candidateReviewed": "15b614c3478c6ee9a43939b6d1fa7a4e444f582d",
+  "candidateTree": "6c026e00bb976a16e1ec257477c9bc869a57760d",
+  "leadDecision": "CONDITIONAL_PARTIAL_RELEASE_DIRECTION_APPROVED",
+  "G8": "BLOCKED",
+  "G9": "NOT_READY",
+  "mergeAuthorization": "PENDING_EXACT_RELEASE_HEAD",
+  "externalCI": {
+    "source": "GitHub Actions API verified directly by the release coordinator on 2026-12-13",
+    "url": "https://github.com/Zerovant-Labs/warppact/actions/runs/49017663358/attempts/2",
+    "strictDetail": "Consecutive strict build and devnet acceptance step executed and succeeded.",
+    "run": 49017663358,
+    "attempt": 2,
+    "classify": "SUCCESS",
+    "fast": "SUCCESS",
+    "strict": "SUCCESS",
+    "ci-required": "SUCCESS"
+  },
+  "acceptanceScope": {
+    "P0-07": "INCOMPLETE. Direct ADA fallback demonstrated. No x402 compliance claim.",
+    "P0-09": "PARTIAL. Live read-only console and pairing demonstrated. Full owner lifecycle remains unqualified.",
+    "environmentLimits": "Retain all original acceptance criteria, environment-specific limitations and existing NOT_RUN results."
+  },
+  "outstanding": "Independent public fresh-clone verification, local Yaci strict and E07 evidence, full and production dependency advisory reviews with runtime disposition, checked Preprod deployment and read-only startup, and final lead approval against the qualified release head. Apply D11 if the candidate changes. Final main clean-clone verification is a separate G9 gate."
+}
+```
+
 ## Handoff conditions
 
 The final candidate is identified by its pushed foundation branch head and PR. Final test logs/digests for that exact commit must be attached to the PR after clean-checkout verification. No commit embeds its own SHA. Artifact manifest shared/v1/manifest-v1.json covers V1 sources, fixtures and both dependency locks. Independently verify manifest contents and file-byte hashes before accepting. The blueprint/warppact-v1.json applied-script/descriptor handoff belongs to E01 at G1 and does not exist at F0.
