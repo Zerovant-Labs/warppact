@@ -136,6 +136,7 @@ export type {
 
 export {
   createPayrollAllocateBuilder,
+  createPayrollLiveTreasuryDeps,
   createPayrollS2DevnetPlan,
   createPayrollTreasuryAdapter,
   verifyTreasuryAllocationTarget,
