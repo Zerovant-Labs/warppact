@@ -1,10 +1,13 @@
 import { lock as parseLock } from '../../shared/v2/index.ts';
-import type { Action, Draft, Lock, Read } from '../../shared/v2/index.ts';
+import type { Action, Draft, Lock, Read, Scope, Witness } from '../../shared/v2/index.ts';
+import type { BuiltSettlementResult, SettlementEngine } from '../engine/src/v2/settlement/index.ts';
 import { authorizeMember } from '../org/src/base/index.ts';
 import type { DbAdapter, DbSession, PageResult, TenantScope } from '../org/src/base/index.ts';
 import {
   cancelAllocation,
   confirmAllocation,
+  createLiveTreasuryExecutionDeps,
+  createSettlementAllocateBuilder,
   exportTreasuryReportCsv,
   exportTreasuryReportJson,
   generateTreasuryReport,
@@ -13,13 +16,16 @@ import {
   listAllocations,
   reconcileTreasuryState,
   requestAllocation,
+  submitAllocationWithEngine,
   verifyInternalNetZero,
 } from '../org/src/treasury/index.ts';
 import type {
   AllocateBuilder,
   AllocationIntentRecord,
   InternalNetAuditReport,
+  LiveTreasuryExecutionDepsOptions,
   ReconcileTreasuryReport,
+  SettlementAllocateContext,
   TreasuryExecutionDeps,
   TreasuryFinancialReport,
   TreasuryReportQuery,
@@ -175,8 +181,13 @@ export type PayrollAllocateDraftPlan = {
     readonly expectedStateVersion?: string;
     readonly verifyCose?: CoseVerifier;
   };
-  readonly mode: 'CreateLock' | 'CoreAllocateCreateLock';
+  readonly mode: 'CreateLock' | 'CoreAllocateCreateLock' | 'SettlementAllocate';
   readonly fundingUtxos?: ReadonlyArray<MeshUtxoLike | string>;
+  readonly settlementAllocate?: {
+    readonly engine: Pick<SettlementEngine, 'buildAction'>;
+    readonly scope: Scope;
+    readonly context: SettlementAllocateContext;
+  };
   readonly coreAllocate?: {
     readonly coreScriptCode?: string;
     readonly coreReferenceScript?: ReferenceScriptSpec;
@@ -297,13 +308,20 @@ export function createPayrollAllocateBuilder(options: {
   readonly guard?: ConsentConflictGuard;
 }): AllocateBuilder & {
   getBuiltDraftByBodyHash(bodyHash: string): BuiltPayrollDraft | undefined;
+  getBuiltSettlementByBodyHash(bodyHash: string): BuiltSettlementResult | undefined;
 } {
   const builtByBodyHash = new Map<string, BuiltPayrollDraft>();
+  const builtSettlementByBodyHash = new Map<string, BuiltSettlementResult>();
+  const approvedConsentByKey = new Map<string, string>();
   const guard = options.guard ?? new ConsentConflictGuard();
 
   return {
     getBuiltDraftByBodyHash(bodyHash: string): BuiltPayrollDraft | undefined {
       return builtByBodyHash.get(bodyHash.toLowerCase());
+    },
+
+    getBuiltSettlementByBodyHash(bodyHash: string): BuiltSettlementResult | undefined {
+      return builtSettlementByBodyHash.get(bodyHash.toLowerCase());
     },
 
     async buildAllocate(
@@ -324,15 +342,38 @@ export function createPayrollAllocateBuilder(options: {
         action,
       });
       if (plan.consent) {
-        await guard.approveFunding({
-          lock: plan.lock,
-          network: plan.consent.network,
-          consent: plan.consent.consent,
-          proof: plan.consent.proof,
-          nowMs: plan.consent.nowMs,
-          expectedStateVersion: plan.consent.expectedStateVersion ?? read.state.version,
-          verifyCose: plan.consent.verifyCose,
+        const stateVer = plan.consent.expectedStateVersion ?? read.state.version;
+        const consentPayload = plan.consent.consent as { nonce?: string } | null;
+        const consentNonce = consentPayload && typeof consentPayload.nonce === 'string' ? consentPayload.nonce : null;
+        const approvalKey = `${plan.lock.id}:${stateVer}:${plan.consent.network}`;
+        if (!consentNonce || approvedConsentByKey.get(approvalKey) !== consentNonce) {
+          const verified = await guard.approveFunding({
+            lock: plan.lock,
+            network: plan.consent.network,
+            consent: plan.consent.consent,
+            proof: plan.consent.proof,
+            nowMs: plan.consent.nowMs,
+            expectedStateVersion: stateVer,
+            verifyCose: plan.consent.verifyCose,
+          });
+          approvedConsentByKey.set(approvalKey, verified.nonce);
+        }
+      }
+
+      if (plan.mode === 'SettlementAllocate') {
+        const sa = plan.settlementAllocate;
+        if (!sa) {
+          failPayroll('INVALID', 'MISSING_SETTLEMENT_ALLOCATE_INPUTS', 'settlementAllocate inputs required for SettlementAllocate');
+        }
+        const settlementBuilder = createSettlementAllocateBuilder({
+          engine: sa.engine,
+          scope: sa.scope,
+          resolveBuildContext: () => sa.context,
+          onBuilt: (res) => {
+            builtSettlementByBodyHash.set(res.draft.bodyHash.toLowerCase(), res);
+          },
         });
+        return await settlementBuilder.buildAllocate(read, action, childAccount);
       }
 
       let built: BuiltPayrollDraft;
@@ -547,16 +588,39 @@ async function insertJournalLegIdempotentInTx(
   );
 }
 
+export function createPayrollLiveTreasuryDeps(
+  options: LiveTreasuryExecutionDepsOptions & { readonly payrollAllocateBuilder?: AllocateBuilder },
+) {
+  return createLiveTreasuryExecutionDeps({
+    ...options,
+    allocateBuilder: options.allocateBuilder ?? options.payrollAllocateBuilder,
+  });
+}
+
 export function createPayrollTreasuryAdapter(options: {
   readonly db: DbAdapter;
   readonly consentGuard?: ConsentConflictGuard;
   readonly service?: TreasuryService;
+  readonly liveDeps?: LiveTreasuryExecutionDepsOptions & { readonly payrollAllocateBuilder?: AllocateBuilder };
+  readonly deps?: TreasuryExecutionDeps;
+  readonly clock?: () => bigint;
 }) {
   const { db } = options;
   const guard = options.consentGuard ?? new ConsentConflictGuard();
+  const liveBundle = options.liveDeps ? createPayrollLiveTreasuryDeps(options.liveDeps) : null;
+  const baseDeps: TreasuryExecutionDeps = {
+    ...(liveBundle ? liveBundle.deps : {}),
+    ...(options.deps ?? {}),
+    ...(options.clock ? { clock: options.clock } : {}),
+  };
+  if (options.service && Object.keys(baseDeps).length > 0) {
+    options.service.setExecutionDeps(baseDeps);
+  }
 
   return {
     service: options.service ?? null,
+    deps: baseDeps,
+    settlement: liveBundle ? liveBundle.settlement : null,
 
     async reserveAuthorizedSchedule(input: {
       readonly tenant: TenantScope;
@@ -611,14 +675,22 @@ export function createPayrollTreasuryAdapter(options: {
         if (existingBefore.record.idempotencyKey !== idempotencyKey) {
           failPayroll('CONFLICT', 'DUPLICATE_LOCK_ID', `Lock ${lock.id} already exists under another idempotencyKey`);
         }
-        const avail = await getAvailableTreasury(
-          db,
-          input.tenant,
-          input.actorUserId,
-          parentAccount ?? account,
-          lock.asset,
-          input.allocation?.deps ?? {},
-        );
+        const avail =
+          options.service && !input.allocation?.deps
+            ? await options.service.getAvailableTreasury(
+                input.tenant,
+                input.actorUserId,
+                parentAccount ?? account,
+                lock.asset,
+              )
+            : await getAvailableTreasury(
+                db,
+                input.tenant,
+                input.actorUserId,
+                parentAccount ?? account,
+                lock.asset,
+                input.allocation?.deps ?? baseDeps,
+              );
         return {
           created: false,
           schedule: existingBefore.record,
@@ -647,36 +719,53 @@ export function createPayrollTreasuryAdapter(options: {
 
       if (parentAccount) {
         const allocQ = requiredAllocateQuantityForLock(lock);
-        allocResult = await requestAllocation(
-          db,
-          input.tenant,
-          input.actorUserId,
-          parentAccount,
-          {
-            idempotencyKey,
-            child: account,
-            targetAddress: input.script.lockAddressHex,
-            datumHash: lockDatumHash(lock),
-            asset: lock.asset,
-            q: allocQ,
-            ...(input.allocation?.sourceRef ? { ref: input.allocation.sourceRef } : {}),
-            ...(input.allocation?.departmentId ? { departmentId: input.allocation.departmentId } : {}),
-            ...(input.allocation?.poolId ? { poolId: input.allocation.poolId } : {}),
-            ...(input.allocation?.expectedTreasuryVersion
-              ? { expectedTreasuryVersion: input.allocation.expectedTreasuryVersion }
-              : {}),
-          },
-          input.allocation?.deps ?? {},
-        );
+        const allocInput = {
+          idempotencyKey,
+          child: account,
+          targetAddress: input.script.lockAddressHex,
+          datumHash: lockDatumHash(lock),
+          asset: lock.asset,
+          q: allocQ,
+          ...(input.allocation?.sourceRef ? { ref: input.allocation.sourceRef } : {}),
+          ...(input.allocation?.departmentId ? { departmentId: input.allocation.departmentId } : {}),
+          ...(input.allocation?.poolId ? { poolId: input.allocation.poolId } : {}),
+          ...(input.allocation?.expectedTreasuryVersion
+            ? { expectedTreasuryVersion: input.allocation.expectedTreasuryVersion }
+            : {}),
+        };
+        allocResult =
+          options.service && !input.allocation?.deps
+            ? await options.service.requestAllocation(
+                input.tenant,
+                input.actorUserId,
+                parentAccount,
+                allocInput,
+              )
+            : await requestAllocation(
+                db,
+                input.tenant,
+                input.actorUserId,
+                parentAccount,
+                allocInput,
+                input.allocation?.deps ?? baseDeps,
+              );
       } else {
-        const avail = await getAvailableTreasury(
-          db,
-          input.tenant,
-          input.actorUserId,
-          account,
-          lock.asset,
-          input.allocation?.deps ?? {},
-        );
+        const avail =
+          options.service && !input.allocation?.deps
+            ? await options.service.getAvailableTreasury(
+                input.tenant,
+                input.actorUserId,
+                account,
+                lock.asset,
+              )
+            : await getAvailableTreasury(
+                db,
+                input.tenant,
+                input.actorUserId,
+                account,
+                lock.asset,
+                input.allocation?.deps ?? baseDeps,
+              );
         const requiredAssetQ = BigInt(requiredAllocateQuantityForLock(lock));
         if (requiredAssetQ > BigInt(avail.availableUnallocated)) {
           failPayroll(
@@ -686,14 +775,22 @@ export function createPayrollTreasuryAdapter(options: {
           );
         }
         if (lock.asset.policy !== '' && input.reserveFundedByAccount !== false) {
-          const adaAvail = await getAvailableTreasury(
-            db,
-            input.tenant,
-            input.actorUserId,
-            account,
-            ADA_ASSET,
-            input.allocation?.deps ?? {},
-          );
+          const adaAvail =
+            options.service && !input.allocation?.deps
+              ? await options.service.getAvailableTreasury(
+                  input.tenant,
+                  input.actorUserId,
+                  account,
+                  ADA_ASSET,
+                )
+              : await getAvailableTreasury(
+                  db,
+                  input.tenant,
+                  input.actorUserId,
+                  account,
+                  ADA_ASSET,
+                  input.allocation?.deps ?? baseDeps,
+                );
           if (BigInt(lock.reserve) > BigInt(adaAvail.availableUnallocated)) {
             failPayroll(
               'POLICY',
@@ -741,14 +838,22 @@ export function createPayrollTreasuryAdapter(options: {
         await writePayrollMetadataCasInTx(tx, input.tenant, lock.id, null, schedule);
       });
 
-      const availAfter = await getAvailableTreasury(
-        db,
-        input.tenant,
-        input.actorUserId,
-        parentAccount ?? account,
-        lock.asset,
-        input.allocation?.deps ?? {},
-      );
+      const availAfter =
+        options.service && !input.allocation?.deps
+          ? await options.service.getAvailableTreasury(
+              input.tenant,
+              input.actorUserId,
+              parentAccount ?? account,
+              lock.asset,
+            )
+          : await getAvailableTreasury(
+              db,
+              input.tenant,
+              input.actorUserId,
+              parentAccount ?? account,
+              lock.asset,
+              input.allocation?.deps ?? baseDeps,
+            );
       return {
         created: true,
         schedule,
@@ -756,6 +861,77 @@ export function createPayrollTreasuryAdapter(options: {
         availableBefore: allocResult ? allocResult.availableBefore : availAfter.availableUnallocated,
         availableAfter: allocResult ? allocResult.availableAfter : availAfter.availableUnallocated,
       };
+    },
+
+    async submitAuthorizedAllocation(input: {
+      readonly tenant: TenantScope;
+      readonly actorUserId: string;
+      readonly lockId: string;
+      readonly witness: Witness;
+      readonly deps?: TreasuryExecutionDeps;
+      readonly nowMs?: string;
+    }): Promise<{
+      readonly allocation: AllocationIntentRecord;
+      readonly schedule: PayrollScheduleRecord;
+    }> {
+      const lockId = assertHex64(input.lockId, 'lockId');
+      await authorizeMember(db, input.tenant, input.actorUserId, 'vault:write_metadata');
+
+      const metaBefore = await db.withTenantTx(input.tenant, async (tx) => {
+        const meta = await readPayrollMetadataInTx(tx, input.tenant, lockId);
+        if (!meta) {
+          failPayroll('ABSENT', 'PAYROLL_NOT_FOUND', `Payroll schedule ${lockId} not found`);
+        }
+        return meta;
+      });
+
+      const rec = metaBefore.record;
+      if (!rec.parentAccount || !rec.allocationId) {
+        failPayroll('INVALID', 'NO_PARENT_ALLOCATION', `Payroll schedule ${lockId} has no parent allocation`);
+      }
+
+      const resolvedDeps = input.deps ?? baseDeps;
+      const alloc =
+        options.service && !input.deps
+          ? await options.service.submitAllocation(
+              input.tenant,
+              input.actorUserId,
+              rec.parentAccount,
+              rec.idempotencyKey,
+              input.witness,
+            )
+          : await submitAllocationWithEngine(
+              db,
+              input.tenant,
+              input.actorUserId,
+              rec.parentAccount,
+              rec.idempotencyKey,
+              input.witness,
+              resolvedDeps,
+            );
+
+      if (rec.status !== 'reserved' || alloc.status !== 'submitted') {
+        return { allocation: alloc, schedule: rec };
+      }
+
+      const nowStr = input.nowMs ?? String(Date.now());
+      let updated!: PayrollScheduleRecord;
+      await db.withTenantTx(input.tenant, async (txSession) => {
+        const fresh = await readPayrollMetadataInTx(txSession, input.tenant, lockId);
+        if (!fresh) {
+          failPayroll('ABSENT', 'PAYROLL_NOT_FOUND', `Payroll schedule ${lockId} disappeared`);
+        }
+        updated = {
+          ...fresh.record,
+          status: 'submitted',
+          lastTx: alloc.tx,
+          updatedAtMs: nowStr,
+          version: String(fresh.version + 1n),
+        };
+        await writePayrollMetadataCasInTx(txSession, input.tenant, lockId, fresh.version, updated);
+      });
+
+      return { allocation: alloc, schedule: updated };
     },
 
     async cancelUnfundedReservation(input: {
@@ -789,14 +965,23 @@ export function createPayrollTreasuryAdapter(options: {
       }
 
       if (rec.parentAccount && rec.allocationId) {
-        await cancelAllocation(
-          db,
-          input.tenant,
-          input.actorUserId,
-          rec.parentAccount,
-          rec.idempotencyKey,
-          {},
-        );
+        if (options.service) {
+          await options.service.cancelAllocation(
+            input.tenant,
+            input.actorUserId,
+            rec.parentAccount,
+            rec.idempotencyKey,
+          );
+        } else {
+          await cancelAllocation(
+            db,
+            input.tenant,
+            input.actorUserId,
+            rec.parentAccount,
+            rec.idempotencyKey,
+            {},
+          );
+        }
       }
 
       const updated: PayrollScheduleRecord = {
@@ -818,6 +1003,7 @@ export function createPayrollTreasuryAdapter(options: {
       readonly txHash: string;
       readonly outputIndex: number;
       readonly block: string;
+      readonly deps?: TreasuryExecutionDeps;
       readonly nowMs?: string;
     }): Promise<PayrollScheduleRecord> {
       const lockId = assertHex64(input.lockId, 'lockId');
@@ -850,7 +1036,7 @@ export function createPayrollTreasuryAdapter(options: {
 
       if (current.parentAccount && current.allocationId) {
         const allocQ = requiredAllocateQuantityForLock(current.lock);
-        await confirmAllocation(db, input.tenant, input.actorUserId, current.parentAccount, {
+        const confirmPayload = {
           child: current.account,
           asset: current.lock.asset,
           q: allocQ,
@@ -858,7 +1044,24 @@ export function createPayrollTreasuryAdapter(options: {
           outputIndex: String(input.outputIndex),
           block,
           idempotencyKey: current.idempotencyKey,
-        });
+        };
+        if (options.service && !input.deps) {
+          await options.service.confirmAllocation(
+            input.tenant,
+            input.actorUserId,
+            current.parentAccount,
+            confirmPayload,
+          );
+        } else {
+          await confirmAllocation(
+            db,
+            input.tenant,
+            input.actorUserId,
+            current.parentAccount,
+            confirmPayload,
+            input.deps ?? baseDeps,
+          );
+        }
       }
 
       const nowStr = input.nowMs ?? String(Date.now());
@@ -1403,14 +1606,21 @@ export function createPayrollTreasuryAdapter(options: {
         }
       }
 
-      const treasuryAccounting = await getVaultTreasuryAccounting(
-        db,
-        input.tenant,
-        input.actorUserId,
-        account,
-        input.deps ?? {},
-      );
-      const internalNetZero = await verifyInternalNetZero(db, input.tenant, input.actorUserId);
+      const isChildPayrollAccount = Boolean(parentAccount && parentAccount !== account);
+      const treasuryAccounting =
+        options.service && !input.deps && !isChildPayrollAccount
+          ? await options.service.getVaultAccounting(input.tenant, input.actorUserId, account)
+          : await getVaultTreasuryAccounting(
+              db,
+              input.tenant,
+              input.actorUserId,
+              account,
+              isChildPayrollAccount ? {} : (input.deps ?? baseDeps),
+            );
+      const internalNetZero =
+        options.service && !input.deps
+          ? await options.service.verifyInternalNetZero(input.tenant, input.actorUserId)
+          : await verifyInternalNetZero(db, input.tenant, input.actorUserId);
 
       const mismatches: string[] = [];
       if (!internalNetZero.balanced) {
@@ -1483,13 +1693,16 @@ export function createPayrollTreasuryAdapter(options: {
       readonly allocations: PageResult<Record<string, unknown>>;
     }> {
       const targetAccount = assertHex56(input.parentAccount ?? input.account, 'account');
-      const stateReconciliation = await reconcileTreasuryState(
-        db,
-        input.tenant,
-        input.actorUserId,
-        targetAccount,
-        input.deps ?? {},
-      );
+      const useService = Boolean(options.service && !input.deps);
+      const stateReconciliation = useService
+        ? await options.service!.reconcileTreasury(input.tenant, input.actorUserId, targetAccount)
+        : await reconcileTreasuryState(
+            db,
+            input.tenant,
+            input.actorUserId,
+            targetAccount,
+            input.deps ?? baseDeps,
+          );
       const payrollReconciliation = await this.reconcileWithTreasury({
         tenant: input.tenant,
         actorUserId: input.actorUserId,
@@ -1497,19 +1710,24 @@ export function createPayrollTreasuryAdapter(options: {
         parentAccount: input.parentAccount,
         deps: input.deps,
       });
-      const report = await generateTreasuryReport(
-        db,
-        input.tenant,
-        input.actorUserId,
-        input.reportQuery ?? {},
-      );
-      const allocations = await listAllocations(
-        db,
-        input.tenant,
-        input.actorUserId,
-        input.cursorKey ?? new Uint8Array(32),
-        { account: targetAccount },
-      );
+      const report = useService
+        ? await options.service!.generateReport(input.tenant, input.actorUserId, input.reportQuery ?? {})
+        : await generateTreasuryReport(
+            db,
+            input.tenant,
+            input.actorUserId,
+            input.reportQuery ?? {},
+            input.deps ?? baseDeps,
+          );
+      const allocations = useService
+        ? await options.service!.listAllocations(input.tenant, input.actorUserId, { account: targetAccount })
+        : await listAllocations(
+            db,
+            input.tenant,
+            input.actorUserId,
+            input.cursorKey ?? new Uint8Array(32),
+            { account: targetAccount },
+          );
       return {
         stateReconciliation,
         payrollReconciliation,
