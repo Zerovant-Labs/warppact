@@ -696,6 +696,25 @@ test('owner activity: one-time pairing, strict cookie, own account only, no agen
   assert.deepEqual(accounts.map(a=>schemas.descriptor.parse(a).accountId),[accountId]);
   const page=schemas.activity.parse((await call(`/owner/v1/activity/${accountId}`,session)).body);
   assert.equal(page.items.length,1);
+  const op=page.items[0].opId;
+  const path=`/owner/v1/receipts/${encodeURIComponent(accountId)}/${op}`;
+  assert.equal((await call(path,{auth:false})).status,401);
+  assert.equal((await call(path)).status,401,'agent credential alone is not an owner session');
+  assert.equal((await call(`/owner/v1/receipts/${otherAccount}/${op}`,session)).status,403);
+  assert.equal((await call(path+'?cursor=1',session)).status,400);
+  assert.equal((await call(`/owner/v1/receipts/${accountId}/bad`,session)).status,400);
+  let result=await call(path,session);
+  for(let n=0;n<40&&result.status===409;n++){
+    assert.equal(result.body.code,'NOT_CONFIRMED');
+    await new Promise(resolve=>setTimeout(resolve,100));
+    result=await call(path,session);
+  }
+  assert.equal(result.status,200);
+  assert.equal(result.headers['cache-control'],'no-store');
+  const receipt=await verifyReceipt(result.body);
+  assert.equal(receipt.accountId,accountId);
+  assert.equal(receipt.opId,op);
+  assert.deepEqual(receipt,(await call(`${root}/operations/${op}/receipt`)).body);
   assert.equal((await call(`/owner/v1/activity/${otherAccount}`,session)).status,403);
   assert.equal((await call(`/owner/v1/activity/${accountId}?cursor=x`,session)).status,400);
   assert.equal((await call('/owner/v1/accounts',{auth:false})).status,401);

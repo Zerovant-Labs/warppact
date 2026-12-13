@@ -3,7 +3,7 @@
 Owner console for WarpPact accounts. Owner E06, WP-PLAN-R2. Native semantic HTML and TypeScript, bundled with esbuild.
 
 - `index.html`, `src/styles.css`: page shell and styles. Assets are served from `/assets/`.
-- `src/main.ts`: browser production entry. Accounts and owner actions come from the E02 owner service, activity from the E04 gateway. If a service is down or its provider is not ready, its views fail closed and no balance is shown. Receipts need an agent credential, which the console never has, so receipt detail says it is unavailable.
+- `src/main.ts`: browser production entry. Accounts and owner actions come from the E02 owner service, activity from the E04 gateway. If a service is down or its provider is not ready, its views fail closed and no balance is shown. Receipt detail uses the same read-only gateway pairing as activity. It checks account, operation and resource integrity without an agent credential.
 - `src/app.ts`: shell, routing, multiwallet switcher/roster (`Add wallet` / `Wallets (N)`), vault overview strip, CIP-30 wallet dialog and route views. Takes injected V1 ports.
 - `src/routes.ts`: `/`, `/accounts/new`, `/accounts/:id`, `/accounts/:id/policy`, `/accounts/:id/activity`, `/connect-agent`.
 - `src/owner.ts`, `src/policy.ts`, `src/activity.ts`: wallet discovery, multiwallet card ownership badges and 1-click switching, account/policy utilization meters (`<progress>` without inline styles), activity and receipt views.

@@ -3,7 +3,8 @@
 // still needs the owner's CIP-30 signature, which never passes through this process.
 import {randomBytes,randomInt} from 'node:crypto';
 import {ContractError,schemas} from '@warppact/v1';
-import type {ActivityPage,Network,OwnerActivityPort} from '@warppact/v1';
+import {storedReceipt} from './operations.js';
+import type {ActivityPage,GatewayPort,Network,OwnerActivityPort} from '@warppact/v1';
 import {keyedHash} from './auth.js';
 import {refuse} from './reconcile.js';
 import type {Store} from './store.js';
@@ -60,7 +61,7 @@ export function createOwnerActivity(options:{
       });
     },
     /** Resolves the session cookie to a view that can reach only its own account. */
-    session(cookieHeader:unknown):OwnerActivityPort {
+    session(cookieHeader:unknown):OwnerActivityPort & Pick<GatewayPort,'getReceipt'> {
       const values=typeof cookieHeader==='string'?cookieHeader.split(';').map(part=>part.trim()).filter(part=>part.startsWith(SESSION_COOKIE+'=')):[];
       if(values.length!==1)throw unauthenticated();
       const row=store.get('SELECT account_id FROM owner_sessions WHERE mac=? AND expires_ms>?',
@@ -70,6 +71,15 @@ export function createOwnerActivity(options:{
       return {
         async accounts(){
           return store.all('SELECT descriptor FROM accounts WHERE account_id=?',allowed).map(r=>schemas.descriptor.parse(JSON.parse(r.descriptor)));
+        },
+        async getReceipt(accountId,opId){
+          if(accountId!==allowed)throw refuse('SCOPE_DENIED');
+          const operation=store.get('SELECT * FROM operations WHERE account_id=? AND op_id=?',allowed,opId);
+          if(!operation)throw refuse('NOT_FOUND');
+          // A historical receipt can survive rollback. Never present it as current payment proof.
+          if(operation.phase!=='confirmed'&&operation.delivery!=='disputed')
+            throw refuse('NOT_CONFIRMED',opId,operation.open===1);
+          return storedReceipt(store,network,operation);
         },
         async activity(accountId,cursor){
           if(accountId!==allowed)throw refuse('SCOPE_DENIED');

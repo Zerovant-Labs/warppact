@@ -21,6 +21,18 @@ const ACCOUNT=/^(preprod|devnet):[0-9a-f]{56}\.5750$/;
 const REFUSALS:readonly ErrorCode[]=['INVALID_INPUT','POLICY_DENIED','STALE_STATE','NOT_CONFIRMED','MIN_OUTPUT','COST_LIMIT','NETWORK_MISMATCH','SIGN_DENIED','IDEMPOTENCY_CONFLICT'];
 const RETRYABLE:readonly ErrorCode[]=['PROVIDER_UNAVAILABLE','COMMERCE_UNAVAILABLE','BUSY'];
 
+// Both callers must select the operation within their own authorization scope first.
+export function storedReceipt(store:Store,network:Network,row:Row) {
+  const {op_id:opId,account_id:accountId}=row;
+  const receipt=store.get('SELECT * FROM receipts WHERE op_id=?',opId);
+  if(!receipt)throw refuse('NOT_CONFIRMED',opId,row.open===1);
+  const delivery=store.get('SELECT * FROM deliveries WHERE op_id=?',opId);
+  return verifyReceipt({opId,accountId,network,stateRef:row.input_ref,txId:row.tx_id,outputIndex:receipt.output_index,
+    amount:row.amount,asset:'lovelace',payTo:row.pay_to,point:{slot:receipt.slot,blockHash:receipt.block_hash},depth:receipt.depth,
+    delivery:row.delivery,resourceId:row.purchase_id===null?null:'report-v1',resourceHash:delivery?.resource_hash??null,
+    resource:delivery?{mediaType:delivery.media_type,bodyBase64:delivery.body_base64}:null});
+}
+
 export function createGateway(options:GatewayOptions) {
   const {store,wallet,commerce,network}=options,directMerchant=options.directMerchant??null;
   // Startup recovery assumes no other process is part-way through signing against this database.
@@ -182,13 +194,7 @@ export function createGateway(options:GatewayOptions) {
     async getOperation(accountId,opId){return operationView(owned(principal,accountId,opId));},
     async getReceipt(accountId,opId){
       const row=owned(principal,accountId,opId);
-      const receipt=store.get('SELECT * FROM receipts WHERE op_id=?',opId);
-      if(!receipt)throw refuse('NOT_CONFIRMED',opId,row.open===1);
-      const delivery=store.get('SELECT * FROM deliveries WHERE op_id=?',opId);
-      return verifyReceipt({opId,accountId,network,stateRef:row.input_ref,txId:row.tx_id,outputIndex:receipt.output_index,
-        amount:row.amount,asset:'lovelace',payTo:row.pay_to,point:{slot:receipt.slot,blockHash:receipt.block_hash},depth:receipt.depth,
-        delivery:row.delivery,resourceId:row.purchase_id===null?null:'report-v1',resourceHash:delivery?.resource_hash??null,
-        resource:delivery?{mediaType:delivery.media_type,bodyBase64:delivery.body_base64}:null});
+      return storedReceipt(store,network,row);
     },
   });
 

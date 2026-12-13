@@ -215,6 +215,8 @@ test('stale_and_pending: views never present unconfirmed state as effective',asy
   const pending=await open(route,{fixture:'pending'});
   await pending.page.waitForSelector('.notice:has-text("Pending confirmation")');
   assert.match(await pending.page.innerText('main'),/not effective until confirmed/);
+  assert.doesNotMatch(await pending.page.innerText('main'),/values below are the last confirmed state/i);
+  if(route.endsWith('/policy'))assert.equal(await pending.page.innerText('#wp-policy-status'),'Pending confirmation');
   await pending.close();
  }
  const {page,close}=await open(`/accounts/${ENC}/activity`,{fixture:'pending'});
@@ -265,7 +267,7 @@ test('activity_receipt: payment and delivery are separate, paging and verified r
 test('rollback_timeout: disputed delivery and pending receipt states',async()=>{
  const rollback=await open(`/accounts/${ENC}/activity?op=${OP}`,{fixture:'rollback'});
  await rollback.page.waitForSelector('.notice:has-text("Payment disputed")');
- assert.match(await rollback.page.locator('#wp-activity > li').first().innerText(),/Needs reconciliation[\s\S]*Delivered, payment disputed[\s\S]*RECONCILE_REQUIRED/);
+ assert.match(await rollback.page.locator('#wp-activity > li').first().innerText(),/Needs reconciliation[\s\S]*Payment disputed[\s\S]*RECONCILE_REQUIRED/);
  assert.doesNotMatch(await rollback.page.innerText('main'),/resource delivered \(authorized fallback/);
  await rollback.close();
  const timeout=await open(`/accounts/${ENC}/activity?op=${OP}`,{fixture:'timeout'});

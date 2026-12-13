@@ -39,7 +39,7 @@ Any other amount or destination is a plain payment with `delivery: none`. The me
 
 ## Owner activity (read-only)
 
-The operator registers a public descriptor and runs `pair`. The console sends the code to `POST /owner/v1/session` (`{"code":"…"}`, exact `Origin`) and gets a 15-minute `HttpOnly; SameSite=Strict` cookie and `{accountId, expiresAtMs}`. Then `GET /owner/v1/accounts` and `GET /owner/v1/activity/{accountId}?cursor=`. It cannot sign or administer anything.
+The operator registers a public descriptor and runs `pair`. The console sends the code to `POST /owner/v1/session` (`{"code":"…"}`, exact `Origin`) and gets a 15-minute `HttpOnly; SameSite=Strict` cookie and `{accountId, expiresAtMs}`. Then `GET /owner/v1/accounts` and `GET /owner/v1/activity/{accountId}?cursor=`. The same session can read `GET /owner/v1/receipts/{accountId}/{opId}`, including delivered resource bytes. Give the pairing code only to the intended owner. It cannot sign or administer anything.
 
 ## Operator commands
 

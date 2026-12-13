@@ -299,6 +299,11 @@ test('owner_journey: create, grant, agent payment in activity, revoke and recove
  await page.waitForSelector(`#wp-activity [data-op="${op.opId}"]`);
  assert.match(await text(`[data-op="${op.opId}"]`),/Confirmed/);
  assert.ok((await text(`[data-op="${op.opId}"]`)).includes(last.txId));
+ await page.locator(`[data-op="${op.opId}"]`).getByRole('link',{name:'View receipt'}).click();
+ await page.waitForSelector('#wp-receipt-amount');
+ assert.equal(await text('#wp-receipt-amount'),'2.000000 ADA 2000000 lovelace');
+ assert.ok((await text('section.receipt')).includes(last.txId));
+ assert.equal(await text('#wp-receipt-delivery'),'No resource delivery');
  await page.click('.tabs a:text("Policy")');await page.waitForSelector('#wp-spent');
  assert.match(await text('#wp-spent'),/2\.000000 ADA/);
 

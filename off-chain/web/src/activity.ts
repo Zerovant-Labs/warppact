@@ -8,7 +8,7 @@ export const PHASE_LABEL:Record<Phase,string>={
  reconciliation_required:'Needs reconciliation',
 };
 export const DELIVERY_LABEL:Record<Delivery,string>={
- none:'No resource delivery',waiting:'Waiting for delivery',delivered:'Delivered',disputed:'Delivered, payment disputed',
+ none:'No resource delivery',waiting:'Waiting for delivery',delivered:'Delivered',disputed:'Payment disputed',
 };
 const PHASE_TONE:Partial<Record<Phase,string>>={confirmed:'ok',rejected:'error',failed:'error',reconciliation_required:'warn',pending:'warn',submitted:'warn',authorized:'warn'};
 
@@ -43,9 +43,9 @@ export async function receiptView(input:Receipt):Promise<HTMLElement> {
  const section=h('section',{'aria-labelledby':'wp-receipt',class:'receipt'});
  section.append(h('h2',{id:'wp-receipt',tabindex:'-1'},'Receipt'));
  if(receipt.delivery==='delivered'&&receipt.resourceId!==null)section.append(notice('info','Direct ADA payment confirmed and resource delivered',COMMERCE_STATUS));
- if(receipt.delivery==='disputed')section.append(notice('warn','Payment disputed','The payment was rolled back after the resource was delivered. Delivery history is kept while the operation is reconciled.'));
+ if(receipt.delivery==='disputed')section.append(notice('warn','Payment disputed','This receipt records a previous chain observation. Check current payment and delivery status in activity before relying on it.'));
  section.append(list(
-  field('Amount paid',amount(receipt.amount),'wp-receipt-amount'),
+  field(receipt.delivery==='disputed'?'Historical payment amount':'Amount paid',amount(receipt.amount),'wp-receipt-amount'),
   field('Paid to',code(receipt.payTo)),
   field('Network',receipt.network),
   field('Transaction',code(receipt.txId)),
@@ -53,7 +53,7 @@ export async function receiptView(input:Receipt):Promise<HTMLElement> {
   field('Spent account state',code(receipt.stateRef)),
   field('Chain point',h('span',null,`slot ${receipt.point.slot}, block `,code(receipt.point.blockHash))),
   field('Depth',`${receipt.depth} blocks`),
-  field('Delivery',DELIVERY_LABEL[receipt.delivery],'wp-receipt-delivery'),
+  field('Delivery',receipt.delivery==='disputed'&&receipt.resource!==null?'Delivered, payment disputed':DELIVERY_LABEL[receipt.delivery],'wp-receipt-delivery'),
   field('Resource',receipt.resourceId??'None (direct payment)'),
   field('Resource hash',receipt.resourceHash?code(receipt.resourceHash):'None'),
  ));
@@ -95,11 +95,20 @@ export function normalizeCode(target:PairTarget,raw:string):string|null {
 }
 
 // Read-only activity from the gateway's paired owner routes. It can sign nothing.
-export function activityClient(send:Fetch):{pair(code:string):Promise<void>;activity(accountId:string,cursor:string|null):Promise<ActivityPage>} {
+export function activityClient(send:Fetch):{pair(code:string):Promise<void>;activity(accountId:string,cursor:string|null):Promise<ActivityPage>;getReceipt(accountId:string,opId:string):Promise<Receipt>} {
  return {
   pair:code=>callService(send,'/gateway/owner/v1/session',{code},value=>{
    if(typeof (value as {accountId?:unknown}|null)?.accountId!=='string')throw new Error('shape');
   }),
+  async getReceipt(accountId,opId){
+   const receipt=await callService(send,
+    `/gateway/owner/v1/receipts/${encodeURIComponent(accountId)}/${encodeURIComponent(opId)}`,undefined,value=>{
+     const result=schemas.receipt.parse(value);
+     if(result.accountId!==accountId||result.opId!==opId)throw new Error('scope');
+     return result;
+    });
+   return verifyReceipt(receipt);
+  },
   activity:(accountId,cursor)=>callService(send,
    `/gateway/owner/v1/activity/${encodeURIComponent(accountId)}${cursor===null?'':`?cursor=${encodeURIComponent(cursor)}`}`,undefined,value=>{
     const page=schemas.activity.parse(value);

@@ -123,7 +123,7 @@ export type PaymentCheck={ok:true;remainingAfter:string;principalAfter:string}|{
 export function checkPayment(account:Account,nowMs:bigint,amount:bigint):PaymentCheck {
  if(account.confidence!=='confirmed')return {ok:false,reason:account.confidence==='stale'
   ?'This view could not be refreshed. Reload the account before checking a payment.'
-  :'A change to this account is not confirmed yet. Wait for it to confirm on chain before checking a payment.'};
+  :'This change is not effective until confirmed on chain. Wait for it to confirm on chain before checking a payment.'};
  const p=account.policy;
  if(!p.enabled||p.ceiling===null||!p.payTo)return {ok:false,reason:'No active mandate. Grant one on the policy page first.'};
  if(nowMs>=parseQuantity(p.expiryMs))return {ok:false,reason:'The mandate has expired.'};
@@ -138,13 +138,13 @@ export function checkPayment(account:Account,nowMs:bigint,amount:bigint):Payment
 
 export function confidenceNotice(account:Account):HTMLElement|null {
  if(account.confidence==='stale')return notice('warn','Possibly out of date',`This view was read at slot ${account.point.slot} and could not be refreshed. Reload before acting on it.`);
- if(account.confidence==='pending')return notice('warn','Pending confirmation','A change to this account is not confirmed yet. The values below are the last confirmed state; the change is not effective until confirmed on chain.');
+ if(account.confidence==='pending')return notice('warn','Pending confirmation','This change is not effective until confirmed on chain. The displayed balances and policy may include tentative changes. Wait for confirmation before relying on them.');
  return null;
 }
 
 export function accountView(account:Account,nowMs:bigint,network:Network):HTMLElement {
  const auth=authority(account,nowMs);
- const authorityLabel=auth.state==='active'?'Available to the delegate':auth.state==='expired'?'Available to the delegate (mandate expired)':'Available to the delegate (no active mandate)';
+ const authorityLabel=account.confidence!=='confirmed'?'Available to the delegate (blocked until confirmed)':auth.state==='active'?'Available to the delegate':auth.state==='expired'?'Available to the delegate (mandate expired)':'Available to the delegate (no active mandate)';
  const totalOnScript=(parseQuantity(account.principal)+parseQuantity(account.reserve)).toString();
  const section=h('section',{'aria-labelledby':'wp-balance'});
  section.append(
@@ -449,7 +449,7 @@ export async function runOwnerFlow(slot:HTMLElement,ctx:FlowContext,prepare:(wal
    try{txId=await wallet.api.submitTx(signed);}catch(error){if(provenUnsent(error))throw error;}
    const accepted=typeof txId==='string'&&/^[0-9a-f]{64}$/.test(txId)&&(expected===null||txId===expected);
    const done=accepted
-    ?notice('info','Submitted, waiting for confirmation','The wallet accepted the transaction. Balances and policy keep showing the last confirmed state until it is on chain.',
+    ?notice('info','Submitted, waiting for confirmation','The wallet accepted the transaction. Balances and policy may change before confirmation. Refresh to check the chain status.',
      list(field('Transaction ID',code(txId!),'wp-submitted-tx'),field('Account',code(accountId))))
     :unknownOutcome(expected,accountId,result.draft.validToSlot);
    if(accepted)done.setAttribute('id','wp-submitted');

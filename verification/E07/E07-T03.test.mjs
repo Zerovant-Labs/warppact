@@ -295,7 +295,9 @@ test('E07-T03 integrated system verification and P0/WP reconciliation', async (t
 
       const webMain = readFileSync(resolve(ROOT, 'off-chain/web/src/main.ts'), 'utf8');
       assert.match(webMain, /mode:'live'/);
-      assert.match(webMain, /receipts:null/);
+      assert.match(webMain, /receipts:gateway/);
+      assert.match(webMain, /gateway=activityClient\(send\)/);
+      assert.doesNotMatch(webMain, /authorization|bearer|agentToken/i);
 
       const distRoots = [
         resolve(ROOT, 'shared/v1/dist'),

@@ -80,6 +80,11 @@ export function createGatewayServer({gateway,auth,owner}:ServerOptions) {
     if(request.method!=='GET')throw routeNotFound();
     const session=owner.activity.session(request.headers.cookie);
     if(url.pathname==='/owner/v1/accounts')return reply(response,200,await session.accounts());
+    const receipt=/^\/owner\/v1\/receipts\/([^/]+)\/([^/]+)$/.exec(url.pathname);
+    if(receipt){
+      if(url.search||!UUID.test(receipt[2]))throw refuse('INVALID_INPUT');
+      return reply(response,200,await session.getReceipt(decode(receipt[1]),receipt[2]));
+    }
     const match=/^\/owner\/v1\/activity\/([^/]+)$/.exec(url.pathname);
     if(!match)throw routeNotFound();
     return reply(response,200,await session.activity(decode(match[1]),url.searchParams.get('cursor')));

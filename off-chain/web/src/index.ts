@@ -57,7 +57,8 @@ export async function startFrontendStack(config:FrontendConfig):Promise<Frontend
    ['GET',/^\/owner\/v1\/accounts$/],['GET',new RegExp(`^/owner/v1/accounts/${SEGMENT}$`)],
    ['POST',/^\/owner\/v1\/(?:session|build|descriptors|descriptor-candidate)$/]]},
   {service:'warppact-gateway',prefix:'/gateway',cookie:'wp_console_activity',path:'/gateway',port:gatewayPort,timeoutMs:15000,origin:'',verified:false,routes:[
-   ['POST',/^\/owner\/v1\/session$/],['GET',/^\/owner\/v1\/accounts$/],['GET',new RegExp(`^/owner/v1/activity/${SEGMENT}$`)]]},
+   ['POST',/^\/owner\/v1\/session$/],['GET',/^\/owner\/v1\/accounts$/],['GET',new RegExp(`^/owner/v1/activity/${SEGMENT}$`)],
+   ['GET',new RegExp(`^/owner/v1/receipts/${SEGMENT}/[a-f0-9-]{36}$`)]]},
  ];
 
  async function call(upstream:Upstream,path:string,init:RequestInit):Promise<{status:number;value:unknown;text:string;cookies:string[]}> {

@@ -4,7 +4,7 @@
 // fixture data. Live part (Preprod, G7): runs only after the lead's explicit release following
 // G5-ACCEPTANCE (AUTH-G7-READONLY-CONSOLE, option A). Read-only: one gateway pairing, then the activity
 // and receipt routes. It signs, pays and submits nothing and takes no owner action. The live console has no
-// agent credential, so it shows "Receipt unavailable"; the receipt evidence is G6's SDK/MCP receipt.
+// agent credential. The paired activity session reads the same receipt as the SDK.
 // Live revoke and recover are NOT_RUN here.
 // Live variables, all or none (a partial set fails):
 //   WP_E06_T03_RELEASE   the lead's release message ID, recorded with the evidence
@@ -55,7 +55,7 @@ test('t03_live_config: the live variables are all set or all absent',()=>{
  assert.ok(!evidence.startsWith(resolve('.')+'/'),'evidence stays outside the repository');
 });
 
-test('t03_live_console: G6 purchase Confirmed and Delivered in activity, receipt not shown by the console, desktop and phone',
+test('t03_live_console: G6 purchase Confirmed and Delivered in activity, receipt rendered by the paired console, desktop and phone',
  {skip:set.length===LIVE.length?false:'NOT_RUN: needs the lead release and the WP_E06_T03_* variables',timeout:120000},async()=>{
  const context=await browser.newContext({viewport:DESKTOP});
  const page=await context.newPage();
@@ -79,19 +79,23 @@ test('t03_live_console: G6 purchase Confirmed and Delivered in activity, receipt
    if(/Needs reconciliation|Pending confirmation|Submitted|Signed, not sent/.test(text))assert.doesNotMatch(text,/Payment\s+Confirmed/,'an unsettled outcome is never shown as success');
   await shot('activity-desktop');
   await page.setViewportSize(PHONE);await fits();await shot('activity-phone');await page.setViewportSize(DESKTOP);
-  // The live console has no agent credential (src/main.ts mounts receipts:null), so it never shows a receipt.
+  // No second pairing or agent token is supplied.
   await card.getByRole('link',{name:'View receipt'}).click();
-  await page.waitForSelector('.notice:has-text("Receipt unavailable")',{timeout:30000});
-  const main=await page.innerText('main');
-  assert.equal(await page.locator('#wp-receipt-amount, #wp-receipt-delivery, section.receipt').count(),0,'no receipt fields');
-  assert.ok(!main.includes(CANONICAL)&&!/resource delivered \(authorized fallback/.test(main),'no success wording in the console');
+  const receipt=page.locator('section.receipt');
+  await receipt.waitFor({timeout:30000});
+  const main=await receipt.innerText();
+  assert.ok(main.includes(txId),'receipt is for the selected transaction');
+  assert.ok(main.includes(CANONICAL),'receipt identifies direct fallback');
+  assert.match(await receipt.locator('#wp-receipt-delivery').innerText(),/Delivered/);
+  assert.equal(await receipt.locator('#wp-receipt-amount data').getAttribute('value'),'2000000');
+  assert.match(main,/SHA-256 matches the receipt/);
   assert.doesNotMatch(main,/x402 (payment )?(confirmed|compliant)/i,'no x402 claim');
   await shot('receipt-route-desktop');
   await page.setViewportSize(PHONE);await fits();await shot('receipt-route-phone');
   writeFileSync(join(live.EVIDENCE,'e06-t03-summary.json'),JSON.stringify({
    release:live.RELEASE,scope:'read-only console and one pairing; no payment, no owner action',network:'preprod',
    accountId:live.ACCOUNT,opId:live.OP,txId,activity:{payment:'Confirmed',delivery:'Delivered',unsettledShownAsSuccess:false,cards:cards.length},
-   receipt:'NOT_SHOWN_BY_CONSOLE',receiptEvidence:'G6 SDK/MCP receipt for this opId, recorded at G6-ACCEPTANCE; not produced by this console run',
+   receipt:'SHOWN_BY_PAIRED_CONSOLE',receiptEvidence:'Selected transaction, amount, delivery and resource integrity checked in this run',
    ownerLifecycle:{revoke:'NOT_RUN',recover:'NOT_RUN',priorEvidence:'G2-G5 records in planning/integration-ledger.md, in their original environment and scope; not live G7'},
    commerceStatus:'Direct ADA fallback (not x402); x402 commerce is incomplete (P0-07)',
    screenshots:['activity-desktop','activity-phone','receipt-route-desktop','receipt-route-phone'].map(n=>`e06-t03-${n}.png`),

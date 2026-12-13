@@ -4,7 +4,9 @@ import {authority,checkPayment,confidenceNotice,type OwnerForm} from './owner.js
 
 export function policyView(account:Account,nowMs:bigint):HTMLElement {
  const policy=account.policy,auth=authority(account,nowMs);
- const status=auth.state==='active'?h('span',{class:'badge ok'},'Active')
+ const confirmed=account.confidence==='confirmed';
+ const status=!confirmed?h('span',{class:'badge warn'},account.confidence==='pending'?'Pending confirmation':'Possibly out of date')
+  :auth.state==='active'?h('span',{class:'badge ok'},'Active')
   :auth.state==='expired'?h('span',{class:'badge warn'},'Expired')
   :h('span',{class:'badge'},policy.ceiling===null?'Never granted':'Revoked');
  const remaining=policy.ceiling===null?'0':(parseQuantity(policy.ceiling)-parseQuantity(policy.spent)).toString();
@@ -28,8 +30,8 @@ export function policyView(account:Account,nowMs:bigint):HTMLElement {
    field('Expiry',policy.enabled?formatUtc(policy.expiryMs):'None'),
   ),
  );
- if(auth.state==='expired')section.append(notice('warn','Mandate expired','The delegate can no longer pay. Expiry needs no transaction; budget and spent amount are kept.'));
- if(auth.state==='inactive'&&policy.ceiling!==null)section.append(notice('info','Mandate revoked','Revocation keeps the lifetime budget and spent amount. A new grant cannot restore spent authority.'));
+ if(confirmed&&auth.state==='expired')section.append(notice('warn','Mandate expired','The delegate can no longer pay. Expiry needs no transaction; budget and spent amount are kept.'));
+ if(confirmed&&auth.state==='inactive'&&policy.ceiling!==null)section.append(notice('info','Mandate revoked','Revocation keeps the lifetime budget and spent amount. A new grant cannot restore spent authority.'));
  section.append(h('p',{class:'muted'},'Policy changes take effect only after the owner-signed transaction is confirmed on chain.'));
  return section;
 }

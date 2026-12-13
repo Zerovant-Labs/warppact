@@ -11,7 +11,7 @@ export type AppDeps={
  network:Network;
  owner:ConsoleOwner;
  activity:OwnerActivityPort;
- receipts:GatewayPort|null;
+ receipts:Pick<GatewayPort,'getReceipt'>|null;
  /** Exchanges a one-time operator code for an HttpOnly session cookie of that service. */
  pair?:Pair;
  cardano:()=>unknown;
@@ -334,7 +334,7 @@ export function mount(root:HTMLElement,deps:AppDeps):{navigate(path:string):void
    invalid:'Enter all 64 hexadecimal characters of the owner service code.',
    refused:'Code not accepted. The owner service pairs once per start. If this code was used before, restart the owner service, then enter it again.'},
   activity:{title:'Activity not paired for this account',
-   body:'Pair this browser with the local gateway to read the payments of this account. Read only: it cannot sign, pay or change anything.',
+   body:'Pair this browser with the local gateway to read payments, receipts and delivered resources for this account. Read only: it cannot sign, pay or change anything.',
    label:'Gateway pairing code',hint:'12 characters printed by the gateway pair command for this account. Spaces and hyphens are ignored.',
    invalid:'Enter the 12-character code exactly as printed.',
    refused:'Code not accepted. Each code works once and expires after 10 minutes. Ask the operator for a new one.'},
@@ -420,13 +420,14 @@ export function mount(root:HTMLElement,deps:AppDeps):{navigate(path:string):void
   if(route.name==='activity'){
    const receiptSlot=h('div');
    nodes.splice(nodes.length-1,0,receiptSlot);
-   if(route.op){
+   const showReceipt=()=>{
     const op=route.op;
+    if(!op)return;
     if(!deps.receipts)receiptSlot.append(notice('info','Receipt unavailable','No receipt reader is configured for this console.'));
     else void load(current,receiptSlot,'Loading receipt...',async()=>{
      try{return await deps.receipts!.getReceipt(route.id,op);}catch(error){if(errorCode(error)==='NOT_CONFIRMED')return null;throw error;}
-    },receipt=>receipt?receiptView(receipt):notice('warn','Receipt pending','This payment is not confirmed yet. A receipt exists only after inclusion plus one newer block.'));
-   }
+    },receipt=>receipt?receiptView(receipt):notice('warn','Receipt pending','This payment is not confirmed yet. A receipt exists only after inclusion plus one newer block.'),'activity');
+   };
    const items=h('ol',{class:'cards',id:'wp-activity'});
    const more=h('p');
    const page=async(cursor:string|null):Promise<void>=>{
@@ -436,6 +437,7 @@ export function mount(root:HTMLElement,deps:AppDeps):{navigate(path:string):void
     if(result.nextCursor){const b=h('button',{type:'button',class:'secondary'},'Load older activity');b.addEventListener('click',()=>{b.disabled=true;void page(result.nextCursor).then(()=>announce('Older activity loaded'),error=>more.replaceChildren(errorPanel(error)));});more.append(b);}
    };
    void load(current,slot,'Loading activity...',()=>page(null),()=>{
+    if(current===token)showReceipt();
     if(!items.children.length)return notice('info','No activity yet','No payment has been requested from this account.');
     const f=document.createDocumentFragment();f.append(h('h2',null,'Operations'),items,more);return f;
    },'activity');
