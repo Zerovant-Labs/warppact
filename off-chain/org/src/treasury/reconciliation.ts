@@ -1015,23 +1015,44 @@ export async function getIndependentTreasuryHistory(
       }
     }
     for (const [txHash, expectedBlock] of uniqueCanonicalTxs.entries()) {
-      const p1 = deps.engine ? await deps.engine.observe(txHash) : undefined;
-      const p2 = deps.independentObserver ? await deps.independentObserver.observe(txHash) : undefined;
+      let p1: Point | null | undefined;
+      let p2: Point | null | undefined;
+      let obsErr: string | null = null;
+      try {
+        p1 = deps.engine ? await deps.engine.observe(txHash) : undefined;
+      } catch (err) {
+        p1 = null;
+        obsErr = err instanceof Error ? err.message : 'Primary observer failed';
+      }
+      try {
+        p2 = deps.independentObserver ? await deps.independentObserver.observe(txHash) : undefined;
+      } catch (err) {
+        p2 = null;
+        obsErr = obsErr ?? (err instanceof Error ? err.message : 'Independent observer failed');
+      }
       if (p1 !== undefined && p2 !== undefined) {
         const agreed =
-          p1 !== null && p2 !== null && p1.block === expectedBlock && p2.block === expectedBlock;
+          obsErr === null &&
+          p1 !== null &&
+          p2 !== null &&
+          p1.block === expectedBlock &&
+          p2.block === expectedBlock;
         observerResults.set(txHash, {
           verified: agreed,
           observedBlock: p1 ? p1.block : p2 ? p2.block : null,
-          ...(agreed ? {} : { reason: 'Primary and independent observers disagree or diverge from journal block' }),
+          ...(agreed
+            ? {}
+            : { reason: obsErr ?? 'Primary and independent observers disagree or diverge from journal block' }),
         });
       } else {
         const pt = p1 !== undefined ? p1 : p2 ?? null;
-        const ok = pt !== null && pt.block === expectedBlock;
+        const ok = obsErr === null && pt !== null && pt.block === expectedBlock;
         observerResults.set(txHash, {
           verified: ok,
           observedBlock: pt ? pt.block : null,
-          ...(ok ? {} : { reason: pt ? 'Observed block differs from canonical journal block' : 'Tx absent on observer' }),
+          ...(ok
+            ? {}
+            : { reason: obsErr ?? (pt ? 'Observed block differs from canonical journal block' : 'Tx absent on observer') }),
         });
       }
     }
