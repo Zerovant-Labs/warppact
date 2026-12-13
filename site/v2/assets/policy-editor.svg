@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 280" role="img" aria-label="WarpPact V2 policy editor and browser preview illustration">
+  <title>WarpPact V2 Policy Editor and Browser Preview</title>
+  <desc>Shows lifetime cap, per-payment cap, period windows, counter preservation, and live preview calculation.</desc>
+  <rect x="0" y="0" width="800" height="280" fill="#121218" rx="12"/>
+  <rect x="24" y="24" width="364" height="232" rx="8" fill="#191922" stroke="#272734"/>
+  <text x="44" y="54" fill="#f0f0f5" font-family="system-ui,sans-serif" font-size="15" font-weight="700">Mandate &amp; Counter Preservation</text>
+  <text x="44" y="86" fill="#a8a8b5" font-family="system-ui,sans-serif" font-size="12">Lifetime cap: 25.000000 ADA (counters kept)</text>
+  <text x="44" y="114" fill="#a8a8b5" font-family="system-ui,sans-serif" font-size="12">Single tx cap: 5.000000 ADA</text>
+  <text x="44" y="142" fill="#a8a8b5" font-family="system-ui,sans-serif" font-size="12">Windows: Day / Week / Month / Custom</text>
+  <text x="44" y="170" fill="#a8a8b5" font-family="system-ui,sans-serif" font-size="12">Revoked grant slots stay tombstoned</text>
+  <rect x="44" y="196" width="240" height="36" rx="6" fill="#5538c8"/>
+  <text x="164" y="219" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="13" font-weight="700">Owner Sign Policy Update</text>
+
+  <rect x="412" y="24" width="364" height="232" rx="8" fill="#191922" stroke="#9fe3b6" stroke-width="2"/>
+  <text x="432" y="54" fill="#9fe3b6" font-family="system-ui,sans-serif" font-size="15" font-weight="700">Deterministic Browser Preview</text>
+  <text x="432" y="90" fill="#f0f0f5" font-family="ui-monospace,monospace" font-size="13">q = 2000000 lovelace</text>
+  <text x="432" y="116" fill="#f0f0f5" font-family="ui-monospace,monospace" font-size="13">fee (25 bps) = 5000 lovelace</text>
+  <text x="432" y="142" fill="#f0f0f5" font-family="ui-monospace,monospace" font-size="13">debit = 2005000 lovelace</text>
+  <text x="432" y="176" fill="#9fe3b6" font-family="system-ui,sans-serif" font-size="13" font-weight="700">Verdict: PERMITTED within caps</text>
+</svg>

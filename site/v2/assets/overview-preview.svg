@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 320" role="img" aria-label="WarpPact V2 overview balances and utilization preview">
+  <title>WarpPact V2 Overview Console Preview</title>
+  <desc>Confirmed ledger balances separated from tentative pending operations with SVG utilization bars.</desc>
+  <rect x="0" y="0" width="800" height="320" fill="#121218" rx="12"/>
+  <rect x="20" y="20" width="150" height="280" rx="8" fill="#191922" stroke="#272734"/>
+  <text x="36" y="48" fill="#f0f0f5" font-family="system-ui,sans-serif" font-size="14" font-weight="700">WarpPact V2</text>
+  <rect x="30" y="64" width="130" height="28" rx="6" fill="#231d40"/>
+  <text x="42" y="83" fill="#dbd4ff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Overview</text>
+  <text x="42" y="114" fill="#a8a8b5" font-family="system-ui,sans-serif" font-size="12">Treasury / Vaults</text>
+  <text x="42" y="140" fill="#a8a8b5" font-family="system-ui,sans-serif" font-size="12">Agents / Policies</text>
+  <text x="42" y="166" fill="#a8a8b5" font-family="system-ui,sans-serif" font-size="12">Payroll / Campaigns</text>
+  <text x="42" y="192" fill="#a8a8b5" font-family="system-ui,sans-serif" font-size="12">Reports / Security</text>
+
+  <rect x="190" y="20" width="590" height="130" rx="8" fill="#191922" stroke="#9fe3b6" stroke-width="2"/>
+  <text x="210" y="46" fill="#9fe3b6" font-family="system-ui,sans-serif" font-size="13" font-weight="700">LAST CONFIRMED LEDGER STATE (3+ BLOCKS)</text>
+  <text x="210" y="76" fill="#f0f0f5" font-family="system-ui,sans-serif" font-size="16" font-weight="700">Principal: 97.995000 ADA | Reserve: 5.000000 ADA</text>
+  <rect x="210" y="98" width="420" height="14" rx="7" fill="#272734"/>
+  <rect x="210" y="98" width="84" height="14" rx="7" fill="#8e74f7"/>
+  <text x="644" y="110" fill="#a8a8b5" font-family="ui-monospace,monospace" font-size="12">2.005 / 25.000 ADA</text>
+
+  <rect x="190" y="168" width="590" height="132" rx="8" fill="#191922" stroke="#f7d98e" stroke-width="2"/>
+  <text x="210" y="196" fill="#f7d98e" font-family="system-ui,sans-serif" font-size="13" font-weight="700">PENDING UNCONFIRMED REGION (SEPARATE FROM BALANCES)</text>
+  <text x="210" y="226" fill="#f0f0f5" font-family="system-ui,sans-serif" font-size="13">Operation status: pending (tentative) - 1.500000 ADA reserved</text>
+  <text x="210" y="254" fill="#a8a8b5" font-family="system-ui,sans-serif" font-size="12">Write actions remain disabled whenever observer readback is stale.</text>
+</svg>

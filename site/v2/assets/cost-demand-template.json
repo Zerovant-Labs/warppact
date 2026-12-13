@@ -1,0 +1,41 @@
+{
+  "schemaVersion": "2",
+  "status": "TEMPLATE_NO_TRACTION_CLAIMED",
+  "currencySeparationRule": "ADA and native token costs are recorded strictly in integer ledger units without implied USD FX conversion.",
+  "representativeCardanoCosts": [
+    {
+      "action": "Pay (x402 / direct)",
+      "paymentAmountLovelace": "2000000",
+      "optInPlatformFeeBps": "25",
+      "platformFeeLovelace": "5000",
+      "estimatedNetworkFeeLovelace": "220000",
+      "minAdaAttachmentLovelace": "0",
+      "collateralLovelace": "5000000",
+      "measurementSource": "synthetic-vector-placeholder"
+    },
+    {
+      "action": "Close and Owner Recovery",
+      "paymentAmountLovelace": "0",
+      "optInPlatformFeeBps": "0",
+      "platformFeeLovelace": "0",
+      "estimatedNetworkFeeLovelace": "240000",
+      "minAdaAttachmentLovelace": "0",
+      "collateralLovelace": "5000000",
+      "returnedReserveLovelace": "5000000",
+      "measurementSource": "synthetic-vector-placeholder"
+    }
+  ],
+  "perTenantUsdCostFormula": "meteredProviderRequests * unitRate + indexedStorage + signerHours + compute + supportMinutes * supportRate + allocatedFixedInfra",
+  "validationCriteria": {
+    "requiredOperatorInterviews": 5,
+    "requiredPaidPilotCommitments": 2,
+    "requiresPositiveMeasuredMargin": true
+  },
+  "interviewLog": [
+    { "operatorId": "OP-01", "status": "PENDING_INTERVIEW", "willingnessTier": null, "objections": "", "pilotCommitment": false },
+    { "operatorId": "OP-02", "status": "PENDING_INTERVIEW", "willingnessTier": null, "objections": "", "pilotCommitment": false },
+    { "operatorId": "OP-03", "status": "PENDING_INTERVIEW", "willingnessTier": null, "objections": "", "pilotCommitment": false },
+    { "operatorId": "OP-04", "status": "PENDING_INTERVIEW", "willingnessTier": null, "objections": "", "pilotCommitment": false },
+    { "operatorId": "OP-05", "status": "PENDING_INTERVIEW", "willingnessTier": null, "objections": "", "pilotCommitment": false }
+  ]
+}

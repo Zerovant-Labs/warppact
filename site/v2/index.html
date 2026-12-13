@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>WarpPact V2 - Programmable Cardano Accounts for Autonomous Agents</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <header class="site-nav-bar">
+    <div class="container nav-inner">
+      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span>WarpPact V2</a>
+      <nav class="top-nav" aria-label="Primary site navigation">
+        <ul>
+          <li><a href="index.html" aria-current="page">Overview</a></li>
+          <li><a href="plans.html">Plans</a></li>
+          <li><a href="quickstart.html">Quickstart</a></li>
+          <li><a href="showcase.html">Showcase</a></li>
+          <li><a href="demo.html">Replay Demo</a></li>
+          <li><a href="costs-and-demand.html">Costs &amp; Demand</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1" class="container">
+    <section class="panel" aria-labelledby="hero-title">
+      <span class="badge ok">Cardano V2 Protocol Architecture</span>
+      <h1 id="hero-title">Programmable smart accounts for software agents with ledger-enforced spending budgets</h1>
+      <p class="lead">Owners create and fund Cardano script vaults, delegate bounded payment authority to narrow agent keys, verify x402 or direct merchant payments on chain, and retain independent gateway-off recovery at all times.</p>
+      <div class="actions">
+        <a class="btn" href="quickstart.html">Read Judge Quickstart</a>
+        <a class="btn secondary" href="plans.html">Compare Plans &amp; Pricing</a>
+        <a class="btn secondary" href="demo.html">Open Read-Only Replay Demo</a>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="caps-title">
+      <h2 id="caps-title">Protocol guarantees</h2>
+      <div class="grid">
+        <article class="card">
+          <h3>Ledger-enforced limits</h3>
+          <p>Lifetime caps, per-payment ceilings, day/week/month/custom period windows, UTC hours, merchant allowlists, and denied address lists are checked on chain by the Aiken validator.</p>
+        </article>
+        <article class="card">
+          <h3>Independent owner exit</h3>
+          <p>Owner withdrawal, vault close, and 7-day delayed recovery work directly against an independent node via CIP-30 wallet or local recovery CLI without delegate or gateway cooperation.</p>
+        </article>
+        <article class="card">
+          <h3>Typed SDK, CLI, and MCP parity</h3>
+          <p>Seven immutable-base verbs (<code>select</code>, <code>balance</code>, <code>permissions</code>, <code>preview</code>, <code>pay</code>, <code>status</code>, <code>receipt</code>) share identical canonical schemas across TypeScript SDK, CLI, stdio MCP, and remote OAuth PKCE MCP.</p>
+        </article>
+        <article class="card">
+          <h3>No raw agent signing</h3>
+          <p>Agents never hold owner keys or call arbitrary transaction signing APIs. Gateway credentials are strictly scoped and separated from on-chain grant authority.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="plans-callout">
+      <h2 id="plans-callout">Plans and commercial transparency</h2>
+      <p>Self-hosting remains free with every safety and recovery feature included. Managed tiers ($29/mo Team, $79/mo Organization, $299/mo Multi-Dept, Custom Dedicated) are transparent pricing hypotheses documented alongside unit cost formulas and our operator validation log.</p>
+      <div class="actions">
+        <a class="btn" href="plans.html">View Plans Page</a>
+        <a class="btn secondary" href="costs-and-demand.html">Inspect Cost &amp; Interview Log</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>Zerovant Labs - WarpPact V2 static public documentation site. No signing endpoints hosted here.</span>
+      <span><a href="plans.html">Plans</a> | <a href="quickstart.html">Quickstart</a> | <a href="demo.html">Replay Demo</a></span>
+    </div>
+  </footer>
+</body>
+</html>

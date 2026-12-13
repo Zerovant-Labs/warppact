@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>Architecture &amp; UI Showcase - WarpPact V2</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <header class="site-nav-bar">
+    <div class="container nav-inner">
+      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span>WarpPact V2</a>
+      <nav class="top-nav" aria-label="Primary site navigation">
+        <ul>
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="plans.html">Plans</a></li>
+          <li><a href="quickstart.html">Quickstart</a></li>
+          <li><a href="showcase.html" aria-current="page">Showcase</a></li>
+          <li><a href="demo.html">Replay Demo</a></li>
+          <li><a href="costs-and-demand.html">Costs &amp; Demand</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1" class="container">
+    <h1 tabindex="-1">Architecture &amp; Console Showcase</h1>
+    <p class="lead">Static vector snapshots illustrating V2 boundary isolation, confirmed vs pending balance separation, policy preview, and gateway-off owner recovery.</p>
+
+    <section class="panel" aria-labelledby="sc-arch">
+      <h2 id="sc-arch">1. Protocol &amp; Trust Boundaries</h2>
+      <figure>
+        <img src="assets/architecture-flow.svg" alt="Logical trust boundary diagram showing CIP-30 owner signing, scoped agent gateway, read-only observer, and direct gateway-off owner recovery path to Cardano">
+        <figcaption>Read-only observer holds zero signing keys; owner recovery reaches Cardano directly without gateway cooperation.</figcaption>
+      </figure>
+    </section>
+
+    <section class="panel" aria-labelledby="sc-ov">
+      <h2 id="sc-ov">2. Overview &amp; Utilization Semantics</h2>
+      <figure>
+        <img src="assets/overview-preview.svg" alt="Web console preview showing last confirmed ledger balances separated from tentative pending operations and SVG budget bars">
+        <figcaption>Pending operations appear in an isolated zone and never overwrite last confirmed ledger balances.</figcaption>
+      </figure>
+    </section>
+
+    <section class="panel" aria-labelledby="sc-pol">
+      <h2 id="sc-pol">3. Policy Editor &amp; Browser Preview</h2>
+      <figure>
+        <img src="assets/policy-editor.svg" alt="Policy editor showing counter-preserving grant controls alongside deterministic BigInt browser preview calculation">
+        <figcaption>Browser preview validates integer bps fees, period windows, and caps before any transaction is submitted.</figcaption>
+      </figure>
+    </section>
+
+    <section class="panel" aria-labelledby="sc-rec">
+      <h2 id="sc-rec">4. Gateway-Off Independent Owner Recovery</h2>
+      <figure>
+        <img src="assets/recovery-flow.svg" alt="Four-step offline owner recovery sequence: read independent node, verify manifest, build unsigned envelope, sign with owner wallet or offline CLI">
+        <figcaption>Owners verify deployment manifests independently and construct unsigned Close or Withdraw envelopes offline.</figcaption>
+      </figure>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>WarpPact V2 - Zerovant Labs</span>
+      <span><a href="plans.html">Plans</a> | <a href="quickstart.html">Quickstart</a> | <a href="demo.html">Replay Demo</a></span>
+    </div>
+  </footer>
+</body>
+</html>

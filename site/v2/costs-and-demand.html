@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>Cost Measurements &amp; Demand Interview Log - WarpPact V2</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <header class="site-nav-bar">
+    <div class="container nav-inner">
+      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span>WarpPact V2</a>
+      <nav class="top-nav" aria-label="Primary site navigation">
+        <ul>
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="plans.html">Plans</a></li>
+          <li><a href="quickstart.html">Quickstart</a></li>
+          <li><a href="showcase.html">Showcase</a></li>
+          <li><a href="demo.html">Replay Demo</a></li>
+          <li><a href="costs-and-demand.html" aria-current="page">Costs &amp; Demand</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1" class="container">
+    <h1 tabindex="-1">Measured Cost Model &amp; Demand Interview Log</h1>
+    <p class="lead">Ledger unit costs (ADA lovelace and native tokens) are recorded separately from off-chain USD infrastructure costs without implied currency conversion. Pricing remains a hypothesis until demand interviews and margin validation complete.</p>
+
+    <section class="panel" aria-labelledby="ada-costs-h">
+      <h2 id="ada-costs-h">1. Representative On-Chain Cost Separation (Synthetic Vector Template)</h2>
+      <div class="table-wrap">
+        <table>
+          <caption>Ledger costs in exact integer lovelace units</caption>
+          <thead>
+            <tr>
+              <th scope="col">Action</th>
+              <th scope="col">Payment (q)</th>
+              <th scope="col">Opt-in Fee (25 bps)</th>
+              <th scope="col">Estimated Network Fee</th>
+              <th scope="col">Min-ADA Reserve / Collateral</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Pay (x402 / direct)</th>
+              <td>2000000 lovelace</td>
+              <td>5000 lovelace</td>
+              <td>220000 lovelace (estimate)</td>
+              <td>5000000 lovelace collateral</td>
+            </tr>
+            <tr>
+              <th scope="row">Close &amp; Owner Recovery</th>
+              <td>0 lovelace</td>
+              <td>0 lovelace</td>
+              <td>240000 lovelace (estimate)</td>
+              <td>5000000 lovelace reserve returned</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Machine-readable template: <a href="assets/cost-demand-template.json">assets/cost-demand-template.json</a>.</p>
+    </section>
+
+    <section class="panel" aria-labelledby="usd-cost-h">
+      <h2 id="usd-cost-h">2. Per-Tenant Off-Chain Cost &amp; Margin Formula</h2>
+      <p><code>Per tenant cost = (metered provider requests * unit rate) + indexed storage + signer hours + compute + (support minutes * rate) + allocated fixed infrastructure</code></p>
+      <p><code>Gross margin check = (tier monthly USD + consented settlement bps) - measured per tenant cost &gt; 0</code></p>
+    </section>
+
+    <section class="panel" aria-labelledby="interview-log-h">
+      <h2 id="interview-log-h">3. Five-Operator Demand Interview Log</h2>
+      <div class="notice warn" role="note">
+        <p class="notice-title">Status: Zero Traction Claimed</p>
+        <p>Requires 5 completed operator interviews, 2 paid pilot commitments, and positive measured margin before calling pricing validated.</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <caption>Operator demand validation tracker</caption>
+          <thead>
+            <tr>
+              <th scope="col">Operator ID</th>
+              <th scope="col">Status</th>
+              <th scope="col">Willingness Tier</th>
+              <th scope="col">Objections Recorded</th>
+              <th scope="col">Paid Pilot Commitment</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">OP-01</th><td>PENDING_INTERVIEW</td><td>Unrecorded</td><td>Pending</td><td>No</td></tr>
+            <tr><th scope="row">OP-02</th><td>PENDING_INTERVIEW</td><td>Unrecorded</td><td>Pending</td><td>No</td></tr>
+            <tr><th scope="row">OP-03</th><td>PENDING_INTERVIEW</td><td>Unrecorded</td><td>Pending</td><td>No</td></tr>
+            <tr><th scope="row">OP-04</th><td>PENDING_INTERVIEW</td><td>Unrecorded</td><td>Pending</td><td>No</td></tr>
+            <tr><th scope="row">OP-05</th><td>PENDING_INTERVIEW</td><td>Unrecorded</td><td>Pending</td><td>No</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>WarpPact V2 - Zerovant Labs</span>
+      <span><a href="plans.html">Plans</a> | <a href="quickstart.html">Quickstart</a> | <a href="demo.html">Replay Demo</a></span>
+    </div>
+  </footer>
+</body>
+</html>

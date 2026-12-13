@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>Plans &amp; Pricing Hypotheses - WarpPact V2</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <header class="site-nav-bar">
+    <div class="container nav-inner">
+      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span>WarpPact V2</a>
+      <nav class="top-nav" aria-label="Primary site navigation">
+        <ul>
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="plans.html" aria-current="page">Plans</a></li>
+          <li><a href="quickstart.html">Quickstart</a></li>
+          <li><a href="showcase.html">Showcase</a></li>
+          <li><a href="demo.html">Replay Demo</a></li>
+          <li><a href="costs-and-demand.html">Costs &amp; Demand</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1" class="container">
+    <h1 tabindex="-1">Plans &amp; Tier Comparison</h1>
+    <p class="lead">Every security invariant, local CIP-30 signing flow, and gateway-off owner recovery path is included in Self-Hosted Free. Managed tiers cover hosted operations, multi-owner governance, and enterprise isolation.</p>
+
+    <div class="notice warn" role="note">
+      <p class="notice-title">Commercial Validation &amp; No-Traction Notice</p>
+      <p>Monthly USD prices below are initial pricing hypotheses only. No current traction, customer revenue, or market validation is claimed. Validation requires five operator interviews recording willingness and objections, two paid pilot commitments, and positive measured gross margin.</p>
+    </div>
+
+    <section class="panel" aria-labelledby="tier-table-h">
+      <h2 id="tier-table-h">Deployment Tiers</h2>
+      <div class="table-wrap">
+        <table>
+          <caption>WarpPact V2 deployment tier comparison</caption>
+          <thead>
+            <tr>
+              <th scope="col">Tier</th>
+              <th scope="col">Monthly Price</th>
+              <th scope="col">Target Scope</th>
+              <th scope="col">Core Capabilities</th>
+              <th scope="col">Owner Safety &amp; Recovery</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Self-Hosted Free</th>
+              <td><strong>$0/mo</strong></td>
+              <td>Single operator / open source</td>
+              <td>Docker Compose stack, local gateway, stdio MCP, TypeScript SDK, all 16 console views</td>
+              <td>Full ledger rules + local recovery CLI</td>
+            </tr>
+            <tr>
+              <th scope="row">Team</th>
+              <td><strong>$29/mo</strong> (hypothesis)</td>
+              <td>Single team</td>
+              <td>Managed API/observer, Preprod/Mainnet readiness monitoring, remote OAuth PKCE MCP</td>
+              <td>Full ledger rules + local recovery CLI</td>
+            </tr>
+            <tr>
+              <th scope="row">Organization</th>
+              <td><strong>$79/mo</strong> (hypothesis)</td>
+              <td>Shared treasury &amp; finance</td>
+              <td>Shared multisig approvals, 7-role RBAC, canonical CSV/JSON audit reports, merchant rules</td>
+              <td>Full ledger rules + local recovery CLI</td>
+            </tr>
+            <tr>
+              <th scope="row">Multi-Dept</th>
+              <td><strong>$299/mo</strong> (hypothesis)</td>
+              <td>Multi-department orgs</td>
+              <td>Child vault allocations, payroll vesting locks, campaign pools, isolated worker queues</td>
+              <td>Full ledger rules + local recovery CLI</td>
+            </tr>
+            <tr>
+              <th scope="row">Dedicated</th>
+              <td><strong>Custom</strong> (hypothesis)</td>
+              <td>Regulated / high-volume</td>
+              <td>Dedicated single-tenant infrastructure, isolated vault signers, custom SLA &amp; retention</td>
+              <td>Full ledger rules + local recovery CLI</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="cost-model-h">
+      <h2 id="cost-model-h">Cost Transparency &amp; Settlement Fee Rules</h2>
+      <div class="grid">
+        <article class="card">
+          <h3>Optional Settlement Basis Points</h3>
+          <p>On-chain settlement bps (0 to 100 bps, default 0) is separate from monthly hosting tiers and activates only with explicit owner consent recorded in <code>Settings.fee</code> on chain.</p>
+        </article>
+        <article class="card">
+          <h3>Per-Tenant Infrastructure Cost Formula</h3>
+          <p><code>Per tenant cost = (metered provider requests * unit rate) + indexed storage + signer hours + compute + (support minutes * rate) + allocated fixed infrastructure</code></p>
+        </article>
+        <article class="card">
+          <h3>Strict ADA / USD Unit Separation</h3>
+          <p>Representative ADA network fees, minimum-ADA UTxO reserves, and native token amounts are reported strictly in integer ledger units without implied USD conversion rates.</p>
+        </article>
+      </div>
+      <div class="actions">
+        <a class="btn secondary" href="costs-and-demand.html">Inspect Cost Measurement &amp; Interview Template</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>WarpPact V2 - Zerovant Labs</span>
+      <span><a href="index.html">Landing</a> | <a href="quickstart.html">Quickstart</a> | <a href="demo.html">Replay Demo</a></span>
+    </div>
+  </footer>
+</body>
+</html>
