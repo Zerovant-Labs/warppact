@@ -1,5 +1,5 @@
 export { RewardsError } from './errors.ts';
-export type { RewardsFailureCode } from './errors.ts';
+export type { RewardsErrorOptions, RewardsFailureCode } from './errors.ts';
 
 export {
   HASH28_RE,
@@ -51,3 +51,63 @@ export {
   derivePoolState,
 } from './rewards.ts';
 export type { RewardsConfig } from './rewards.ts';
+
+export {
+  DEFAULT_PLUTUS_BLUEPRINT_PATH,
+  DEFAULT_SLOT_CONFIG_PREPROD,
+  REWARDS_MINT_TITLE,
+  REWARDS_SPEND_TITLE,
+  addWitnessesToRewardsTx,
+  buildClosePoolTx,
+  buildCreatePoolTx,
+  buildRedeemTx,
+  buildRevokeTx,
+  computeMinPayoutLovelace,
+  computeMinPoolReserve,
+  createRewardsChainSubmitter,
+  deriveCampaignScript,
+  encodeOutputReferenceDataHex,
+  keyHashToEnterpriseAddress,
+  loadRewardsBlueprint,
+  resolveNetworkId,
+  resolvePaymentKeyHash,
+  signBuiltRewardsTx,
+} from './integration/tx.ts';
+export type {
+  BuiltRewardsTx,
+  CampaignScriptRef,
+  ClosePoolTxInput,
+  CreatePoolTxInput,
+  OutRefInput,
+  RedeemTxInput,
+  RevokeTxInput,
+  RewardsBlueprint,
+  RewardsChainSubmitter,
+  RewardsNetworkInput,
+  RewardsProtocolParams,
+  RewardsTxOptions,
+  SignedRewardsTx,
+} from './integration/tx.ts';
+
+export {
+  CAMPAIGN_STATUSES,
+  createCampaignAllocateBuilder,
+  createRewardsOrganizationBridge,
+} from './integration/treasury.ts';
+export type {
+  CampaignAllocateBuilderOptions,
+  CampaignChainAnchor,
+  CampaignClaimView,
+  CampaignConservationReport,
+  CampaignFundingSource,
+  CampaignMetadataRecord,
+  CampaignPoolView,
+  CampaignRecoveryDestination,
+  CampaignStatus,
+  CloseCampaignPoolInput,
+  CreateCampaignPoolBridgeInput,
+  RedeemCampaignRewardInput,
+  RevokeCampaignNullifierInput,
+  RewardsOrganizationBridge,
+  RewardsOrganizationBridgeOptions,
+} from './integration/treasury.ts';
