@@ -1,6 +1,6 @@
 {
-  "approvedBase": null,
-  "head": "15b614c3478c6ee9a43939b6d1fa7a4e444f582d",
+  "approvedBase": "78c204ce7cb679c16e2fcbf78b260cc6dc554024",
+  "head": "2d7cf99f87367ba044761a038c53afd94f2a313b",
   "inputs": {
     ".nvmrc": "4137094e7792cb49fe1afddc3f87208f0ef4adfef7d3acd1def0198786d393c2",
     "blueprint/warppact-v1.json": "ed71b822a6778832aaa1dbe95a6d38e5b43389b22aa72ad796065201b199baae",
@@ -39,6 +39,6 @@
       "version": "2.26.0"
     }
   },
-  "status": "REFERENCE_ONLY",
-  "submitted": null
+  "status": "M00B_ACCEPTED_FIRST_WAVE",
+  "submitted": "78c204ce7cb679c16e2fcbf78b260cc6dc554024"
 }
