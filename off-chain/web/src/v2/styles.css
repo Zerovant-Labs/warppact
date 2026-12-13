@@ -122,6 +122,13 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .form-field { margin: 0 0 0.9rem; }
 .form-field label { display: block; font-weight: 600; margin-bottom: 0.2rem; }
 .form-field input, .form-field select { width: 100%; min-height: 44px; padding: 0.5rem 0.75rem; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); }
+.v2-form { margin: 0.85rem 0 0; }
+.form-grid { display: grid; gap: 0.75rem 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+.header-wallet { display: flex; align-items: center; gap: 0.5rem; }
+.card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.45rem; margin-bottom: 0.45rem; }
+.muted { color: var(--muted); }
+.lead { color: var(--muted); font-size: 1.02rem; margin: 0 0 1rem; }
+.loading { padding: 0.65rem 0.9rem; border-radius: var(--radius); background: var(--info-bg); color: var(--info-text); font-weight: 600; }
 
 .chart-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.9rem; margin: 0.65rem 0; }
 .chart-svg { width: 100%; height: auto; display: block; }
