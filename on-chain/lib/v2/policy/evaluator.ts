@@ -9,8 +9,10 @@ import type {
   Action,
   Failure,
   Policy,
+  Scope,
   State,
 } from '../../../../shared/v2/index.ts'
+export type { Action, Failure, Policy, Scope, State }
 
 export const MAX_UINT = 9223372036854775807n
 export const MAX_INTERVAL_MS = 120000n
@@ -523,17 +525,25 @@ export function computeFee(bps: bigint, q: bigint): { fee: bigint; debit: bigint
   return null
 }
 
+export type EffectiveCeilings = {
+  readonly maxNetworkFee: bigint
+  readonly maxAttachment: bigint
+  readonly maxCollateral: bigint
+  readonly approvalAbove: bigint | null
+}
+
+export type PayExecutionBounds = {
+  readonly networkFee?: string | bigint
+  readonly attachment?: string | bigint
+  readonly collateral?: string | bigint
+}
+
 export function effectiveCeilings(
   s: State,
   grantId: string,
   merchantId: string,
   asset: Asset,
-): {
-  maxNetworkFee: bigint
-  maxAttachment: bigint
-  maxCollateral: bigint
-  approvalAbove: bigint | null
-} | null {
+): EffectiveCeilings | null {
   const vr = findRule(s.settings.vaultRules, asset)
   const g = findGrant(s.grants, grantId)
   const m = findMerchant(s.settings.merchants, merchantId)
@@ -566,11 +576,82 @@ export function effectiveCeilings(
 
 export function requiresApproval(s: State, act: Action): boolean | null {
   if (act.name !== 'Pay') return false
-  const fees = computeFee(BigInt(s.settings.fee.bps), BigInt(act.q))
+  let bps: bigint
+  let q: bigint
+  try {
+    bps = BigInt(parseAmount(s.settings.fee.bps))
+    q = BigInt(parseAmount(act.q))
+  } catch {
+    return null
+  }
+  const fees = computeFee(bps, q)
   const ceilings = effectiveCeilings(s, act.grant, act.merchant, act.asset)
   if (!fees || !ceilings) return null
   if (ceilings.approvalAbove === null) return false
   return fees.debit > ceilings.approvalAbove
+}
+
+function parseBoundUint(value: string | bigint, label: string): bigint {
+  if (typeof value === 'bigint') {
+    if (!isUint(value)) {
+      throw new PolicyError('INVALID', `INVALID_${label.toUpperCase()}`, `${label} out of uint63 range`)
+    }
+    return value
+  }
+  return parseUintString(value, label)
+}
+
+export function checkExecutionBounds(
+  rawState: State,
+  grantId: string,
+  merchantId: string,
+  asset: Asset,
+  bounds: PayExecutionBounds,
+): EffectiveCeilings {
+  let s: State
+  try {
+    s = parseState(rawState)
+  } catch {
+    throw new PolicyError('INVALID', 'INVALID_STATE', 'Malformed state object')
+  }
+  const ceilings = effectiveCeilings(s, grantId, merchantId, asset)
+  if (!ceilings) {
+    throw new PolicyError('POLICY', 'MISSING_POLICY_SCOPE', 'Missing vault, grant, or merchant rule for asset')
+  }
+  if (bounds.networkFee !== undefined) {
+    const net = parseBoundUint(bounds.networkFee, 'network_fee')
+    if (net > ceilings.maxNetworkFee) {
+      throw new PolicyError('POLICY', 'NETWORK_FEE_EXCEEDED', 'Network fee exceeds effective ceiling')
+    }
+  }
+  if (bounds.attachment !== undefined) {
+    const att = parseBoundUint(bounds.attachment, 'attachment')
+    if (att > ceilings.maxAttachment) {
+      throw new PolicyError('POLICY', 'ATTACHMENT_EXCEEDED', 'Attachment lovelace exceeds effective ceiling')
+    }
+  }
+  if (bounds.collateral !== undefined) {
+    const col = parseBoundUint(bounds.collateral, 'collateral')
+    if (col > ceilings.maxCollateral) {
+      throw new PolicyError('POLICY', 'COLLATERAL_EXCEEDED', 'Collateral exceeds effective ceiling')
+    }
+  }
+  return ceilings
+}
+
+export function maxPayAmountForDebit(maxDebit: bigint, bps: bigint): bigint {
+  if (!isUint(maxDebit) || bps < 0n || bps > MAX_FEE_BPS) {
+    throw new PolicyError('INVALID', 'INVALID_FEE_OR_DEBIT', 'Expected uint63 debit and 0..100 bps')
+  }
+  if (maxDebit === 0n) return 0n
+  let q = (maxDebit * 10000n) / (10000n + bps)
+  while (q > 0n && q + (q * bps) / 10000n > maxDebit) {
+    q -= 1n
+  }
+  while (q + 1n <= MAX_UINT && q + 1n + ((q + 1n) * bps) / 10000n <= maxDebit) {
+    q += 1n
+  }
+  return q
 }
 
 // ------------------------------------------------------------- authority ---
@@ -1346,11 +1427,80 @@ export class PolicyEvaluator implements Policy {
   ): Promise<State> {
     return evaluateState(s, act, lower, upper, this.vaultId)
   }
+
+  requiresApproval(s: State, act: Action): boolean | null {
+    return requiresApproval(s, act)
+  }
+
+  effectiveCeilings(
+    s: State,
+    grantId: string,
+    merchantId: string,
+    asset: Asset,
+  ): EffectiveCeilings | null {
+    return effectiveCeilings(s, grantId, merchantId, asset)
+  }
+
+  availableFor(
+    s: State,
+    grantId: string,
+    merchantId: string,
+    asset: Asset,
+    lowerStr: string,
+    upperStr: string,
+  ): bigint | null {
+    let parsed: State
+    try {
+      parsed = parseState(s)
+    } catch {
+      return null
+    }
+    const vId = resolveVaultId(parsed, this.vaultId)
+    return availableFor(vId, parsed, grantId, merchantId, asset, lowerStr, upperStr)
+  }
+
+  verifyAuthority(s: State, act: Action, signers: readonly string[]): boolean {
+    return verifyAuthority(s, act, signers)
+  }
+
+  validateContinuation(
+    prev: State,
+    env: Envelope,
+    next: State,
+    lower: string,
+    upper: string,
+    signers: readonly string[],
+  ): boolean {
+    let parsedPrev: State
+    try {
+      parsedPrev = parseState(prev)
+    } catch {
+      return false
+    }
+    const vId = resolveVaultId(parsedPrev, this.vaultId)
+    return validateContinuation(vId, parsedPrev, env, next, lower, upper, signers)
+  }
+
+  checkExecutionBounds(
+    s: State,
+    grantId: string,
+    merchantId: string,
+    asset: Asset,
+    bounds: PayExecutionBounds,
+  ): EffectiveCeilings {
+    return checkExecutionBounds(s, grantId, merchantId, asset, bounds)
+  }
 }
 
-export function createPolicy(accountOrVaultId?: string): Policy {
+export function createPolicy(accountOrVaultId?: string): PolicyEvaluator {
   return new PolicyEvaluator(accountOrVaultId)
 }
+
+export function createPolicyForVault(): (scope: Pick<Scope, 'account'>) => PolicyEvaluator {
+  return (scope: Pick<Scope, 'account'>) => createPolicy(scope.account)
+}
+
+export const policy: PolicyEvaluator = createPolicy()
 
 export async function evaluate(
   s: State,
