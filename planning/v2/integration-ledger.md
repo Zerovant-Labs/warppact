@@ -35,3 +35,12 @@ Wave 2 released (`M01B`, `M03B`, `M08B`, `M10A`, `M11A`); batched Yaci L2 execut
 
 - `M01B` (`W10`, `v2/M01B`): branch `5ff4ed56953e3b1cf134f3ab477c98ec5b77b747` | merge `adffc980e6c24e5ad0cab432015b4be82bc6dcd` | `check.mjs M01B` `13/13 pass`, `M01A` `9/9 pass`, `tsc` exit `0`, `gitleaks` `0` new leaks | `PASS` (root `LICENSE` + 9 workspace license fields queued for Lead before M14).
 - Lead disposition: `M02B` (`W03`, depends on `M01`) released immediately on `v2/M02B`.
+
+## Wave 2 M11A, M10A, M08B integration (2026-12-13T08:26Z)
+
+Base `500250c0c98eeadfa4e7738f21cf6adf53ebbd1c` | Integrated octopus merge `d858a3623722d65f28b42e567d54a194b1fb8b9f` (`aiken check`: `695` checks, `0` errors, `0` warnings; integrated node test suite `M11A`/`M10A`/`M08A`/`M08B`: `27/27` pass, `0` fail, `0` skipped; `gitleaks` `0` leaks on `off-chain/rewards`, `off-chain/payroll`, `off-chain/org`, `on-chain/validators/v2`; `STEALTH_CLEAN`).
+
+- `M11A` (`W08`, `v2/M11A`): branch `453e2680555fac0407dcaed6a5989e990343be59` | merge `d858a3623722d65f28b42e567d54a194b1fb8b9f` | `M11A.test.mjs` `7/7 pass`, `v2/rewards` `36/36` | `PASS`
+- `M10A` (`W07`, `v2/M10A`): branch `a6114ca0848facaecd34a7153372407bac4c001a` | merge `d858a3623722d65f28b42e567d54a194b1fb8b9f` | `M10A.test.mjs` `7/7 pass`, `v2/payroll` `25/25` | `PASS`
+- `M08B` (`W06`, `v2/M08B`): branch `3c084670065a211fd9e014e12f1188fc13ef615e` | merge `d858a3623722d65f28b42e567d54a194b1fb8b9f` | `M08B.test.mjs` `5/5 pass`, `M08A.test.mjs` `8/8 pass`, `tsc` exit `0` | `PASS`
+- Active Wave 2 remaining: `M03B` (`W01`) and `M02B` (`W03`). Lead ready to release `M04B` (`W02`) on `M03B` merge, then `M05B` (`W05`) + `M06B` (`W03`) + S1 batched devnet after `M02B` + `M04B`.
