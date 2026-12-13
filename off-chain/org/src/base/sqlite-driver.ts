@@ -1,9 +1,11 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { DatabaseSync } from 'node:sqlite';
 import type { SQLInputValue } from 'node:sqlite';
 import { OrgError } from './errors.ts';
 import {
   DEFAULT_MIGRATIONS_DIR,
   TENANT_SCOPED_TABLES,
+  assertPgParameterizedSql,
   loadMigrations,
   validatePgMigrations,
 } from './migrations.ts';
@@ -109,6 +111,17 @@ function buildSqliteRlsSql(rlsTables: readonly string[]): string {
         END;
     `);
   }
+  if (rlsTables.includes('journal')) {
+    parts.push(`
+      DROP VIEW IF EXISTS rls_journal_with_slot;
+      CREATE VIEW rls_journal_with_slot AS
+        SELECT j.org_id, j.network, j.account, j.tx, j.output_index, j.asset, j.leg,
+               j.block, b.slot, j.q, j.direction, j.category, j.canonical
+        FROM rls_journal j
+        JOIN block_map b
+          ON b.network = j.network AND b.block = j.block;
+    `);
+  }
   return parts.join('\n');
 }
 
@@ -193,10 +206,20 @@ function buildSqliteGuardsSql(): string {
       BEGIN
         SELECT RAISE(ABORT, 'JOB_REPLAY_DENIED');
       END;
+
+    DROP TRIGGER IF EXISTS page_metadata_version_monotonic_trg;
+    CREATE TRIGGER page_metadata_version_monotonic_trg
+      BEFORE UPDATE ON page_metadata
+      FOR EACH ROW
+      WHEN NEW.version <= OLD.version
+      BEGIN
+        SELECT RAISE(ABORT, 'PAGE_METADATA_VERSION_REGRESSION');
+      END;
   `;
 }
 
 const RLS_TABLE_SET = new Set(TENANT_SCOPED_TABLES);
+const RLS_VIEW_SET = new Set(['journal_with_slot']);
 const SQL_KEYWORDS_AFTER_TABLE = new Set([
   'WHERE', 'JOIN', 'INNER', 'LEFT', 'RIGHT', 'FULL', 'CROSS', 'NATURAL',
   'ON', 'USING', 'GROUP', 'HAVING', 'ORDER', 'LIMIT', 'OFFSET', 'UNION',
@@ -217,7 +240,7 @@ function rewriteQueryForSqlite(sql: string, applyRlsViews: boolean): string {
       /\b(FROM|JOIN)\s+([a-z_][a-z0-9_]*)(?:\s+(AS\s+)?([a-z_][a-z0-9_]*))?/gi,
       (match, kw: string, tbl: string, asKw: string | undefined, nextTok: string | undefined) => {
         const lower = tbl.toLowerCase();
-        if (!RLS_TABLE_SET.has(lower)) {
+        if (!RLS_TABLE_SET.has(lower) && !RLS_VIEW_SET.has(lower)) {
           return match;
         }
         if (nextTok && !asKw && SQL_KEYWORDS_AFTER_TABLE.has(nextTok.toUpperCase())) {
@@ -255,6 +278,7 @@ function mapSqliteFailure(err: unknown): never {
     msg.includes('REVOKED_CREDENTIAL_IMMUTABLE') ||
     msg.includes('VAULT_VERSION_REGRESSION') ||
     msg.includes('PROJECTION_VERSION_REGRESSION') ||
+    msg.includes('PAGE_METADATA_VERSION_REGRESSION') ||
     msg.includes('JOB_REPLAY_DENIED') ||
     msg.includes('JOB_ATTEMPT_REGRESSION') ||
     msg.includes('UNIQUE constraint failed')
@@ -274,7 +298,12 @@ export type LocalDriverOptions = {
   readonly path?: string;
   readonly migrationsDir?: string;
   readonly clock?: () => number;
+  readonly onSql?: (sql: string, params: readonly unknown[]) => void;
 };
+
+type TxContext =
+  | { readonly kind: 'tenant'; readonly tenant: TenantScope }
+  | { readonly kind: 'admin' };
 
 export function createSqlitePgDriver(options: LocalDriverOptions = {}): DbAdapter & {
   readonly migrations: readonly MigrationFile[];
@@ -284,13 +313,18 @@ export function createSqlitePgDriver(options: LocalDriverOptions = {}): DbAdapte
   const clock = options.clock ?? (() => Date.now());
   const report = validatePgMigrations(dir);
   const migrations = loadMigrations(dir);
-  const db = new DatabaseSync(options.path ?? ':memory:');
+  const dbPath = options.path ?? ':memory:';
+  const isFileBacked = dbPath !== ':memory:' && !dbPath.startsWith('file::memory:');
+  const db = new DatabaseSync(dbPath);
 
   db.function('pg_regex', { deterministic: true }, (pattern, value) => {
     if (value === null || value === undefined) return 0;
     return new RegExp(String(pattern)).test(String(value)) ? 1 : 0;
   });
 
+  if (isFileBacked) {
+    db.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;');
+  }
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec('PRAGMA recursive_triggers = OFF;');
 
@@ -338,12 +372,29 @@ export function createSqlitePgDriver(options: LocalDriverOptions = {}): DbAdapte
     throw err;
   }
 
-  let inTx = false;
-  let txBypassRls = false;
+  const txAls = new AsyncLocalStorage<TxContext>();
+  let txQueue: Promise<void> = Promise.resolve();
+  let closed = false;
+
+  const runExclusive = async <T>(work: () => Promise<T>): Promise<T> => {
+    const prev = txQueue;
+    let release!: () => void;
+    txQueue = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await prev;
+    try {
+      return await work();
+    } finally {
+      release();
+    }
+  };
 
   const makeSession = (applyRlsViews: boolean): DbSession => ({
     async query<R extends DbRow = DbRow>(sql: string, params: readonly unknown[] = []): Promise<R[]> {
       try {
+        assertPgParameterizedSql(sql, params);
+        options.onSql?.(sql, params);
         const rewritten = rewriteQueryForSqlite(sql, applyRlsViews);
         const rows = db.prepare(rewritten).all(...toSqlParams(params)) as R[];
         return rows.map((r) => ({ ...r }));
@@ -357,6 +408,8 @@ export function createSqlitePgDriver(options: LocalDriverOptions = {}): DbAdapte
     },
     async execute(sql: string, params: readonly unknown[] = []): Promise<number> {
       try {
+        assertPgParameterizedSql(sql, params);
+        options.onSql?.(sql, params);
         const rewritten = rewriteQueryForSqlite(sql, false);
         const info = db.prepare(rewritten).run(...toSqlParams(params));
         return Number(info.changes);
@@ -375,73 +428,82 @@ export function createSqlitePgDriver(options: LocalDriverOptions = {}): DbAdapte
     queryOne: defaultSession.queryOne.bind(defaultSession),
     execute: defaultSession.execute.bind(defaultSession),
     async withTenantTx<T>(tenant: TenantScope, work: (tx: DbSession) => Promise<T>): Promise<T> {
-      if (inTx) {
-        const current = db.prepare('SELECT org_id, network, bypass FROM _rls_session WHERE id = 1').get() as {
-          org_id: string | null;
-          network: string | null;
-          bypass: number;
-        };
-        if (current.bypass === 0 && (current.org_id !== tenant.org || current.network !== tenant.network)) {
+      const active = txAls.getStore();
+      if (active) {
+        if (active.kind === 'tenant' && (active.tenant.org !== tenant.org || active.tenant.network !== tenant.network)) {
           throw new OrgError('SCOPE', 'Cannot switch tenant scope inside active transaction');
         }
-        return work(makeSession(!txBypassRls));
+        return work(makeSession(active.kind === 'tenant'));
       }
-      db.exec('BEGIN IMMEDIATE;');
-      inTx = true;
-      txBypassRls = false;
-      try {
-        db.prepare("UPDATE _rls_session SET role = 'warppact_service', org_id = ?, network = ?, bypass = 0 WHERE id = 1").run(
-          tenant.org,
-          tenant.network,
-        );
-        const res = await work(makeSession(true));
-        db.prepare("UPDATE _rls_session SET role = 'warppact_service', org_id = NULL, network = NULL, bypass = 0 WHERE id = 1").run();
-        db.exec('COMMIT;');
-        return res;
-      } catch (err) {
-        try {
-          db.prepare("UPDATE _rls_session SET role = 'warppact_service', org_id = NULL, network = NULL, bypass = 0 WHERE id = 1").run();
-        } catch {
-          // Ignore cleanup failure during rollback.
+      return runExclusive(async () => {
+        if (closed) {
+          throw new OrgError('UNKNOWN', 'Database adapter is closed');
         }
-        db.exec('ROLLBACK;');
-        mapSqliteFailure(err);
-      } finally {
-        inTx = false;
-        txBypassRls = false;
-      }
+        db.exec('BEGIN IMMEDIATE;');
+        try {
+          db.prepare("UPDATE _rls_session SET role = 'warppact_service', org_id = ?, network = ?, bypass = 0 WHERE id = 1").run(
+            tenant.org,
+            tenant.network,
+          );
+          const res = await txAls.run({ kind: 'tenant', tenant }, () => work(makeSession(true)));
+          db.prepare("UPDATE _rls_session SET role = 'warppact_service', org_id = NULL, network = NULL, bypass = 0 WHERE id = 1").run();
+          db.exec('COMMIT;');
+          return res;
+        } catch (err) {
+          try {
+            db.prepare("UPDATE _rls_session SET role = 'warppact_service', org_id = NULL, network = NULL, bypass = 0 WHERE id = 1").run();
+          } catch {
+            // Ignore cleanup failure during rollback.
+          }
+          db.exec('ROLLBACK;');
+          mapSqliteFailure(err);
+        }
+      });
     },
     async withAdminTx<T>(work: (tx: DbSession) => Promise<T>): Promise<T> {
-      if (inTx) {
-        if (!txBypassRls) {
+      const active = txAls.getStore();
+      if (active) {
+        if (active.kind !== 'admin') {
           throw new OrgError('SCOPE', 'Cannot escalate to admin scope inside tenant transaction');
         }
         return work(makeSession(false));
       }
-      db.exec('BEGIN IMMEDIATE;');
-      inTx = true;
-      txBypassRls = true;
-      try {
-        db.prepare("UPDATE _rls_session SET role = 'warppact_admin', org_id = NULL, network = NULL, bypass = 1 WHERE id = 1").run();
-        const res = await work(makeSession(false));
-        db.prepare("UPDATE _rls_session SET role = 'warppact_service', org_id = NULL, network = NULL, bypass = 0 WHERE id = 1").run();
-        db.exec('COMMIT;');
-        return res;
-      } catch (err) {
-        try {
-          db.prepare("UPDATE _rls_session SET role = 'warppact_service', org_id = NULL, network = NULL, bypass = 0 WHERE id = 1").run();
-        } catch {
-          // Ignore cleanup failure during rollback.
+      return runExclusive(async () => {
+        if (closed) {
+          throw new OrgError('UNKNOWN', 'Database adapter is closed');
         }
-        db.exec('ROLLBACK;');
-        mapSqliteFailure(err);
-      } finally {
-        inTx = false;
-        txBypassRls = false;
-      }
+        db.exec('BEGIN IMMEDIATE;');
+        try {
+          db.prepare("UPDATE _rls_session SET role = 'warppact_admin', org_id = NULL, network = NULL, bypass = 1 WHERE id = 1").run();
+          const res = await txAls.run({ kind: 'admin' }, () => work(makeSession(false)));
+          db.prepare("UPDATE _rls_session SET role = 'warppact_service', org_id = NULL, network = NULL, bypass = 0 WHERE id = 1").run();
+          db.exec('COMMIT;');
+          return res;
+        } catch (err) {
+          try {
+            db.prepare("UPDATE _rls_session SET role = 'warppact_service', org_id = NULL, network = NULL, bypass = 0 WHERE id = 1").run();
+          } catch {
+            // Ignore cleanup failure during rollback.
+          }
+          db.exec('ROLLBACK;');
+          mapSqliteFailure(err);
+        }
+      });
     },
     async close(): Promise<void> {
-      db.close();
+      if (closed) return;
+      await runExclusive(async () => {
+        if (closed) return;
+        closed = true;
+        if (isFileBacked) {
+          try {
+            db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+          } catch {
+            // Ignore checkpoint error during close.
+          }
+        }
+        db.close();
+      });
     },
   };
 }
