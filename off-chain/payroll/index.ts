@@ -91,3 +91,65 @@ export {
   compareLinearWithLibraryVestedQuantity,
 } from './comparison.ts';
 export type { LibraryComparisonItem } from './comparison.ts';
+
+export {
+  PAYROLL_VALIDATOR_TITLES,
+  addressHexToBech32,
+  bech32OrHexToAddressHex,
+  buildCancelAtBoundaryDraft,
+  buildClaimDraft,
+  buildCompleteDraft,
+  buildCoreAllocateCreateLockDraft,
+  buildCreateLockDraft,
+  buildReinvestTransferDraft,
+  computeExpectedLockValue,
+  createEd25519KeySigner,
+  createPayrollChainEnv,
+  decodeTxFeeAndOutputAddresses,
+  derivePayrollScriptInstance,
+  encodeOutputReferenceParamCbor,
+  extractAddressPaymentKeyHash,
+  keyHashToEnterpriseAddress,
+  loadPayrollBlueprint,
+  posixMsToSlot,
+  requiredAllocateQuantityForLock,
+  signTxWithEd25519,
+  slotToPosixMs,
+} from './tx.ts';
+export type {
+  BuiltPayrollDraft,
+  ConsentVerificationInput,
+  Ed25519KeySigner,
+  MeshUtxoLike,
+  NetworkKind,
+  PayrollBlueprint,
+  PayrollChainEnv,
+  PayrollScriptInstance,
+  PlutusBlueprintJson,
+  PlutusValidatorEntry,
+  ProtocolParametersLike,
+  RedeemerBudgetEval,
+  ReferenceScriptSpec,
+  SlotConfig,
+  TxEvaluatorPort,
+} from './tx.ts';
+
+export {
+  createPayrollAllocateBuilder,
+  createPayrollS2DevnetPlan,
+  createPayrollTreasuryAdapter,
+  verifyTreasuryAllocationTarget,
+} from './treasury.ts';
+export type {
+  PayrollAllocateDraftPlan,
+  PayrollAssetLockedSummary,
+  PayrollDevnetS2Plan,
+  PayrollDevnetS2StepId,
+  PayrollLockSnapshot,
+  PayrollScheduleRecord,
+  PayrollScheduleStatus,
+  PayrollSqlRow,
+  PayrollTreasuryReconciliationReport,
+  PayrollVaultRow,
+  ReinvestRecordEntry,
+} from './treasury.ts';
