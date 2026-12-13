@@ -63,3 +63,10 @@ Base `500250c0c98eeadfa4e7738f21cf6adf53ebbd1c` | Integrated octopus merge `d858
 
 - `M04B` (`W02`, `v2/M04B`): branch `6d7990cca95216d273336e8e6db0c965c15ef47d` | merge `c93ed6c290b51a592fafdee1905249ba231fc08f` | `check.mjs M04B` `7/7 pass`, `M04A` `12/12 pass` (`19/19` combined), `aiken check` `725/725`, `gitleaks` `0` leaks, `STEALTH_CLEAN` | `PASS` (`M06B` must add `referenceScriptUtxo` support matching `on-chain/lib/v2/core/tx-builder.ts` and handle Close accrued fees `< 849070` lovelace; batched S1 Yaci devnet runs after `M05B`/`M06B`).
 - Lead disposition: **`M05B` (`W05`, `off-chain/gateway/src/v2/**`) and `M06B` (`W03`, `off-chain/engine/src/v2/settlement/**`) released immediately.**
+
+## Wave 3 M05B/M06B integration & Wave 4 M07B/M09B release (2026-12-13T10:05Z)
+
+- `M10-prep` (`W07`, `v2/M10-prep`): merge `68a8a6aa5d4523ba684d3ab7c867f1afa8ccb1ce` | `14/14 pass` (`M10A` + `M10-prep`) | `PREP_MERGED` (awaiting `M09B` + `M10B` gate).
+- `M06B` (`W03`, `v2/M06B`): branch `0ba3b0b8735ed3eeb370a0691955dbb82350b50e` | merge `60c18abf5a7e34c974123fe359c1e63f283f0b71` | `check.mjs M06B` `2/2 pass`, `M06-prep` `8/8 pass` (`10/10` combined), `gitleaks` `0` leaks, `STEALTH_CLEAN` | `PASS` (`referenceScriptUtxo` Conway 16384 B compatibility + Close min-UTxO top-up verified).
+- `M05B` (`W05`, `v2/M05B`): branch `ef487f2ab0b4dd969b8a4db0cba2b5a0d0fe6620` | merge `60c18abf5a7e34c974123fe359c1e63f283f0b71` | `check.mjs M05B` `9/9 pass`, `M05A+M05-prep` `17/17 pass` (`26/26` combined), `gitleaks` `0` leaks, `STEALTH_CLEAN` | `PASS`.
+- Lead disposition: Wave 3 closed. **`M07B` (`W04`, `off-chain/commerce/src/v2/**`) and `M09B` (`W06`, `off-chain/org/src/treasury/**`) released immediately.** Batched Yaci S1 execution (`tools/v2/chain.mjs`) queued alongside/after `M07B`.
