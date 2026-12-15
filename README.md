@@ -51,7 +51,7 @@ Use [release status](release/v2/release-status.md), [known limitations](release/
 ## Pitch deck and screenshots
 
 - **Pitch deck (8 slides):** [`release/v2/pitch/WarpPact-Pitch-Overhaul.pdf`](release/v2/pitch/WarpPact-Pitch-Overhaul.pdf) covers the problem, integrated architecture, conceptual 10,000 tADA treasury workflow, Preprod verification matrix, business model, the bounded `$5,000` six-week delivery plan, and the grant ask.
-- **Screenshots** (captured from the V2 console and site render; the console views show an empty, unobserved workspace, with no live ledger session, vault or traction claimed; the site Plans page prices are hypotheses). Files live in [`verification/v2/deployment/screenshots/`](verification/v2/deployment/screenshots/).
+- **Screenshots** (captured from the V2 console and site render; the console views show an empty, unobserved workspace, with no live ledger session, vault or traction claimed; the site Plans page prices are hypotheses). Files live in `verification/v2/deployment/screenshots/`.
 
 | Console overview | Console vaults |
 | --- | --- |
