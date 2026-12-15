@@ -4,6 +4,19 @@ WarpPact is a programmable financial operating system on Cardano for businesses,
 
 Human owners control business funds and administration. Agents receive narrow payment authority enforced by vault contracts. Organization records and analytics describe operations; the Cardano ledger determines settled assets and authority.
 
+> ### Judges: start here
+>
+> | What | Where |
+> | --- | --- |
+> | **Pitch deck (8 slides, PDF)** | [`release/v2/pitch/WarpPact-Pitch-Overhaul.pdf`](release/v2/pitch/WarpPact-Pitch-Overhaul.pdf) |
+> | **Console & site screenshots** | [Pitch deck and screenshots](#pitch-deck-and-screenshots) |
+> | **Documentation portal** | [`docs/v2/index.md`](docs/v2/index.md) · [architecture](docs/v2/architecture.md) · [known gaps](docs/v2/gaps.md) |
+> | **Confirmed Preprod transactions** | [`release/v2/preprod-evidence-v2.json`](release/v2/preprod-evidence-v2.json) · [`release/v2/preprod-manifest-v2.json`](release/v2/preprod-manifest-v2.json) |
+> | **Requirement-by-requirement status** | [`release/v2/requirements-matrix.md`](release/v2/requirements-matrix.md) · [`release/v2/release-status.md`](release/v2/release-status.md) |
+> | **Honest gaps (`NOT_RUN` / partial)** | [`release/v2/known-limitations.md`](release/v2/known-limitations.md) |
+> | **Reproduce the build** | [`SETUP.md`](SETUP.md) |
+> | **Live site** | <https://warp-pact.zerovant-labs.tech/> |
+
 ## Explore the platform
 
 | Product | What it does |
@@ -34,6 +47,23 @@ This is an unaudited prototype. Mainnet is unsupported. Documentation describes 
 | Final independent clean-clone release seal | Pending in release records |
 
 Use [release status](release/v2/release-status.md), [known limitations](release/v2/known-limitations.md), [Preprod evidence](release/v2/preprod-evidence-v2.json) and [manifest](release/v2/preprod-manifest-v2.json) for claims. `planning/v2/` describes intended requirements, not completed behavior. Website replay data is synthetic. Live browser CIP-30 Preprod signing has not been separately verified.
+
+## Pitch deck and screenshots
+
+- **Pitch deck (8 slides):** [`release/v2/pitch/WarpPact-Pitch-Overhaul.pdf`](release/v2/pitch/WarpPact-Pitch-Overhaul.pdf) covers the problem, integrated architecture, conceptual 10,000 tADA treasury workflow, Preprod verification matrix, business model, the bounded `$5,000` six-week delivery plan, and the grant ask.
+- **Screenshots** (captured from the V2 console and site render; the console views show an empty, unobserved workspace, with no live ledger session, vault or traction claimed; the site Plans page prices are hypotheses). Files live in [`verification/v2/deployment/screenshots/`](verification/v2/deployment/screenshots/).
+
+| Console overview | Console vaults |
+| --- | --- |
+| ![V2 console overview](verification/v2/deployment/screenshots/console-overview.png) | ![V2 console vaults and multi-vault wizard](verification/v2/deployment/screenshots/console-vaults.png) |
+
+| Console payroll | Console recovery |
+| --- | --- |
+| ![V2 console payroll and vesting locks](verification/v2/deployment/screenshots/console-payroll.png) | ![V2 console gateway-independent owner recovery](verification/v2/deployment/screenshots/console-recovery.png) |
+
+| Site landing | Site plans (pricing hypotheses) |
+| --- | --- |
+| ![V2 site landing page](verification/v2/deployment/screenshots/site-landing.png) | ![V2 site plans and tier comparison](verification/v2/deployment/screenshots/site-plans.png) |
 
 ## Build and start
 
