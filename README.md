@@ -21,6 +21,23 @@ WarpPact V2 extends the frozen V0.1 single-account prototype (`account.ak`, mark
   - **Persistence Runtime:** Live `api-main.ts` and `gateway` use SQLite (`WAL`); `postgres` in `deploy/v2/compose.yaml` is reserved for future PostgreSQL deployment (`001_init.sql`..`003_guards.sql`) and has no `pg` driver wired yet.
   - **Audit & Mainnet Disclaimers:** Contracts are unaudited (`P2` future work) and mainnet usage is unsupported.
 
+### V2 Pitch Deck & Console Screenshots
+
+- **Pitch deck (8 slides):** [`release/v2/pitch/WarpPact-Pitch-Overhaul.pdf`](release/v2/pitch/WarpPact-Pitch-Overhaul.pdf) covers the problem, integrated architecture, conceptual 10,000 tADA treasury workflow, Preprod verification matrix, business model, the bounded `$5,000` six-week delivery plan, and the grant ask.
+- **Screenshots** (captured from the V2 console and site render; the console views show an empty, unobserved workspace, with no live ledger session, vault or traction claimed; the site Plans page prices are hypotheses). Files live in [`verification/v2/deployment/screenshots/`](verification/v2/deployment/screenshots/).
+
+| Console overview | Console vaults |
+| --- | --- |
+| ![V2 console overview](verification/v2/deployment/screenshots/console-overview.png) | ![V2 console vaults and multi-vault wizard](verification/v2/deployment/screenshots/console-vaults.png) |
+
+| Console payroll | Console recovery |
+| --- | --- |
+| ![V2 console payroll and vesting locks](verification/v2/deployment/screenshots/console-payroll.png) | ![V2 console gateway-independent owner recovery](verification/v2/deployment/screenshots/console-recovery.png) |
+
+| Site landing | Site plans (pricing hypotheses) |
+| --- | --- |
+| ![V2 site landing page](verification/v2/deployment/screenshots/site-landing.png) | ![V2 site plans and tier comparison](verification/v2/deployment/screenshots/site-plans.png) |
+
 ### V2 Clean Checkout Build & Run Prerequisites
 
 ```bash
