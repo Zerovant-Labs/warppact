@@ -4,6 +4,18 @@ Agent-native programmable smart-account wallet and delegated spending authorizat
 
 **Hackathon team** Zerovant (Zerovant Labs)
 
+> ### Judges: start here
+>
+> | What | Where |
+> | --- | --- |
+> | **Pitch deck (8 slides, PDF)** | [`release/v2/pitch/WarpPact-Pitch-Overhaul.pdf`](release/v2/pitch/WarpPact-Pitch-Overhaul.pdf) |
+> | **Console & site screenshots** | [V2 Pitch Deck & Console Screenshots](#v2-pitch-deck--console-screenshots) · files in [`verification/v2/deployment/screenshots/`](verification/v2/deployment/screenshots/) |
+> | **Confirmed Preprod transactions** | [`release/v2/preprod-evidence-v2.json`](release/v2/preprod-evidence-v2.json) · [`release/v2/preprod-manifest-v2.json`](release/v2/preprod-manifest-v2.json) |
+> | **Requirement-by-requirement status** | [`release/v2/requirements-matrix.md`](release/v2/requirements-matrix.md) · [`release/v2/release-status.md`](release/v2/release-status.md) |
+> | **Honest gaps (`NOT_RUN` / partial)** | [`release/v2/known-limitations.md`](release/v2/known-limitations.md) |
+> | **Reproduce the build** | [V2 Clean Checkout Build & Run Prerequisites](#v2-clean-checkout-build--run-prerequisites) |
+> | **Live site** | <https://warp-pact.zerovant-labs.tech/> |
+
 ## WarpPact V2 Overview & Honest Status
 
 WarpPact V2 extends the frozen V0.1 single-account prototype (`account.ak`, marker `5750`) into a multi-vault, multi-tenant smart-account platform under `blueprint/v2/registry.json`, `shared/v2/`, `off-chain/**/src/v2/`, `site/v2/`, and `deploy/v2/`:
