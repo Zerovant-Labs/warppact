@@ -1,3 +1,5 @@
+> Current V2 documentation: [platform guides](../../docs/v2/index.md), [API](../../docs/v2/api/reference.md) and [verification limits](../../docs/v2/gaps.md). The V0.1 material below is retained for historical context.
+
 # @warppact/gateway
 
 Owner E04, WP-PLAN-R2. Local, single-instance agent gateway: scoped authentication, durable operations in SQLite, an isolated signer socket and chain reconciliation. The ledger remains the authority; the gateway only narrows what an agent may ask for.

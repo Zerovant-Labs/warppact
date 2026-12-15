@@ -1,0 +1,80 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"><title>TypeScript SDK · WarpPact V2 Docs</title><link rel="stylesheet" href="../portal.css"><script src="../search-index.js" defer></script><script src="../portal.js" defer></script></head><body><a class="skip" href="#main">Skip to content</a><header class="top"><a class="brand" href="../index.html">WarpPact / Documentation</a><span class="version">V2 · Preprod prototype</span><nav aria-label="Version and site"><a href="../../index.html">Website</a><a href="../index.html">V2 docs</a><a href="../legacy/index.html">V0.1 archive</a></nav></header><div class="layout"><aside class="sidebar"><label for="search">Search documentation</label><input type="search" id="search" placeholder="Product, endpoint, error…" autocomplete="off"><p id="search-status" role="status" aria-live="polite">Search V2 documentation</p><ul id="results" aria-label="Search results"></ul><details id="contents" open><summary>Documentation contents</summary><nav aria-label="Documentation"><ul><li><a href="../index.html">Start</a></li><li><a href="../architecture.html">Architecture</a></li><li><a href="../products/accounts.html">Smart accounts &amp; vaults</a></li><li><a href="../products/organizations.html">Organizations &amp; identities</a></li><li><a href="../products/treasury.html">Treasury &amp; budgets</a></li><li><a href="../products/payroll.html">Payroll &amp; vesting</a></li><li><a href="../products/rewards.html">Rewards &amp; campaigns</a></li><li><a href="../products/governance.html">Multisig governance</a></li><li><a href="../products/agents.html">Agents &amp; policies</a></li><li><a href="../products/commerce.html">Commerce &amp; settlement</a></li><li><a href="../products/reporting.html">Analytics &amp; reporting</a></li><li><a href="../protocol/accounting.html">Financial semantics</a></li><li><a href="../protocol/contracts.html">Five validators</a></li><li><a href="../api/reference.html">API reference</a></li><li><a href="../api/schemas.html">Wire schemas</a></li><li><a href="../developer/console.html">Web console</a></li><li><a href="../developer/sdk.html" aria-current="page">TypeScript SDK</a></li><li><a href="../developer/cli.html">CLI</a></li><li><a href="../developer/mcp.html">MCP &amp; OAuth</a></li><li><a href="../developer/x402.html">x402</a></li><li><a href="../developer/interfaces.html">Source interfaces</a></li><li><a href="../tutorials/index.html">Business tutorials</a></li><li><a href="../security.html">Security</a></li><li><a href="../operations/self-hosting.html">Self-hosting</a></li><li><a href="../operations/configuration.html">Environment</a></li><li><a href="../operations/recovery.html">Reconciliation &amp; recovery</a></li><li><a href="../operations/verification.html">Verification</a></li><li><a href="../coverage.html">Coverage</a></li><li><a href="../validation.html">Validation report</a></li><li><a href="../gaps.html">Remaining gaps</a></li><li><a href="../legacy/index.html">V0.1 archive</a></li></ul></nav></details></aside><main id="main" tabindex="-1"><p class="eyebrow">Source 2e2ebe4 · inspected 13 December 2026</p><article><h1 id="typescript-sdk"><a class="section-link" href="#typescript-sdk">TypeScript SDK</a></h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#agent-client">Agent client</a></li><li><a href="#interface-groups-and-authority">Interface groups and authority</a></li><li><a href="#current-integration-gaps">Current integration gaps</a></li></ul></nav><p>The private workspace package exports V2 through <code>@warppact/sdk/v2</code>. It re-exports codecs, verbs, commerce, client, recovery, local MCP, remote MCP and CLI. Do not install an assumed public registry version. Node 22.22.0 can run the checked-in TypeScript sources; package imports require workspace builds.</p>
+<div class="code-block"><button class="copy" type="button" aria-label="Copy code example">Copy code</button><pre><code class="language-sh">npm ci --ignore-scripts
+(cd on-chain &amp;&amp; aiken build)
+npm run build
+npm run build:v2</code></pre></div><h2 id="agent-client"><a class="section-link" href="#agent-client">Agent client</a></h2><div class="code-block"><button class="copy" type="button" aria-label="Copy code example">Copy code</button><pre><code class="language-js">import {createClientV2, loadCliEnvConfig} from &#39;@warppact/sdk/v2&#39;;
+const client = createClientV2(loadCliEnvConfig(process.env));
+const base = {network: process.env.DOC_NETWORK,
+              org: process.env.DOC_ORG, account: process.env.DOC_ACCOUNT};
+const permissions = await client.permissions(base);
+const balance = await client.balance(base);</code></pre></div><p>Supply <code>WP_GATEWAY_URL</code> or <code>WP_GATEWAY_PORT</code>, and <code>WP_AGENT_TOKEN_FILE</code> pointing to an existing mode-0600 credential. <code>WP_TOKEN_FILE</code> takes precedence if set. This example&#39;s <code>DOC_*</code> variables are caller inputs, not runtime configuration recognized by the service. A complete persisted-intent payment flow is in <a href="../tutorials/agents.html">agent tutorial</a>.</p>
+<p><code>createClientV2</code> accepts <code>baseUrl</code>, <code>token</code>, optional <code>allowLoopbackHttp</code>, read/write timeouts, read retry limits/delay, injected <code>fetchFn</code>, <code>commerceTimeoutMs</code> and <code>commerceAccessToken</code>. HTTPS is required outside allowed loopback. Default read timeout is 30 seconds, write timeout 120 seconds; reads can retry <code>STALE</code>/<code>UNKNOWN</code>. Do not automatically create new payment keys on a transport error.</p>
+<h2 id="interface-groups-and-authority"><a class="section-link" href="#interface-groups-and-authority">Interface groups and authority</a></h2><div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable reference table"><table>
+<thead>
+<tr>
+<th>Group</th>
+<th>Implemented SDK surface</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Top-level / payments</td>
+<td>select, balance, permissions, preview, pay, status, receipt, waitForOperation, intentDigest</td>
+<td>Scoped gateway payment operations</td>
+</tr>
+<tr>
+<td>orgs / vaults</td>
+<td>enroll, health, members, pages, register, rotateOwners, projections</td>
+<td>Human metadata/session API; registration/rotation records do not sign</td>
+</tr>
+<tr>
+<td>agents</td>
+<td>list, register, provision, rotate, rotateVaultCredential, updateStatus, authorize</td>
+<td>Identity and credential lifecycle; authorize derives scope</td>
+</tr>
+<tr>
+<td>merchants</td>
+<td>list, register, updateMetadata, commerce</td>
+<td>Registry metadata and protocol client</td>
+</tr>
+<tr>
+<td>policies</td>
+<td>list, recordSnapshot, permissions, proposeConfigure, computeFee, computeDebit</td>
+<td>Read/record/propose and pure calculations</td>
+</tr>
+<tr>
+<td>treasury</td>
+<td>list, listExpenses, createExpense, recordJournalLegs, proposeAllocate</td>
+<td>Projection/expense/proposal calls; no arbitrary agent allocation</td>
+</tr>
+<tr>
+<td>payroll</td>
+<td>listLocks, upsertLock, computeVestedAt, computeClaimableAt</td>
+<td>Metadata and pure vesting calculations</td>
+</tr>
+<tr>
+<td>rewards</td>
+<td>listPools, upsertPool, validateRedemption</td>
+<td>Metadata and preview validation</td>
+</tr>
+<tr>
+<td>governance</td>
+<td>list/create proposals, castVote, executeProposal, cancelProposal, computeProposalDigest</td>
+<td>Organization coordination, not automatic ledger submission</td>
+</tr>
+<tr>
+<td>analytics / reports</td>
+<td>overview, summary, journalJson, journalCsv, exportPage</td>
+<td>Read/export projections</td>
+</tr>
+<tr>
+<td>recovery</td>
+<td>verifyDeploymentManifest, verifyAccountManifest, buildPlan, createDirectSession</td>
+<td>Local owner-controlled planning/direct-node interfaces</td>
+</tr>
+</tbody></table></div>
+<p>See <a href="../developer/interfaces.html">generated exact interfaces and export inventory</a> for signatures, nested names and source locations.</p>
+<h2 id="current-integration-gaps"><a class="section-link" href="#current-integration-gaps">Current integration gaps</a></h2><p>The client has a single base URL. Use separate instances for gateway and organization API origins with the correct credentials. It does not dynamically route all groups to separate services.</p>
+<p><code>EXTENDED_PAGES_V2</code> includes payroll, campaigns, governance, commerce, activity and developer; the current organization runtime registers only <code>HUMAN_PAGES</code>. SDK calls to those extended page URLs (including payroll/reward metadata helpers) receive <code>ABSENT</code> rather than create financial state. <code>analytics.summary</code> reads the registered <code>/analytics</code> organization page, while <code>overview</code> reads <code>/overview</code>. These exposed methods are not proof of an operational end-to-end product. Use source modules/adapters for payroll/reward financial operations and keep the gap visible.</p>
+<p>Errors are <code>WarpPactV2Error</code> with <code>code</code>, <code>op</code>, <code>retryable</code> and optional <code>intentKey</code>. <code>waitForOperation</code> can time out returning the last state; check <code>status</code> and delivery. <code>reconciliation-required</code> requires status observation, not a second payment. <a href="../api/reference.html">API reference</a> defines statuses and errors.</p>
+</article><footer>Unaudited prototype · Mainnet unsupported · <a href="../gaps.html">Verification limits</a><p class="source-link"><a href="../source/docs/v2/developer/sdk.md">Markdown source</a> · Application source links pin the inspected baseline.</p></footer></main></div></body></html>

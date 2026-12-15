@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="WarpPact V2 programmable Cardano smart accounts for autonomous agents with ledger-enforced spending budgets, transparent plans, and gateway-off owner recovery.">
+  <meta name="description" content="WarpPact V2 programmable financial infrastructure: organization vaults, treasury, payroll, rewards, multisig governance and bounded agent spending on Cardano.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
-  <title>WarpPact V2 - Programmable Cardano Accounts for Autonomous Agents</title>
+  <title>WarpPact V2 - Programmable Financial Infrastructure</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -17,6 +17,7 @@
         <ul>
           <li><a href="index.html" aria-current="page">Overview</a></li>
           <li><a href="plans.html">Plans</a></li>
+          <li><a href="docs/index.html">Documentation</a></li>
           <li><a href="quickstart.html">Quickstart</a></li>
           <li><a href="showcase.html">Showcase</a></li>
           <li><a href="demo.html">Replay Demo</a></li>
@@ -29,10 +30,10 @@
   <main id="main" tabindex="-1" class="container">
     <section class="panel" aria-labelledby="hero-title">
       <span class="badge ok">Cardano V2 Protocol Architecture</span>
-      <h1 id="hero-title">Programmable smart accounts for software agents with ledger-enforced spending budgets</h1>
-      <p class="lead">Owners create and fund Cardano script vaults (marker <code>575032</code>), delegate bounded payment authority to narrow agent keys, verify x402 or direct merchant payments on chain, and retain independent gateway-off recovery at all times.</p>
+      <h1 id="hero-title">Programmable financial infrastructure for businesses, DAOs and agents</h1>
+      <p class="lead">Manage organization vaults, treasury allocation, payroll, reward campaigns and multisig decisions alongside policy-constrained agent spending. Owners retain financial control; Cardano enforces authorization. Core/gateway/payroll have Preprod evidence; rewards/governance Preprod and hosted x402 remain open.</p>
       <div class="actions">
-        <a class="btn" href="quickstart.html">Read Judge Quickstart</a>
+        <a class="btn" href="docs/index.html">Explore V2 Documentation</a>
         <a class="btn secondary" href="#plans">Compare Plans &amp; Pricing</a>
         <a class="btn secondary" href="demo.html">Open Read-Only Replay Demo</a>
         <a class="btn secondary" href="costs-and-demand.html">Estimate Costs &amp; Margin</a>
@@ -52,7 +53,7 @@
         </article>
         <article class="card">
           <h3>Typed SDK, CLI, and MCP parity</h3>
-          <p>Seven immutable-base verbs (<code>select</code>, <code>balance</code>, <code>permissions</code>, <code>preview</code>, <code>pay</code>, <code>status</code>, <code>receipt</code>) share identical RFC 8785 schemas across TypeScript SDK, CLI, stdio MCP, and remote OAuth PKCE MCP.</p>
+          <p>Seven scoped wallet verbs share schemas across the SDK, CLI and local MCP. Remote MCP and OAuth validation helpers are embeddable interfaces; a hosted authorization server is not deployed by this stack.</p>
         </article>
         <article class="card">
           <h3>No raw agent signing</h3>

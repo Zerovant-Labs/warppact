@@ -13,6 +13,6 @@ export function ownerFor(input,baseline){
  if(p.startsWith('on-chain/')||p.startsWith('blueprint/'))return 'E01';
  for(const [name,owner] of Object.entries({engine:'E02',commerce:'E03',gateway:'E04',sdk:'E05',web:'E06',org:'E04',payroll:'E02',rewards:'E04',governance:'E02'}))if(p.startsWith(`off-chain/${name}/`))return owner;
  if(p.startsWith('site/v2/'))return 'E06';
- if(['Justfile','.env.example','README.md','LICENSE','SECURITY.md','CHANGELOG.md','off-chain/Justfile'].includes(p)||['devnet/','.github/','verification/system/','verification/v2/','deploy/v2/','release/'].some(x=>p.startsWith(x)))return 'E07';
+ if(['Justfile','.env.example','README.md','LICENSE','SECURITY.md','CHANGELOG.md','off-chain/Justfile'].includes(p)||['devnet/','.github/','verification/system/','verification/v2/','deploy/v2/','release/','docs/'].some(x=>p.startsWith(x)))return 'E07';
  return Object.hasOwn(baseline,p)?'lead':null;
 }

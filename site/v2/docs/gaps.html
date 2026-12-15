@@ -1,0 +1,82 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"><title>Remaining gaps and verification limits · WarpPact V2 Docs</title><link rel="stylesheet" href="./portal.css"><script src="./search-index.js" defer></script><script src="./portal.js" defer></script></head><body><a class="skip" href="#main">Skip to content</a><header class="top"><a class="brand" href="./index.html">WarpPact / Documentation</a><span class="version">V2 · Preprod prototype</span><nav aria-label="Version and site"><a href="./../index.html">Website</a><a href="./index.html">V2 docs</a><a href="./legacy/index.html">V0.1 archive</a></nav></header><div class="layout"><aside class="sidebar"><label for="search">Search documentation</label><input type="search" id="search" placeholder="Product, endpoint, error…" autocomplete="off"><p id="search-status" role="status" aria-live="polite">Search V2 documentation</p><ul id="results" aria-label="Search results"></ul><details id="contents" open><summary>Documentation contents</summary><nav aria-label="Documentation"><ul><li><a href="./index.html">Start</a></li><li><a href="./architecture.html">Architecture</a></li><li><a href="./products/accounts.html">Smart accounts &amp; vaults</a></li><li><a href="./products/organizations.html">Organizations &amp; identities</a></li><li><a href="./products/treasury.html">Treasury &amp; budgets</a></li><li><a href="./products/payroll.html">Payroll &amp; vesting</a></li><li><a href="./products/rewards.html">Rewards &amp; campaigns</a></li><li><a href="./products/governance.html">Multisig governance</a></li><li><a href="./products/agents.html">Agents &amp; policies</a></li><li><a href="./products/commerce.html">Commerce &amp; settlement</a></li><li><a href="./products/reporting.html">Analytics &amp; reporting</a></li><li><a href="./protocol/accounting.html">Financial semantics</a></li><li><a href="./protocol/contracts.html">Five validators</a></li><li><a href="./api/reference.html">API reference</a></li><li><a href="./api/schemas.html">Wire schemas</a></li><li><a href="./developer/console.html">Web console</a></li><li><a href="./developer/sdk.html">TypeScript SDK</a></li><li><a href="./developer/cli.html">CLI</a></li><li><a href="./developer/mcp.html">MCP &amp; OAuth</a></li><li><a href="./developer/x402.html">x402</a></li><li><a href="./developer/interfaces.html">Source interfaces</a></li><li><a href="./tutorials/index.html">Business tutorials</a></li><li><a href="./security.html">Security</a></li><li><a href="./operations/self-hosting.html">Self-hosting</a></li><li><a href="./operations/configuration.html">Environment</a></li><li><a href="./operations/recovery.html">Reconciliation &amp; recovery</a></li><li><a href="./operations/verification.html">Verification</a></li><li><a href="./coverage.html">Coverage</a></li><li><a href="./validation.html">Validation report</a></li><li><a href="./gaps.html" aria-current="page">Remaining gaps</a></li><li><a href="./legacy/index.html">V0.1 archive</a></li></ul></nav></details></aside><main id="main" tabindex="-1"><p class="eyebrow">Source 2e2ebe4 · inspected 13 December 2026</p><article><h1 id="remaining-gaps-and-verification-limits"><a class="section-link" href="#remaining-gaps-and-verification-limits">Remaining gaps and verification limits</a></h1><p>Inspection baseline: main <code>2e2ebe4</code>, 2026-12-13. The documentation now covers the V2 product surface, source interfaces, operational boundaries and evidence. The following unresolved items are explicitly documented instead of being presented as completed functionality.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable reference table"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Remaining gap</th>
+<th>Where documented / next evidence needed</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Hosted x402</td>
+<td>Script-funded Preprod facilitator settlement incomplete</td>
+<td><a href="./developer/x402.html">Commerce guide</a>; verified compatible facilitator/payer transaction and delivery evidence</td>
+</tr>
+<tr>
+<td>USDM</td>
+<td>No verified Preprod policy/faucet/payment</td>
+<td><a href="./protocol/accounting.html">Accounting</a>; exact network/policy and live token settlement evidence</td>
+</tr>
+<tr>
+<td>Rewards / governance</td>
+<td>Live Preprod transactions not run; governance parameterized publication size unmeasured</td>
+<td><a href="./protocol/contracts.html">Contracts</a>; independent live drill and signed-size evidence</td>
+</tr>
+<tr>
+<td>Browser signing</td>
+<td>Local console tests do not establish a separately executed live CIP-30 Preprod lifecycle</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/release/v2/known-limitations.md">Release records</a>; actual wallet session evidence</td>
+</tr>
+<tr>
+<td>Final release identity</td>
+<td>Independent L4 clean-clone seal/final manifest SHA pending in release record</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/release/v2/release-status.md">Release status</a>; lead-owned immutable seal</td>
+</tr>
+<tr>
+<td>Treasury runtime</td>
+<td>Router supports injected chain execution, but API entrypoint supplies no executionDeps</td>
+<td><a href="./tutorials/treasury.html">Treasury tutorial</a>; explicit adapter wiring/acceptance is implementation work outside this task</td>
+</tr>
+<tr>
+<td>Extended SDK pages</td>
+<td>Payroll/campaign and other extended-page URLs exist in client helpers but are not registered by the organization router</td>
+<td><a href="./developer/sdk.html">SDK</a>; align routes/client before describing calls as operational</td>
+</tr>
+<tr>
+<td>Governance API</td>
+<td>Database execute is not ledger submission; database unsignedBody is JSON hex</td>
+<td><a href="./products/governance.html">Governance</a>; callers must use actual coordinator/builder chain context</td>
+</tr>
+<tr>
+<td>OAuth / remote MCP</td>
+<td>Metadata/validation helpers and handler exist; advertised authorize/token paths are not served, no Compose MCP listener</td>
+<td><a href="./developer/mcp.html">MCP</a>; authorization-server deployment/consent/code persistence needed</td>
+</tr>
+<tr>
+<td>OpenAPI expressiveness</td>
+<td>Route/source anchors and structural schemas validated; arbitrary callbacks/provider types/semantic signature rules retain source extensions</td>
+<td><a href="./api/schemas.html">API schemas</a>; full runtime response-contract conformance across every route remains future validation</td>
+</tr>
+<tr>
+<td>Observer surface</td>
+<td>Web proxy allows read/tip/utxo/manifest paths, but standalone observer only registers health/readiness/tx</td>
+<td><a href="./api/reference.html">API</a>; absent paths can return ABSENT</td>
+</tr>
+<tr>
+<td>Persistence</td>
+<td>PostgreSQL DDL/container present, live runtime SQLite WAL; automated backup/restore drill not complete</td>
+<td><a href="./operations/self-hosting.html">Self-hosting</a>; independent restore/reconciliation drill</td>
+</tr>
+<tr>
+<td>Production security</td>
+<td>No external audit, mainnet support, completed public TLS deployment or production monitoring</td>
+<td><a href="./security.html">Security</a>; independent review/deployment controls before any production claim</td>
+</tr>
+<tr>
+<td>Business validation</td>
+<td>No external interviews/pilots claimed; pricing remains hypothetical</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/release/v2/operator-validation-report.md">Operator report</a>; external validation rather than synthetic replay</td>
+</tr>
+</tbody></table></div>
+<p>Tutorial fixtures are synthetic and deterministic, and example SDK requests use injected responses without network access. Build/link/browser validation does not send financial transactions or close release verification gaps. Historical evidence is retained unchanged. This overhaul does not change protocol architecture, signing authority, API behavior or business financial functionality.</p>
+</article><footer>Unaudited prototype · Mainnet unsupported · <a href="./gaps.html">Verification limits</a><p class="source-link"><a href="./source/docs/v2/gaps.md">Markdown source</a> · Application source links pin the inspected baseline.</p></footer></main></div></body></html>

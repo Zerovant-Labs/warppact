@@ -1,0 +1,1909 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"><title>Registered V2 HTTP API reference · WarpPact V2 Docs</title><link rel="stylesheet" href="../portal.css"><script src="../search-index.js" defer></script><script src="../portal.js" defer></script></head><body><a class="skip" href="#main">Skip to content</a><header class="top"><a class="brand" href="../index.html">WarpPact / Documentation</a><span class="version">V2 · Preprod prototype</span><nav aria-label="Version and site"><a href="../../index.html">Website</a><a href="../index.html">V2 docs</a><a href="../legacy/index.html">V0.1 archive</a></nav></header><div class="layout"><aside class="sidebar"><label for="search">Search documentation</label><input type="search" id="search" placeholder="Product, endpoint, error…" autocomplete="off"><p id="search-status" role="status" aria-live="polite">Search V2 documentation</p><ul id="results" aria-label="Search results"></ul><details id="contents" open><summary>Documentation contents</summary><nav aria-label="Documentation"><ul><li><a href="../index.html">Start</a></li><li><a href="../architecture.html">Architecture</a></li><li><a href="../products/accounts.html">Smart accounts &amp; vaults</a></li><li><a href="../products/organizations.html">Organizations &amp; identities</a></li><li><a href="../products/treasury.html">Treasury &amp; budgets</a></li><li><a href="../products/payroll.html">Payroll &amp; vesting</a></li><li><a href="../products/rewards.html">Rewards &amp; campaigns</a></li><li><a href="../products/governance.html">Multisig governance</a></li><li><a href="../products/agents.html">Agents &amp; policies</a></li><li><a href="../products/commerce.html">Commerce &amp; settlement</a></li><li><a href="../products/reporting.html">Analytics &amp; reporting</a></li><li><a href="../protocol/accounting.html">Financial semantics</a></li><li><a href="../protocol/contracts.html">Five validators</a></li><li><a href="../api/reference.html" aria-current="page">API reference</a></li><li><a href="../api/schemas.html">Wire schemas</a></li><li><a href="../developer/console.html">Web console</a></li><li><a href="../developer/sdk.html">TypeScript SDK</a></li><li><a href="../developer/cli.html">CLI</a></li><li><a href="../developer/mcp.html">MCP &amp; OAuth</a></li><li><a href="../developer/x402.html">x402</a></li><li><a href="../developer/interfaces.html">Source interfaces</a></li><li><a href="../tutorials/index.html">Business tutorials</a></li><li><a href="../security.html">Security</a></li><li><a href="../operations/self-hosting.html">Self-hosting</a></li><li><a href="../operations/configuration.html">Environment</a></li><li><a href="../operations/recovery.html">Reconciliation &amp; recovery</a></li><li><a href="../operations/verification.html">Verification</a></li><li><a href="../coverage.html">Coverage</a></li><li><a href="../validation.html">Validation report</a></li><li><a href="../gaps.html">Remaining gaps</a></li><li><a href="../legacy/index.html">V0.1 archive</a></li></ul></nav></details></aside><main id="main" tabindex="-1"><p class="eyebrow">Source 2e2ebe4 · inspected 13 December 2026</p><article><h1 id="registered-v2-http-api-reference"><a class="section-link" href="#registered-v2-http-api-reference">Registered V2 HTTP API reference</a></h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#authentication-authorization-and-safety">Authentication, authorization and safety</a></li><li><a href="#errors-and-retries">Errors and retries</a></li><li><a href="#openapi-documents">OpenAPI documents</a></li><li><a href="#endpoint-inventory">Endpoint inventory</a></li><li><a href="#assets-ui-routes-and-resource-paths">Assets, UI routes and resource paths</a></li><li><a href="#v2-console-html-routes">V2 console HTML routes</a></li><li><a href="#exact-organization-rbac-source-matrix">Exact organization RBAC source matrix</a></li></ul></nav><p>Generated from the reviewed <a href="../source/docs/tools/routes.mjs">route inventory</a> with source-anchor checks. Source commit: <code>2e2ebe4</code>. API calls use JSON unless CSV/resource content is explicit. Services have different origins; equal paths on two services are different APIs.</p>
+<h2 id="authentication-authorization-and-safety"><a class="section-link" href="#authentication-authorization-and-safety">Authentication, authorization and safety</a></h2><p>Gateway calls use scoped bearer identity, immutable genesis/org/vault/principal and <code>wallet.*</code> verbs. Human organization calls use a trusted <code>wph2</code> session plus RBAC; agent <code>wp2</code> tokens are refused for human administration. Internal <code>wps2</code> relay tokens constrain org/network/account, with network-level rollback requirements. Owner receipt calls use a separate origin-bound Ed25519 or CIP-30 proof, and reject agent credentials. Optional merchant pairing bearer is not an owner signature.</p>
+<p>The shipped API entrypoint wires the treasury router without live <code>executionDeps</code>; allocation submission requires an embedded engine/builder adapter. Organization proposal execute changes database state only. Extended SDK payroll/campaign page calls are not registered here. Web unsigned builders and signed node submission are owner/browser surfaces with same-origin checks, separate from gateway agent verbs. Remote MCP/facilitator handlers are opt-in embeddable interfaces, not extra services started by Compose. Advertised OAuth authorize/token URLs are not registered handlers.</p>
+<h2 id="errors-and-retries"><a class="section-link" href="#errors-and-retries">Errors and retries</a></h2><p>Canonical failure: <code>{code,op,retryable}</code> with nullable operation UUID. INVALID 400; AUTH 401; SCOPE 403; ABSENT 404; CONFLICT 409; POLICY 422; STALE/UNKNOWN 503. Some infrastructure/observer errors use a service-specific envelope, and merchant order rejection may be 403; see handler. A retryable flag never authorizes a new commercial key. Host/Origin checks, body limits, duplicate/unknown-query rejection and source semantic checks also apply.</p>
+<p>Payment <code>intent.key</code> is durable idempotency identity. The optional Idempotency-Key header must match it (configurable requirement). Changed intent/digest conflicts. Allocation uses body <code>idempotencyKey</code>; metadata uses version/CAS or unique record identifiers, not universal payment idempotency. No general Idempotency-Key guarantee exists for other mutations.</p>
+<h2 id="openapi-documents"><a class="section-link" href="#openapi-documents">OpenAPI documents</a></h2><ul>
+<li><a href="../api/openapi.json">Gateway</a></li>
+<li><a href="../api/org.openapi.json">Organization and treasury</a></li>
+<li><a href="../api/merchant.openapi.json">Merchant and optional facilitator</a></li>
+<li><a href="../api/observer.openapi.json">Observer</a></li>
+<li><a href="../api/web.openapi.json">Web and finite upstream proxies</a></li>
+<li><a href="../api/mcp.openapi.json">Embedded remote MCP</a></li>
+</ul>
+<p>Each operation has request shape, applicable responses/errors, authorization, financial-effect and source extensions. <a href="../api/schemas.html">Schema reference</a> preserves exact validator definitions for semantic constraints. Generated structural schemas retain <code>x-typescript</code>/<code>x-source-decoder</code> when an arbitrary callback/provider type cannot be represented completely; this specification is not a proof of runtime-equivalent validation.</p>
+<h2 id="endpoint-inventory"><a class="section-link" href="#endpoint-inventory">Endpoint inventory</a></h2><h3 id="gateway"><a class="section-link" href="#gateway">gateway</a></h3><div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable reference table"><table>
+<thead>
+<tr>
+<th>Method / path</th>
+<th>Authorization</th>
+<th>Request → response</th>
+<th>Financial effect / result</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>GET /health</code></td>
+<td>none</td>
+<td>none → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/gateway/src/v2/index.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /healthz</code></td>
+<td>none</td>
+<td>none → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/gateway/src/v2/index.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/vaults</code></td>
+<td>wallet.select</td>
+<td>none → sdk.vaultManifestPageSchema</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/gateway/src/v2/index.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/vaults/{account}/balance</code></td>
+<td>wallet.balance</td>
+<td>none → sdk.balanceSnapshotSchema</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/gateway/src/v2/index.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/vaults/{account}/permissions</code></td>
+<td>wallet.permissions</td>
+<td>none → sdk.permissionsSnapshotSchema</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/gateway/src/v2/index.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/vaults/{account}/operations/{opId}</code></td>
+<td>wallet.status</td>
+<td>none → operation</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/gateway/src/v2/index.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/vaults/{account}/operations/{opId}/receipt</code></td>
+<td>wallet.receipt</td>
+<td>none → receipt</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/gateway/src/v2/index.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/vaults/{account}/receipts/{receiptId}</code></td>
+<td>wallet.receipt</td>
+<td>none → receipt</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/gateway/src/v2/index.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/vaults/{account}/preview</code></td>
+<td>wallet.preview</td>
+<td>intent → preview</td>
+<td>Build/evaluate only; no signature or ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/gateway/src/v2/index.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/vaults/{account}/operations</code></td>
+<td>wallet.pay</td>
+<td>PaymentRequest → operation</td>
+<td>May sign/submit a constrained Pay and reserve principal; exact replay is idempotent.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/gateway/src/v2/index.ts">handler</a></td>
+</tr>
+</tbody></table></div>
+<h3 id="org"><a class="section-link" href="#org">org</a></h3><div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable reference table"><table>
+<thead>
+<tr>
+<th>Method / path</th>
+<th>Authorization</th>
+<th>Request → response</th>
+<th>Financial effect / result</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>GET /healthz</code></td>
+<td>none</td>
+<td>none → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /health</code></td>
+<td>none</td>
+<td>none → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/api-main.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/orgs</code></td>
+<td>human</td>
+<td>sdk.orgEnrollmentRequestSchema → sdk.orgEnrollmentResponseSchema</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /internal/project</code></td>
+<td>internal</td>
+<td>projectRequest → handler result</td>
+<td>Projection/journal reconciliation; no ledger payment.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /internal/project/batch</code></td>
+<td>internal</td>
+<td>projectBatch → handler result</td>
+<td>Projection/journal reconciliation; no ledger payment.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /internal/rollback</code></td>
+<td>internal</td>
+<td>rollback → handler result</td>
+<td>Projection/journal reconciliation; no ledger payment.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /internal/blocks</code></td>
+<td>internal</td>
+<td>cursorBlock → handler result</td>
+<td>Projection/journal reconciliation; no ledger payment.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/members</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/members</code></td>
+<td>human</td>
+<td>MemberPageWrite → handler result</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/vaults</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/vaults</code></td>
+<td>human</td>
+<td>VaultPageWrite → handler result</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/agents</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/agents</code></td>
+<td>human</td>
+<td>sdk.pageMetadataUpsertRequestSchema → handler result</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/merchants</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/merchants</code></td>
+<td>human</td>
+<td>MerchantPageWrite → handler result</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/overview</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/overview</code></td>
+<td>human</td>
+<td>sdk.pageMetadataUpsertRequestSchema → handler result</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/treasury</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/treasury</code></td>
+<td>human</td>
+<td>sdk.pageMetadataUpsertRequestSchema → handler result</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/policies</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/policies</code></td>
+<td>human</td>
+<td>sdk.pageMetadataUpsertRequestSchema → handler result</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/analytics</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/analytics</code></td>
+<td>human</td>
+<td>sdk.pageMetadataUpsertRequestSchema → handler result</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/reports</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/reports</code></td>
+<td>human</td>
+<td>sdk.pageMetadataUpsertRequestSchema → handler result</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/security</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/security</code></td>
+<td>human</td>
+<td>sdk.pageMetadataUpsertRequestSchema → handler result</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/settings</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/settings</code></td>
+<td>human</td>
+<td>sdk.pageMetadataUpsertRequestSchema → handler result</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/health</code></td>
+<td>human</td>
+<td>none → sdk.orgHealthSchema</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/reports/journal</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/members/{userId}/assignment</code></td>
+<td>human</td>
+<td>sdk.memberAssignRequestSchema → sdk.memberAssignResponseSchema</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/members/{userId}/status</code></td>
+<td>human</td>
+<td>sdk.memberStatusRequestSchema → sdk.memberStatusResponseSchema</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/vaults/{account}/authorize</code></td>
+<td>agent</td>
+<td>sdk.agentAuthorizeRequestSchema → sdk.agentAuthorizeResponseSchema</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/vaults/{account}/agents</code></td>
+<td>human</td>
+<td>sdk.registerAgentRequestSchema → sdk.registerAgentResponseSchema</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/vaults/{account}/agents/{principal}/provision</code></td>
+<td>human</td>
+<td>sdk.provisionCredentialRequestSchema → sdk.provisionCredentialResponseSchema</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/vaults/{account}/agents/{principal}/rotate</code></td>
+<td>human</td>
+<td>sdk.rotateCredentialRequestSchema → sdk.rotateCredentialResponseSchema</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/vaults/{account}/agents/{principal}/status</code></td>
+<td>human</td>
+<td>sdk.agentStatusRequestSchema → sdk.agentStatusResponseSchema</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/vaults/{account}/credentials/rotate</code></td>
+<td>human</td>
+<td>sdk.rotateVaultCredentialRequestSchema → sdk.rotateCredentialResponseSchema</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/vaults/{account}/proposals</code></td>
+<td>human</td>
+<td>proposal → sdk.proposalCreateResponseSchema</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/vaults/{account}/proposals/{digest}/votes</code></td>
+<td>human</td>
+<td>vote → sdk.proposalVoteResponseSchema</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/vaults/{account}/proposals/{digest}/execute</code></td>
+<td>human</td>
+<td>none → sdk.proposalExecuteResponseSchema</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/vaults/{account}/proposals/{digest}/cancel</code></td>
+<td>human</td>
+<td>none → sdk.proposalCancelResponseSchema</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/vaults/{account}/rotate</code></td>
+<td>human</td>
+<td>sdk.vaultRotateOwnersRequestSchema → sdk.vaultRotateOwnersResponseSchema</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/vaults/{account}/policy</code></td>
+<td>human</td>
+<td>sdk.policySnapshotRequestSchema → sdk.policySnapshotResponseSchema</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/vaults/{account}/expenses</code></td>
+<td>human</td>
+<td>expense → handler result</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/vaults/{account}/journal</code></td>
+<td>human</td>
+<td>journalLegs → handler result</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/vaults/{account}/agents</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/vaults/{account}/projections</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/vaults/{account}/proposals</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/vaults/{account}/expenses</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">handler</a></td>
+</tr>
+</tbody></table></div>
+<h3 id="treasury"><a class="section-link" href="#treasury">treasury</a></h3><div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable reference table"><table>
+<thead>
+<tr>
+<th>Method / path</th>
+<th>Authorization</th>
+<th>Request → response</th>
+<th>Financial effect / result</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>GET /v2/{network}/orgs/{org}/treasury/departments</code></td>
+<td>human</td>
+<td>none → Response_listDepartments</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/service.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/treasury/departments</code></td>
+<td>human</td>
+<td>department → Response_upsertDepartment</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/service.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/treasury/pools</code></td>
+<td>human</td>
+<td>none → Response_listBudgetPools</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/service.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/treasury/pools</code></td>
+<td>human</td>
+<td>budgetPool → Response_upsertBudgetPool</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/service.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/treasury/allocations</code></td>
+<td>human</td>
+<td>none → Response_listAllocations</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/service.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/treasury/allocations</code></td>
+<td>human</td>
+<td>treasuryAllocation → Response_requestAllocation</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/service.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/treasury/expense-policies</code></td>
+<td>human</td>
+<td>none → Response_listExpensePolicies</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/service.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/treasury/expense-policies</code></td>
+<td>human</td>
+<td>expensePolicy → Response_upsertExpensePolicy</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/service.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/treasury/expenses</code></td>
+<td>human</td>
+<td>none → Response_listExpenses</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/service.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/treasury/history</code></td>
+<td>human</td>
+<td>none → Response_getIndependentTreasuryHistory</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/service.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/treasury/internal-audit</code></td>
+<td>human</td>
+<td>none → Response_verifyInternalNetZero</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/service.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/treasury/reports</code></td>
+<td>human</td>
+<td>none → Response_generateTreasuryReport</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/service.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/treasury/expenses/evaluate</code></td>
+<td>human</td>
+<td>expensePolicyEvaluation → Response_evaluateExpensePolicy</td>
+<td>Build/evaluate only; no signature or ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/service.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/vaults/{account}/treasury/allocations</code></td>
+<td>human</td>
+<td>allocationRequest → Response_requestAllocation</td>
+<td>Durable allocation intent/reservation. No agent payment.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/service.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/vaults/{account}/treasury/allocations/confirm</code></td>
+<td>human</td>
+<td>allocationConfirm → Response_confirmAllocation</td>
+<td>Projection/journal reconciliation; no ledger payment.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/service.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/vaults/{account}/treasury/allocations/{allocationId}/cancel</code></td>
+<td>human</td>
+<td>none → Response_cancelAllocation</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/service.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/vaults/{account}/treasury/allocations/{allocationId}/submit</code></td>
+<td>human</td>
+<td>allocationSubmit → Response_submitAllocationWithEngine</td>
+<td>May submit a matching externally signed allocation through the owner-authorized injected adapter; no owner private key is accepted.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/service.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/vaults/{account}/treasury/expenses</code></td>
+<td>human</td>
+<td>expenseSubmit → Response_submitExpense</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/service.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/vaults/{account}/treasury/expenses/{expenseId}/approve</code></td>
+<td>human</td>
+<td>none → Response_approveExpense</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/service.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/vaults/{account}/treasury/expenses/{expenseId}/reject</code></td>
+<td>human</td>
+<td>expenseReject → Response_rejectExpense</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/service.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/vaults/{account}/treasury/expenses/{expenseId}/dispute</code></td>
+<td>human</td>
+<td>expenseDispute → Response_disputeExpense</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/service.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/vaults/{account}/treasury/expenses/{expenseId}/reconcile</code></td>
+<td>human</td>
+<td>expenseReconcile → Response_reconcileExpense</td>
+<td>Projection/journal reconciliation; no ledger payment.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/service.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/{network}/orgs/{org}/vaults/{account}/treasury/reconcile</code></td>
+<td>human</td>
+<td>none → Response_reconcileTreasuryState</td>
+<td>Projection/journal reconciliation; no ledger payment.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/service.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/vaults/{account}/treasury/available</code></td>
+<td>human</td>
+<td>none → Response_getAvailableTreasury</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/service.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/{network}/orgs/{org}/vaults/{account}/treasury/accounting</code></td>
+<td>human</td>
+<td>none → Response_getVaultTreasuryAccounting</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/service.ts">handler</a></td>
+</tr>
+</tbody></table></div>
+<h3 id="merchant"><a class="section-link" href="#merchant">merchant</a></h3><div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable reference table"><table>
+<thead>
+<tr>
+<th>Method / path</th>
+<th>Authorization</th>
+<th>Request → response</th>
+<th>Financial effect / result</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>GET /health</code></td>
+<td>none</td>
+<td>none → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/commerce/src/v2/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /owner/receipts/challenge</code></td>
+<td>owner-proof</td>
+<td>OwnerChallengeRequest → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/commerce/src/v2/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>OPTIONS /owner/receipts/challenge</code></td>
+<td>none</td>
+<td>none → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/commerce/src/v2/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /owner/receipts</code></td>
+<td>owner-proof</td>
+<td>OwnerReceiptListRequest → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/commerce/src/v2/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>OPTIONS /owner/receipts</code></td>
+<td>none</td>
+<td>none → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/commerce/src/v2/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /owner/receipts/{quoteId}</code></td>
+<td>owner-proof</td>
+<td>OwnerReceiptRequest → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/commerce/src/v2/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>OPTIONS /owner/receipts/{quoteId}</code></td>
+<td>none</td>
+<td>none → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/commerce/src/v2/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /owner/receipts/{quoteId}/download</code></td>
+<td>owner-proof</td>
+<td>OwnerReceiptRequest → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/commerce/src/v2/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>OPTIONS /owner/receipts/{quoteId}/download</code></td>
+<td>none</td>
+<td>none → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/commerce/src/v2/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /merchant/orders/{quoteId}</code></td>
+<td>merchant</td>
+<td>none → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/commerce/src/v2/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /merchant/orders/{quoteId}</code></td>
+<td>merchant</td>
+<td>MerchantOrderRequest → handler result</td>
+<td>May submit/coordinate an already authorized signed settlement; confirmation and delivery remain distinct.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/commerce/src/v2/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /{resourcePath}</code></td>
+<td>merchant</td>
+<td>none → handler result</td>
+<td>May issue quote/order or deliver paid resource; payment proof required for delivery.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/commerce/src/v2/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /supported</code></td>
+<td>adapter</td>
+<td>none → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/commerce/src/v2/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /verify</code></td>
+<td>adapter</td>
+<td>FacilitatorEnvelope → handler result</td>
+<td>Build/evaluate only; no signature or ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/commerce/src/v2/http.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /settle</code></td>
+<td>adapter</td>
+<td>FacilitatorEnvelope → handler result</td>
+<td>May submit/coordinate an already authorized signed settlement; confirmation and delivery remain distinct.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/commerce/src/v2/http.ts">handler</a></td>
+</tr>
+</tbody></table></div>
+<h3 id="observer"><a class="section-link" href="#observer">observer</a></h3><div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable reference table"><table>
+<thead>
+<tr>
+<th>Method / path</th>
+<th>Authorization</th>
+<th>Request → response</th>
+<th>Financial effect / result</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>GET /health</code></td>
+<td>none</td>
+<td>none → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/engine/src/v2/observer-main.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /readiness</code></td>
+<td>none</td>
+<td>none → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/engine/src/v2/observer-main.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /tx/{tx}</code></td>
+<td>none</td>
+<td>none → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/engine/src/v2/observer-main.ts">handler</a></td>
+</tr>
+</tbody></table></div>
+<h3 id="web"><a class="section-link" href="#web">web</a></h3><div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable reference table"><table>
+<thead>
+<tr>
+<th>Method / path</th>
+<th>Authorization</th>
+<th>Request → response</th>
+<th>Financial effect / result</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>GET /v2/api/config</code></td>
+<td>web</td>
+<td>none → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/session</code></td>
+<td>web</td>
+<td>SessionRequest → handler result</td>
+<td>Sets/clears human session cookie; not on-chain authority.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>DELETE /v2/api/session</code></td>
+<td>web</td>
+<td>none → handler result</td>
+<td>Sets/clears human session cookie; not on-chain authority.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/recovery/plan</code></td>
+<td>web</td>
+<td>WebRecoveryPlanInput → handler result</td>
+<td>Build/evaluate only; no signature or ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/owner/tx/publish-script</code></td>
+<td>web</td>
+<td>PublishOwnerCoreScriptInput → Response_publishOwnerCoreScriptV2</td>
+<td>Build/evaluate only; no signature or ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/owner/tx/build</code></td>
+<td>web</td>
+<td>BuildOwnerUnsignedTxInput → Response_buildOwnerUnsignedTxV2</td>
+<td>Build/evaluate only; no signature or ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/owner/tx/assemble</code></td>
+<td>web</td>
+<td>AssembleOwnerSignedTxInput → Response_assembleOwnerSignedTxV2</td>
+<td>Build/evaluate only; no signature or ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/owner/vault/read</code></td>
+<td>web</td>
+<td>ReadOwnerVaultInput → Response_readOwnerVaultV2</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/node/submit</code></td>
+<td>web</td>
+<td>NodeSubmitRequest → handler result</td>
+<td>Forwards supplied already signed CBOR to the configured node; does not sign or establish owner authorization. Ledger checks apply; this is a web surface, not a gateway verb.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /health</code></td>
+<td>none</td>
+<td>none → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/observer/health</code></td>
+<td>web</td>
+<td>none → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/observer/readiness</code></td>
+<td>web</td>
+<td>none → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/observer/read</code></td>
+<td>web</td>
+<td>none → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/observer/tip</code></td>
+<td>web</td>
+<td>none → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/observer/utxo</code></td>
+<td>web</td>
+<td>none → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/observer/manifest</code></td>
+<td>web</td>
+<td>none → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/observer/tx/{tx}</code></td>
+<td>web</td>
+<td>none → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/gateway/v2/{network}/orgs/{org}/vaults</code></td>
+<td>wallet.select</td>
+<td>none → sdk.vaultManifestPageSchema</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/gateway/v2/{network}/orgs/{org}/vaults/{account}/balance</code></td>
+<td>wallet.balance</td>
+<td>none → sdk.balanceSnapshotSchema</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/gateway/v2/{network}/orgs/{org}/vaults/{account}/permissions</code></td>
+<td>wallet.permissions</td>
+<td>none → sdk.permissionsSnapshotSchema</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/gateway/v2/{network}/orgs/{org}/vaults/{account}/operations/{opId}</code></td>
+<td>wallet.status</td>
+<td>none → operation</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/gateway/v2/{network}/orgs/{org}/vaults/{account}/operations/{opId}/receipt</code></td>
+<td>wallet.receipt</td>
+<td>none → receipt</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/gateway/v2/{network}/orgs/{org}/vaults/{account}/receipts/{receiptId}</code></td>
+<td>wallet.receipt</td>
+<td>none → receipt</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/gateway/v2/{network}/orgs/{org}/vaults/{account}/preview</code></td>
+<td>wallet.preview</td>
+<td>intent → preview</td>
+<td>Build/evaluate only; no signature or ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/orgs</code></td>
+<td>human</td>
+<td>sdk.orgEnrollmentRequestSchema → sdk.orgEnrollmentResponseSchema</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/org/v2/{network}/orgs/{org}/members</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/members</code></td>
+<td>human</td>
+<td>MemberPageWrite → handler result</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/org/v2/{network}/orgs/{org}/vaults</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/vaults</code></td>
+<td>human</td>
+<td>VaultPageWrite → handler result</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/org/v2/{network}/orgs/{org}/agents</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/agents</code></td>
+<td>human</td>
+<td>sdk.pageMetadataUpsertRequestSchema → handler result</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/org/v2/{network}/orgs/{org}/merchants</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/merchants</code></td>
+<td>human</td>
+<td>MerchantPageWrite → handler result</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/org/v2/{network}/orgs/{org}/overview</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/overview</code></td>
+<td>human</td>
+<td>sdk.pageMetadataUpsertRequestSchema → handler result</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/org/v2/{network}/orgs/{org}/treasury</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/treasury</code></td>
+<td>human</td>
+<td>sdk.pageMetadataUpsertRequestSchema → handler result</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/org/v2/{network}/orgs/{org}/policies</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/policies</code></td>
+<td>human</td>
+<td>sdk.pageMetadataUpsertRequestSchema → handler result</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/org/v2/{network}/orgs/{org}/analytics</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/analytics</code></td>
+<td>human</td>
+<td>sdk.pageMetadataUpsertRequestSchema → handler result</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/org/v2/{network}/orgs/{org}/reports</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/reports</code></td>
+<td>human</td>
+<td>sdk.pageMetadataUpsertRequestSchema → handler result</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/org/v2/{network}/orgs/{org}/security</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/security</code></td>
+<td>human</td>
+<td>sdk.pageMetadataUpsertRequestSchema → handler result</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/org/v2/{network}/orgs/{org}/settings</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/settings</code></td>
+<td>human</td>
+<td>sdk.pageMetadataUpsertRequestSchema → handler result</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/org/v2/{network}/orgs/{org}/health</code></td>
+<td>human</td>
+<td>none → sdk.orgHealthSchema</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/org/v2/{network}/orgs/{org}/reports/journal</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/members/{userId}/assignment</code></td>
+<td>human</td>
+<td>sdk.memberAssignRequestSchema → sdk.memberAssignResponseSchema</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/members/{userId}/status</code></td>
+<td>human</td>
+<td>sdk.memberStatusRequestSchema → sdk.memberStatusResponseSchema</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/vaults/{account}/authorize</code></td>
+<td>agent</td>
+<td>sdk.agentAuthorizeRequestSchema → sdk.agentAuthorizeResponseSchema</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/vaults/{account}/agents</code></td>
+<td>human</td>
+<td>sdk.registerAgentRequestSchema → sdk.registerAgentResponseSchema</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/vaults/{account}/agents/{principal}/provision</code></td>
+<td>human</td>
+<td>sdk.provisionCredentialRequestSchema → sdk.provisionCredentialResponseSchema</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/vaults/{account}/agents/{principal}/rotate</code></td>
+<td>human</td>
+<td>sdk.rotateCredentialRequestSchema → sdk.rotateCredentialResponseSchema</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/vaults/{account}/agents/{principal}/status</code></td>
+<td>human</td>
+<td>sdk.agentStatusRequestSchema → sdk.agentStatusResponseSchema</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/vaults/{account}/credentials/rotate</code></td>
+<td>human</td>
+<td>sdk.rotateVaultCredentialRequestSchema → sdk.rotateCredentialResponseSchema</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/vaults/{account}/proposals</code></td>
+<td>human</td>
+<td>proposal → sdk.proposalCreateResponseSchema</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/vaults/{account}/proposals/{digest}/votes</code></td>
+<td>human</td>
+<td>vote → sdk.proposalVoteResponseSchema</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/vaults/{account}/proposals/{digest}/execute</code></td>
+<td>human</td>
+<td>none → sdk.proposalExecuteResponseSchema</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/vaults/{account}/proposals/{digest}/cancel</code></td>
+<td>human</td>
+<td>none → sdk.proposalCancelResponseSchema</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/vaults/{account}/rotate</code></td>
+<td>human</td>
+<td>sdk.vaultRotateOwnersRequestSchema → sdk.vaultRotateOwnersResponseSchema</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/vaults/{account}/policy</code></td>
+<td>human</td>
+<td>sdk.policySnapshotRequestSchema → sdk.policySnapshotResponseSchema</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/vaults/{account}/expenses</code></td>
+<td>human</td>
+<td>expense → handler result</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/vaults/{account}/journal</code></td>
+<td>human</td>
+<td>journalLegs → handler result</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/org/v2/{network}/orgs/{org}/vaults/{account}/agents</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/org/v2/{network}/orgs/{org}/vaults/{account}/projections</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/org/v2/{network}/orgs/{org}/vaults/{account}/proposals</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/org/v2/{network}/orgs/{org}/vaults/{account}/expenses</code></td>
+<td>human</td>
+<td>none → Page</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/org/v2/{network}/orgs/{org}/treasury/departments</code></td>
+<td>human</td>
+<td>none → Response_listDepartments</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/treasury/departments</code></td>
+<td>human</td>
+<td>department → Response_upsertDepartment</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/org/v2/{network}/orgs/{org}/treasury/pools</code></td>
+<td>human</td>
+<td>none → Response_listBudgetPools</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/treasury/pools</code></td>
+<td>human</td>
+<td>budgetPool → Response_upsertBudgetPool</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/org/v2/{network}/orgs/{org}/treasury/allocations</code></td>
+<td>human</td>
+<td>none → Response_listAllocations</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/treasury/allocations</code></td>
+<td>human</td>
+<td>treasuryAllocation → Response_requestAllocation</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/org/v2/{network}/orgs/{org}/treasury/expense-policies</code></td>
+<td>human</td>
+<td>none → Response_listExpensePolicies</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/treasury/expense-policies</code></td>
+<td>human</td>
+<td>expensePolicy → Response_upsertExpensePolicy</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/org/v2/{network}/orgs/{org}/treasury/expenses</code></td>
+<td>human</td>
+<td>none → Response_listExpenses</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/org/v2/{network}/orgs/{org}/treasury/history</code></td>
+<td>human</td>
+<td>none → Response_getIndependentTreasuryHistory</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/org/v2/{network}/orgs/{org}/treasury/internal-audit</code></td>
+<td>human</td>
+<td>none → Response_verifyInternalNetZero</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/org/v2/{network}/orgs/{org}/treasury/reports</code></td>
+<td>human</td>
+<td>none → Response_generateTreasuryReport</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/treasury/expenses/evaluate</code></td>
+<td>human</td>
+<td>expensePolicyEvaluation → Response_evaluateExpensePolicy</td>
+<td>Build/evaluate only; no signature or ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/vaults/{account}/treasury/allocations</code></td>
+<td>human</td>
+<td>allocationRequest → Response_requestAllocation</td>
+<td>Durable allocation intent/reservation. No agent payment.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/vaults/{account}/treasury/allocations/confirm</code></td>
+<td>human</td>
+<td>allocationConfirm → Response_confirmAllocation</td>
+<td>Projection/journal reconciliation; no ledger payment.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/vaults/{account}/treasury/allocations/{allocationId}/cancel</code></td>
+<td>human</td>
+<td>none → Response_cancelAllocation</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/vaults/{account}/treasury/allocations/{allocationId}/submit</code></td>
+<td>human</td>
+<td>allocationSubmit → Response_submitAllocationWithEngine</td>
+<td>May submit a matching externally signed allocation through the owner-authorized injected adapter; no owner private key is accepted.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/vaults/{account}/treasury/expenses</code></td>
+<td>human</td>
+<td>expenseSubmit → Response_submitExpense</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/vaults/{account}/treasury/expenses/{expenseId}/approve</code></td>
+<td>human</td>
+<td>none → Response_approveExpense</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/vaults/{account}/treasury/expenses/{expenseId}/reject</code></td>
+<td>human</td>
+<td>expenseReject → Response_rejectExpense</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/vaults/{account}/treasury/expenses/{expenseId}/dispute</code></td>
+<td>human</td>
+<td>expenseDispute → Response_disputeExpense</td>
+<td>Organization metadata/proposal/credential mutation only; no ledger submission.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/vaults/{account}/treasury/expenses/{expenseId}/reconcile</code></td>
+<td>human</td>
+<td>expenseReconcile → Response_reconcileExpense</td>
+<td>Projection/journal reconciliation; no ledger payment.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/org/v2/{network}/orgs/{org}/vaults/{account}/treasury/reconcile</code></td>
+<td>human</td>
+<td>none → Response_reconcileTreasuryState</td>
+<td>Projection/journal reconciliation; no ledger payment.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/org/v2/{network}/orgs/{org}/vaults/{account}/treasury/available</code></td>
+<td>human</td>
+<td>none → Response_getAvailableTreasury</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /v2/api/org/v2/{network}/orgs/{org}/vaults/{account}/treasury/accounting</code></td>
+<td>human</td>
+<td>none → Response_getVaultTreasuryAccounting</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/merchant/owner/receipts/challenge</code></td>
+<td>owner-proof</td>
+<td>OwnerChallengeRequest → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/merchant/owner/receipts</code></td>
+<td>owner-proof</td>
+<td>OwnerReceiptListRequest → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/merchant/owner/receipts/{quoteId}</code></td>
+<td>owner-proof</td>
+<td>OwnerReceiptRequest → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/api/merchant/owner/receipts/{quoteId}/download</code></td>
+<td>owner-proof</td>
+<td>OwnerReceiptRequest → handler result</td>
+<td>Read only; no ledger mutation.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/server.ts">handler</a></td>
+</tr>
+</tbody></table></div>
+<h3 id="mcp"><a class="section-link" href="#mcp">mcp</a></h3><div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable reference table"><table>
+<thead>
+<tr>
+<th>Method / path</th>
+<th>Authorization</th>
+<th>Request → response</th>
+<th>Financial effect / result</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>GET /.well-known/oauth-protected-resource</code></td>
+<td>none</td>
+<td>none → handler result</td>
+<td>Exported embeddable handler, not an automatically deployed service.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/sdk/src/v2/remote-mcp.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>GET /.well-known/oauth-authorization-server</code></td>
+<td>none</td>
+<td>none → handler result</td>
+<td>Exported embeddable handler, not an automatically deployed service.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/sdk/src/v2/remote-mcp.ts">handler</a></td>
+</tr>
+<tr>
+<td><code>POST /v2/mcp</code></td>
+<td>oauth</td>
+<td>JsonRpcRequest → handler result</td>
+<td>Exported embeddable handler, not an automatically deployed service.</td>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/sdk/src/v2/remote-mcp.ts">handler</a></td>
+</tr>
+</tbody></table></div>
+<h2 id="assets-ui-routes-and-resource-paths"><a class="section-link" href="#assets-ui-routes-and-resource-paths">Assets, UI routes and resource paths</a></h2><p>The static site and documentation serve checked-in files rather than financial APIs. Web UI GET routes are defined in <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/src/v2/routes.ts">routes.ts</a>; rewards/recovery aliases redirect to campaigns/vaults. Web assets include <code>/v2/assets/styles.css</code>, <code>/v2/assets/app.js</code>, <code>/assets/styles.css</code> and <code>/favicon.ico</code>. Priced merchant paths are configured by <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/deploy/v2/merchant-catalog.json">catalog</a>, not an arbitrary wildcard payment API. Observer proxy paths <code>/read</code>, <code>/tip</code>, <code>/utxo</code>, <code>/manifest</code> are allowlisted but are not all implemented by the standalone observer; absent upstream paths can return 404.</p>
+<h2 id="v2-console-html-routes"><a class="section-link" href="#v2-console-html-routes">V2 console HTML routes</a></h2><div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable reference table"><table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Catalog label</th>
+<th>Declared focus (not a completion claim)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>/v2/overview</code></td>
+<td>Overview</td>
+<td>Confirmed balances and utilization charts separated from pending work.</td>
+</tr>
+<tr>
+<td><code>/v2/treasury</code></td>
+<td>Treasury</td>
+<td>Department allocations and categorized organization expenses.</td>
+</tr>
+<tr>
+<td><code>/v2/vaults</code></td>
+<td>Vaults</td>
+<td>Vault manifests, multi-wallet selection, creation wizard, fund, withdraw, and close.</td>
+</tr>
+<tr>
+<td><code>/v2/agents</code></td>
+<td>Agents</td>
+<td>Agent credential registry lifecycle, provisioning, suspension, and atomic rotation.</td>
+</tr>
+<tr>
+<td><code>/v2/policies</code></td>
+<td>Policies</td>
+<td>Settings editor, grant updates preserving counters, revocation, and exact browser preview.</td>
+</tr>
+<tr>
+<td><code>/v2/commerce</code></td>
+<td>Commerce</td>
+<td>Payment intent builder, x402 terms verification, and direct or merchant purchases.</td>
+</tr>
+<tr>
+<td><code>/v2/merchants</code></td>
+<td>Merchants</td>
+<td>Approved merchant allowlist, denied addresses, and merchant-specific limits.</td>
+</tr>
+<tr>
+<td><code>/v2/payroll</code></td>
+<td>Payroll</td>
+<td>Vesting lock schedules, cliff tracking, and beneficiary claim execution.</td>
+</tr>
+<tr>
+<td><code>/v2/campaigns</code></td>
+<td>Campaigns</td>
+<td>Campaign reward pools, attested redemptions, and nullifier revocation.</td>
+</tr>
+<tr>
+<td><code>/v2/governance</code></td>
+<td>Governance</td>
+<td>Multisig proposals, distinct quorum votes, and delayed recovery approvals.</td>
+</tr>
+<tr>
+<td><code>/v2/analytics</code></td>
+<td>Analytics</td>
+<td>Canonical ledger journal aggregation and period utilization visualizations.</td>
+</tr>
+<tr>
+<td><code>/v2/activity</code></td>
+<td>Activity</td>
+<td>Operation lifecycle, verified receipts, and Cardano network explorer links.</td>
+</tr>
+<tr>
+<td><code>/v2/developer</code></td>
+<td>Developer</td>
+<td>SDK verbs, CLI usage, scoped stdio MCP, and remote OAuth PKCE metadata.</td>
+</tr>
+<tr>
+<td><code>/v2/reports</code></td>
+<td>Reports</td>
+<td>Canonical journal CSV and JSON exports with full fee, collateral, and provenance fields.</td>
+</tr>
+<tr>
+<td><code>/v2/security</code></td>
+<td>Security</td>
+<td>Independent gateway-off owner recovery builder link and emergency vault pause.</td>
+</tr>
+<tr>
+<td><code>/v2/settings</code></td>
+<td>Settings</td>
+<td>Organization self-enrollment, member RBAC matrix, and billing tier selection.</td>
+</tr>
+</tbody></table></div>
+<p>All are GET HTML pages. <code>/v2/rewards</code> redirects to <code>/v2/campaigns</code>; <code>/v2/recovery</code> redirects to <code>/v2/vaults</code>. Displayed write-role metadata does not replace API RBAC or ledger signatures.</p>
+<h2 id="exact-organization-rbac-source-matrix"><a class="section-link" href="#exact-organization-rbac-source-matrix">Exact organization RBAC source matrix</a></h2><p>These database permissions do not grant Cardano signatures. Active membership, tenant scope and applicable department assignment are checked in addition. Dynamic status/expense permission selection is preserved as a source expression below.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable reference table"><table>
+<thead>
+<tr>
+<th>Role</th>
+<th>Permissions</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>owner</code></td>
+<td><code>org:read</code>, <code>org:manage_members</code>, <code>vault:read</code>, <code>vault:write_metadata</code>, <code>proposal:read</code>, <code>proposal:create</code>, <code>proposal:vote</code>, <code>expense:read</code>, <code>expense:manage_assigned</code>, <code>agent:read</code>, <code>agent:register</code>, <code>agent:metadata</code>, <code>agent:provision</code>, <code>agent:rotate</code>, <code>agent:activate</code>, <code>agent:suspend</code>, <code>agent:resume</code>, <code>agent:revoke</code>, <code>agent:retire</code>, <code>developer:tools</code>, <code>health:read</code>, <code>report:read</code>, <code>report:export</code>, <code>job:read</code>, <code>job:manage</code></td>
+</tr>
+<tr>
+<td><code>treasury_admin</code></td>
+<td><code>org:read</code>, <code>vault:read</code>, <code>vault:write_metadata</code>, <code>proposal:read</code>, <code>proposal:create</code>, <code>expense:read</code>, <code>agent:read</code>, <code>report:read</code></td>
+</tr>
+<tr>
+<td><code>finance</code></td>
+<td><code>org:read</code>, <code>vault:read</code>, <code>proposal:read</code>, <code>proposal:vote</code>, <code>expense:read</code>, <code>report:read</code>, <code>report:export</code></td>
+</tr>
+<tr>
+<td><code>department_manager</code></td>
+<td><code>org:read</code>, <code>vault:read</code>, <code>expense:read</code>, <code>expense:manage_assigned</code></td>
+</tr>
+<tr>
+<td><code>developer</code></td>
+<td><code>org:read</code>, <code>vault:read</code>, <code>agent:read</code>, <code>agent:register</code>, <code>agent:metadata</code>, <code>agent:provision</code>, <code>agent:rotate</code>, <code>agent:activate</code>, <code>developer:tools</code></td>
+</tr>
+<tr>
+<td><code>operator</code></td>
+<td><code>org:read</code>, <code>vault:read</code>, <code>proposal:read</code>, <code>agent:read</code>, <code>agent:suspend</code>, <code>agent:resume</code>, <code>agent:revoke</code>, <code>health:read</code>, <code>job:read</code>, <code>job:manage</code></td>
+</tr>
+<tr>
+<td><code>auditor</code></td>
+<td><code>org:read</code>, <code>vault:read</code>, <code>proposal:read</code>, <code>expense:read</code>, <code>agent:read</code>, <code>health:read</code>, <code>report:read</code>, <code>report:export</code>, <code>job:read</code></td>
+</tr>
+</tbody></table></div>
+<h3 id="permission-checks-in-implementation-functions"><a class="section-link" href="#permission-checks-in-implementation-functions">Permission checks in implementation functions</a></h3><p>The endpoint inventory links its handler; these are the actual downstream authorization calls, including conditional checks. They are source expressions, not a claim that alternatives are all required simultaneously.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable reference table"><table>
+<thead>
+<tr>
+<th>Source function</th>
+<th>Authorization expressions</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">createExpenseRecord</a></td>
+<td><code>&#39;expense:manage_assigned&#39;, checkedAccount</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/http.ts">createOrgRouter</a></td>
+<td><code>&#39;job:manage&#39;</code>; <code>&#39;health:read&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/rbac.ts">addMember</a></td>
+<td><code>&#39;org:manage_members&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/rbac.ts">updateMemberStatus</a></td>
+<td><code>&#39;org:manage_members&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/rbac.ts">assignDepartmentVault</a></td>
+<td><code>&#39;org:manage_members&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/rbac.ts">registerVault</a></td>
+<td><code>&#39;vault:write_metadata&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/rbac.ts">updateVaultVersionCas</a></td>
+<td><code>&#39;vault:write_metadata&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/credentials.ts">registerAgent</a></td>
+<td><code>&#39;agent:register&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/credentials.ts">updateAgentMetadata</a></td>
+<td><code>&#39;agent:metadata&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/credentials.ts">provisionCredential</a></td>
+<td><code>&#39;agent:provision&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/credentials.ts">transitionAgentStatus</a></td>
+<td><code>&#39;agent:read&#39;</code>; <code>checkPerm</code>; <code>requiredPerm</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/credentials.ts">rotateCredential</a></td>
+<td><code>&#39;agent:rotate&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/projection.ts">enqueueJob</a></td>
+<td><code>&#39;job:manage&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/projection.ts">claimDueJobs</a></td>
+<td><code>&#39;job:manage&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/projection.ts">completeJob</a></td>
+<td><code>&#39;job:manage&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/projection.ts">listVaults</a></td>
+<td><code>&#39;vault:read&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/projection.ts">listAgents</a></td>
+<td><code>&#39;agent:read&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/projection.ts">listProjections</a></td>
+<td><code>&#39;report:read&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/projection.ts">registerMerchant</a></td>
+<td><code>&#39;vault:write_metadata&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/projection.ts">upsertOrgPageMetadata</a></td>
+<td><code>&#39;vault:write_metadata&#39;</code>; <code>&#39;expense:manage_assigned&#39;, acct</code>; <code>pageWritePermission(page)</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/projection.ts">listJournalReport</a></td>
+<td><code>&#39;report:export&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/projection.ts">listOrgPage</a></td>
+<td><code>&#39;expense:read&#39;, accountFilter</code>; <code>&#39;vault:read&#39;</code>; <code>pageReadPermission(page)</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/projection.ts">createProposal</a></td>
+<td><code>&#39;proposal:create&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/projection.ts">castProposalVote</a></td>
+<td><code>&#39;proposal:vote&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/projection.ts">listProposals</a></td>
+<td><code>&#39;proposal:read&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/projection.ts">executeProposal</a></td>
+<td><code>&#39;vault:write_metadata&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/projection.ts">cancelProposal</a></td>
+<td><code>&#39;proposal:create&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/projection.ts">rotateVaultOwners</a></td>
+<td><code>&#39;vault:write_metadata&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/projection.ts">recordPolicySnapshot</a></td>
+<td><code>&#39;vault:write_metadata&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/projection.ts">recordJournalLegs</a></td>
+<td><code>&#39;job:manage&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/base/projection.ts">listVaultExpenses</a></td>
+<td><code>&#39;expense:read&#39;, account</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/allocations.ts">getAvailableTreasury</a></td>
+<td><code>&#39;expense:read&#39;, account</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/allocations.ts">upsertDepartment</a></td>
+<td><code>&#39;vault:write_metadata&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/allocations.ts">listDepartments</a></td>
+<td><code>&#39;expense:read&#39;, accountFilter</code>; <code>&#39;vault:read&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/allocations.ts">upsertBudgetPool</a></td>
+<td><code>&#39;vault:write_metadata&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/allocations.ts">listBudgetPools</a></td>
+<td><code>&#39;expense:read&#39;, accountFilter</code>; <code>&#39;vault:read&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/allocations.ts">requestAllocation</a></td>
+<td><code>&#39;proposal:create&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/allocations.ts">submitAllocationWithEngine</a></td>
+<td><code>&#39;vault:write_metadata&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/allocations.ts">confirmAllocation</a></td>
+<td><code>&#39;vault:write_metadata&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/allocations.ts">cancelAllocation</a></td>
+<td><code>&#39;proposal:create&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/allocations.ts">listAllocations</a></td>
+<td><code>&#39;expense:read&#39;, accountFilter</code>; <code>&#39;vault:read&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/expenses.ts">authorizeAnyMemberPermission</a></td>
+<td><code>perm, account</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/expenses.ts">upsertExpensePolicy</a></td>
+<td><code>&#39;vault:write_metadata&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/expenses.ts">listExpensePolicies</a></td>
+<td><code>&#39;expense:read&#39;, accountFilter</code>; <code>&#39;vault:read&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/expenses.ts">evaluateExpensePolicy</a></td>
+<td><code>&#39;expense:read&#39;, account</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/expenses.ts">submitExpense</a></td>
+<td><code>&#39;expense:manage_assigned&#39;, account</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/expenses.ts">approveExpense</a></td>
+<td><code>&#39;proposal:vote&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/expenses.ts">rejectExpense</a></td>
+<td><code>&#39;proposal:vote&#39;</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/expenses.ts">disputeExpense</a></td>
+<td><code>[&#39;proposal:vote&#39;, &#39;expense:manage_assigned&#39;], account</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/expenses.ts">reconcileExpense</a></td>
+<td><code>[&#39;proposal:vote&#39;, &#39;job:manage&#39;]</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/org/src/treasury/expenses.ts">listExpenses</a></td>
+<td><code>&#39;expense:read&#39;, accountFilter</code>; <code>&#39;vault:read&#39;</code></td>
+</tr>
+</tbody></table></div>
+<h3 id="generic-page-permissions"><a class="section-link" href="#generic-page-permissions">Generic page permissions</a></h3><div class="code-block"><button class="copy" type="button" aria-label="Copy code example">Copy code</button><pre><code class="language-ts">function pageReadPermission(page: HumanPage): RbacPermission {
+  switch (page) {
+    case &#39;members&#39;:
+    case &#39;settings&#39;:
+      return &#39;org:read&#39;;
+    case &#39;vaults&#39;:
+    case &#39;merchants&#39;:
+    case &#39;overview&#39;:
+    case &#39;policies&#39;:
+      return &#39;vault:read&#39;;
+    case &#39;agents&#39;:
+      return &#39;agent:read&#39;;
+    case &#39;treasury&#39;:
+      return &#39;expense:read&#39;;
+    case &#39;analytics&#39;:
+      return &#39;report:read&#39;;
+    case &#39;reports&#39;:
+      return &#39;report:export&#39;;
+    case &#39;security&#39;:
+      return &#39;health:read&#39;;
+  }
+}
+
+function pageWritePermission(page: HumanPage): RbacPermission {
+  switch (page) {
+    case &#39;members&#39;:
+    case &#39;reports&#39;:
+    case &#39;settings&#39;:
+      return &#39;org:manage_members&#39;;
+    case &#39;agents&#39;:
+      return &#39;agent:metadata&#39;;
+    case &#39;security&#39;:
+      return &#39;job:manage&#39;;
+    case &#39;vaults&#39;:
+    case &#39;merchants&#39;:
+    case &#39;overview&#39;:
+    case &#39;treasury&#39;:
+    case &#39;policies&#39;:
+    case &#39;analytics&#39;:
+      return &#39;vault:write_metadata&#39;;
+  }
+}</code></pre></div></article><footer>Unaudited prototype · Mainnet unsupported · <a href="../gaps.html">Verification limits</a><p class="source-link"><a href="../source/docs/v2/api/reference.md">Markdown source</a> · Application source links pin the inspected baseline.</p></footer></main></div></body></html>

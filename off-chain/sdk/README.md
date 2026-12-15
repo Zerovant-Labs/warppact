@@ -1,3 +1,5 @@
+> Current V2 documentation: [platform guides](../../docs/v2/index.md), [API](../../docs/v2/api/reference.md) and [verification limits](../../docs/v2/gaps.md). The V0.1 material below is retained for historical context.
+
 # @warppact/sdk
 
 V2 client, CLI and MCP server: import `@warppact/sdk/v2`, guide in [src/v2/README.md](src/v2/README.md). The rest of this file describes V1.

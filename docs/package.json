@@ -1,0 +1,16 @@
+{
+  "name": "@warppact/documentation",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "node tools/reference.mjs",
+    "build": "node tools/build.mjs",
+    "check": "node tools/check.mjs",
+    "test:browser": "node tools/browser.mjs"
+  },
+  "devDependencies": {
+    "marked": "15.0.12",
+    "mermaid": "11.12.2",
+    "@apidevtools/swagger-parser": "12.1.0"
+  }
+}

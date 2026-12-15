@@ -1,0 +1,280 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"><title>WarpPact · WarpPact V2 Docs</title><link rel="stylesheet" href="../portal.css"><script src="../search-index.js" defer></script><script src="../portal.js" defer></script></head><body><a class="skip" href="#main">Skip to content</a><header class="top"><a class="brand" href="../index.html">WarpPact / Documentation</a><span class="version">V0.1 archive</span><nav aria-label="Version and site"><a href="../../index.html">Website</a><a href="../index.html">V2 docs</a><a href="../legacy/index.html">V0.1 archive</a></nav></header><div class="layout"><aside class="sidebar"><label for="search">Search documentation</label><input type="search" id="search" placeholder="Product, endpoint, error…" autocomplete="off"><p id="search-status" role="status" aria-live="polite">Search V2 documentation</p><ul id="results" aria-label="Search results"></ul><details id="contents" open><summary>Documentation contents</summary><nav aria-label="Documentation"><ul><li><a href="../index.html">Start</a></li><li><a href="../architecture.html">Architecture</a></li><li><a href="../products/accounts.html">Smart accounts &amp; vaults</a></li><li><a href="../products/organizations.html">Organizations &amp; identities</a></li><li><a href="../products/treasury.html">Treasury &amp; budgets</a></li><li><a href="../products/payroll.html">Payroll &amp; vesting</a></li><li><a href="../products/rewards.html">Rewards &amp; campaigns</a></li><li><a href="../products/governance.html">Multisig governance</a></li><li><a href="../products/agents.html">Agents &amp; policies</a></li><li><a href="../products/commerce.html">Commerce &amp; settlement</a></li><li><a href="../products/reporting.html">Analytics &amp; reporting</a></li><li><a href="../protocol/accounting.html">Financial semantics</a></li><li><a href="../protocol/contracts.html">Five validators</a></li><li><a href="../api/reference.html">API reference</a></li><li><a href="../api/schemas.html">Wire schemas</a></li><li><a href="../developer/console.html">Web console</a></li><li><a href="../developer/sdk.html">TypeScript SDK</a></li><li><a href="../developer/cli.html">CLI</a></li><li><a href="../developer/mcp.html">MCP &amp; OAuth</a></li><li><a href="../developer/x402.html">x402</a></li><li><a href="../developer/interfaces.html">Source interfaces</a></li><li><a href="../tutorials/index.html">Business tutorials</a></li><li><a href="../security.html">Security</a></li><li><a href="../operations/self-hosting.html">Self-hosting</a></li><li><a href="../operations/configuration.html">Environment</a></li><li><a href="../operations/recovery.html">Reconciliation &amp; recovery</a></li><li><a href="../operations/verification.html">Verification</a></li><li><a href="../coverage.html">Coverage</a></li><li><a href="../validation.html">Validation report</a></li><li><a href="../gaps.html">Remaining gaps</a></li><li><a href="../legacy/index.html">V0.1 archive</a></li></ul></nav></details></aside><main id="main" tabindex="-1"><p class="eyebrow">Source 2e2ebe4 · inspected 13 December 2026</p><article><p><strong>Historical V0.1 README</strong></p>
+<p>Archived from commit <code>78c204c</code>. Historical statements and results describe V0.1 only. Relative links now point to the retained repository paths. <a href="../index.html">Current V2 documentation</a>.</p>
+<h1 id="warppact"><a class="section-link" href="#warppact">WarpPact</a></h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#1-what-warppact-is-and-why-it-exists">1. What WarpPact Is and Why It Exists</a></li><li><a href="#2-how-it-works">2. How It Works</a></li><li><a href="#3-repository-architecture--modules">3. Repository Architecture &amp; Modules</a></li><li><a href="#4-quick-start-verification-and-ci0">4. Quick Start, Verification and CI0</a></li><li><a href="#5-warppact-v01-release-status-preprod-identities-and-evidence">5. WarpPact V0.1 Release Status, Preprod Identities and Evidence</a></li><li><a href="#6-upstream-components-and-licenses">6. Upstream Components and Licenses</a></li></ul></nav><p>Agent-native programmable smart-account wallet and delegated spending authorization protocol on Cardano (<code>Zerovant Labs</code>, V0.1). Built on Aiken Plutus V3 validators composing IOG&#39;s <a href="https://github.com/input-output-hk/contracts-library"><code>contracts-library</code></a> (<code>v0.2.0</code>), with a TypeScript off-chain wallet engine, scoped HTTP gateway, isolated delegate signer, SDK + stdio MCP server, and CIP-30 multiwallet owner console.</p>
+<p><strong>Hackathon team</strong> Zerovant (Zerovant Labs)</p>
+<blockquote>
+<p><strong>Honest V0.1 Status Disclosures</strong></p>
+<ul>
+<li><strong>Commerce (<code>P0-07</code> / <code>G4</code>):</strong> Direct ADA payment confirmed and resource delivered (authorized fallback; not x402). x402 commerce is incomplete (<code>P0-07</code>). The hosted Preprod facilitator (<code>https://x402.preprod.cardanofoundation.org/verify</code>) rejected our script-funded payment payload (<code>invalid_exact_cardano_payload_phase1_invalid</code>). WarpPact claims no x402 compliance or settlement.</li>
+<li><strong>Web Wallet (<code>P0-09</code> / <code>G7</code>):</strong> <code>PARTIAL</code> on Preprod (live G7 console verification covered read-only activity and pairing with <code>receipts: null</code>; live Preprod CIP-30 write lifecycle actions, revoke, and recovery were <code>NOT_RUN</code> on Preprod and are verified locally in Aiken-backed browser tests).</li>
+<li><strong>Provider Shutdown (<code>DEC-PROVIDER-FINAL</code>):</strong> Live Preprod targets <code>https://cardano-preprod.blockfrost.io/api/v0</code> exclusively via external <code>BLOCKFROST_PROJECT_ID</code>. Blockfrost announced Preprod shutdown on <code>30 December 2026</code>.</li>
+</ul>
+</blockquote>
+<hr>
+<h2 id="1-what-warppact-is-and-why-it-exists"><a class="section-link" href="#1-what-warppact-is-and-why-it-exists">1. What WarpPact Is and Why It Exists</a></h2><p>Autonomous AI agents need to pay for APIs, compute, and data resources on their own, without humans clicking &quot;Sign&quot; on every micro-purchase. Conventional crypto wallets create an unacceptable dilemma:</p>
+<ol>
+<li><strong>Give the agent the private key:</strong> A prompt injection, runtime bug, or compromised tool can drain the entire wallet or execute arbitrary transactions.</li>
+<li><strong>Rely solely on off-chain API budgets:</strong> If the gateway, database, or delegate runtime is misconfigured or bypassed, nothing prevents unauthorized transfers on chain.</li>
+</ol>
+<p><strong>WarpPact solves both halves of the problem:</strong></p>
+<ul>
+<li><strong>On-chain enforcement:</strong> The human owner locks ADA into a dedicated Plutus V3 smart-account vault parameterized per account (<code>ownerKeyHash</code>, <code>seedRef</code>) and grants a bounded <strong>mandate</strong> stored in an inline datum: fixed lifetime spending ceiling, per-payment cap, single approved merchant enterprise address, fixed asset (<code>ADA</code> / lovelace), and expiration timestamp.</li>
+<li><strong>Zero owner key exposure:</strong> The AI agent connects through <code>@warppact/sdk</code> or a local stdio MCP server using a narrow HTTP bearer token. The agent never receives owner keys, delegate signing keys, provider credentials, or arbitrary transaction-signing endpoints.</li>
+<li><strong>No accidental budget reset:</strong> Re-funding principal, updating policy bounds, or revoking and re-granting a mandate preserves historical <code>spent</code> and never allows raising the lifetime ceiling above the original grant.</li>
+<li><strong>Gateway-independent owner recovery:</strong> Even if the agent, delegate key, gateway database, or hosted services vanish or stall, the human owner can withdraw principal or <code>Close</code> the vault directly against Cardano (<code>just recover-owner</code> + CIP-30 wallet or owner CLI) to recover <code>principal + reserve</code>.</li>
+</ul>
+<hr>
+<h2 id="2-how-it-works"><a class="section-link" href="#2-how-it-works">2. How It Works</a></h2><h3 id="actors-and-custody-model"><a class="section-link" href="#actors-and-custody-model">Actors and Custody Model</a></h3><div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable reference table"><table>
+<thead>
+<tr>
+<th>Actor / Component</th>
+<th>Responsibility</th>
+<th>Trust &amp; Custody Boundary</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Human Owner (<code>CIP-30</code> / CLI)</strong></td>
+<td>Creates/funds smart-account vaults, grants/changes/revokes mandates, withdraws principal, closes vaults</td>
+<td>Private keys remain inside the owner&#39;s CIP-30 wallet (or external mode-<code>0600</code> key envelope in operator deploy); never sent to gateway or console server</td>
+</tr>
+<tr>
+<td><strong>AI Agent (<code>SDK</code> / <code>MCP</code>)</strong></td>
+<td>Checks balance/permissions, previews payments, requests direct ADA payments, fetches delivered receipts</td>
+<td>Scoped loopback bearer token (<code>read</code>, <code>preview</code>, <code>pay</code>) bound to one account; zero admin or signing capability (<code>wallet_sign</code> does not exist)</td>
+</tr>
+<tr>
+<td><strong>Agent Gateway (<code>@warppact/gateway</code>)</strong></td>
+<td>Authenticates callers, enforces single-in-flight account locking (<code>BUSY</code>), persists durable operations in SQLite WAL, reconciles chain inclusion/rollbacks, pairs read-only console activity</td>
+<td>Cannot alter on-chain policy, sign without the isolated signer, or fabricate ledger balances</td>
+</tr>
+<tr>
+<td><strong>Isolated Delegate Signer (<code>E02</code> + <code>E04</code>)</strong></td>
+<td>Enforces 241 s monotonic startup quarantine; decodes and re-verifies unsigned transaction body CBOR, fees (<code>&lt;= 2 ADA</code>), collateral (<code>&lt;= 5 ADA</code>), validity window, inputs, outputs, and redeemer before Ed25519 signing</td>
+<td>Separate OS user communicating over a private Unix socket (<code>0o660</code> + HMAC challenge); only holds bounded delegate fee/collateral inputs (<code>&lt;= 10 ADA</code>)</td>
+</tr>
+<tr>
+<td><strong>Cardano Ledger (Plutus V3)</strong></td>
+<td>Authoritative state (<code>AccountDatum</code>), singleton marker token enforcement, strict value conservation, signature/deadline checks</td>
+<td>Final arbiter of every state transition (<code>on-chain/validators/account.ak</code>)</td>
+</tr>
+<tr>
+<td><strong>Owner Web Console (<code>@warppact/web</code>)</strong></td>
+<td>Browser dashboard for multiwallet CIP-30 owner signing, vault balances, policy management, permitted-payment previews, paired activity monitoring, and agent setup</td>
+<td>Fails closed when upstreams are unreachable; <code>src/main.ts</code> holds <code>receipts: null</code>, no provider key, and strict <code>default-src &#39;self&#39;; style-src &#39;self&#39;</code> CSP</td>
+</tr>
+</tbody></table></div>
+<h3 id="system-data-flow"><a class="section-link" href="#system-data-flow">System Data Flow</a></h3><div class="code-block"><button class="copy" type="button" aria-label="Copy code example">Copy code</button><pre><code class="language-text">Human Owner Browser (CIP-30 Multiwallet: Eternl, Lace, etc.)
+   | same-origin loopback HTTPS/HTTP proxy (no secrets in browser)
+   +--&gt; @warppact/web console server (127.0.0.1:$WP_WEB_PORT)
+          |-- /owner/v1/*         --&gt; @warppact/engine Owner Service ($WP_OWNER_PORT)
+          |                             `-- Reads Cardano state &amp; builds unsigned tx drafts
+          `-- /gateway/owner/v1/* --&gt; @warppact/gateway Read-Only Activity ($WP_GATEWAY_PORT)
+
+AI Agent Runtime
+   | stdio JSON-RPC (never HTTP-exposed)
+   +--&gt; @warppact/sdk stdio-server (WP_AGENT_TOKEN_FILE, 0600)
+          | loopback HTTP Bearer token
+          `--&gt; @warppact/gateway (SQLite WAL + reconciler)
+                 |-- Checks policy/intent idempotency -&gt; constructs tx via @warppact/engine
+                 |-- Requests witness via Unix socket -&gt; Isolated Delegate Signer (quarantined)
+                 |-- Submits to Cardano (Blockfrost / Yaci DevKit) &amp; tracks depth &gt;= 2
+                 `-- Coordinates direct delivery &amp; SHA-256 verification via @warppact/commerce</code></pre></div><h3 id="on-chain-protocol-state-machine-on-chainvalidatorsaccountak"><a class="section-link" href="#on-chain-protocol-state-machine-on-chainvalidatorsaccountak">On-Chain Protocol State Machine (<code>on-chain/validators/account.ak</code>)</a></h3><p>Each smart-account vault is a compiled Plutus V3 validator parameterized in exact order <code>(owner: VerificationKeyHash, seed: OutputReference)</code> using pinned <strong>Aiken <code>v1.1.24</code></strong> (<code>aiken blueprint apply</code> against <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/blueprint/warppact-v1.json"><code>blueprint/warppact-v1.json</code></a>). The resulting 28-byte script hash <code>H</code> serves both as the enterprise script payment credential and the singleton marker policy ID (asset name hex <code>5750</code> = <code>&quot;WP&quot;</code>).</p>
+<ol>
+<li><strong>ContractsLibrary Composition (<code>v0.2.0</code>):</strong><ul>
+<li><code>Create</code> mint action composes <code>event_triggered/vault_nft.validate</code> (<code>authority = owner</code>) alongside strict <code>seed</code> UTxO consumption, singleton <code>+1</code> marker mint, zero extra mints, and initial datum rules (<code>seq=0</code>, <code>enabled=0</code>, <code>spent=0</code>, <code>ceiling=None</code>).</li>
+<li><code>Destroy</code> mint action composes <code>smart_wallet/mint.validate_burn</code>, requiring <code>Close</code> spend cooperation, <code>-1</code> marker burn, owner signature, and full payout to <code>enterpriseAddress(owner)</code>.</li>
+</ul>
+</li>
+<li><strong>Inline <code>AccountDatum</code> (Constructor 0, integer units in lovelace and UTC ms):</strong>
+<code>[version=1, seq, reserve, ceiling (None|Some), spent, enabled (0|1), delegate (None|Some), cap, merchant (None|Some), expiryMs]</code><ul>
+<li>Available account lovelace <code>V = principal P + reserve R</code> (<code>R &gt; 0</code>, <code>P &gt;= 0</code>).</li>
+</ul>
+</li>
+<li><strong>Spend Transitions (all continuing transitions preserve marker <code>5750</code>, increment <code>seq</code> by 1, and forbid other script inputs):</strong><ul>
+<li><code>Fund(deltaPrincipal, deltaReserve)</code> (<code>0</code>): owner signs; increases <code>V</code> and optionally <code>R</code>; keeps <code>ceiling</code> and <code>spent</code> untouched.</li>
+<li><code>Set(limit, delegate, cap, merchant, expiryMs)</code> (<code>1</code>): owner signs; sets initial <code>ceiling = limit</code>, or lowers <code>ceiling &lt;= prevCeiling</code> while enforcing <code>ceiling &gt;= spent</code>, <code>0 &lt; cap &lt;= limit</code>, distinct <code>owner != delegate != merchant</code>, and future <code>expiryMs</code>.</li>
+<li><code>Pay(amount)</code> (<code>2</code>): active <code>delegate</code> signs; requires <code>enabled == 1</code>, <code>0 &lt; amount &lt;= cap</code>, <code>spent + amount &lt;= ceiling</code>, <code>amount &lt;= P</code>, valid finite slot interval strictly before <code>expiryMs</code>; outputs exact <code>amount</code> to <code>merchant</code> and returns <code>V&#39; = V - amount</code>, <code>spent&#39; = spent + amount</code>, <code>R&#39; = R</code>. Fees and collateral come from the separate external delegate fee pool (<code>&lt;= 10 ADA</code>), never from vault principal.</li>
+<li><code>Revoke</code> (<code>3</code>): owner signs; sets <code>enabled = 0</code>, clears active delegate/merchant/cap/expiry while preserving historical <code>ceiling</code> and <code>spent</code>.</li>
+<li><code>Withdraw(amount)</code> (<code>4</code>): owner signs; reduces principal by <code>0 &lt; amount &lt;= P</code> to <code>enterpriseAddress(owner)</code>, keeping <code>reserve</code>, <code>ceiling</code>, and <code>spent</code>.</li>
+<li><code>Close</code> (<code>5</code>): owner signs at any time (even expired, revoked, or low principal); burns <code>-1</code> marker via <code>Destroy</code> and pays full <code>V = P + R</code> to <code>enterpriseAddress(owner)</code>.</li>
+</ul>
+</li>
+</ol>
+<h3 id="security-and-accounting-invariants-wp-01wp-16"><a class="section-link" href="#security-and-accounting-invariants-wp-01wp-16">Security and Accounting Invariants (<code>WP-01..WP-16</code>)</a></h3><div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable reference table"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Property</th>
+<th>Enforcement Layer</th>
+<th>Primary Verification</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>WP-01</code></td>
+<td>Only intended owner can administer and recover</td>
+<td>Validator (<code>required_signer</code>, payout address, <code>seed</code>)</td>
+<td><code>verification/E01/E01-T02.test.mjs</code></td>
+</tr>
+<tr>
+<td><code>WP-02</code></td>
+<td>Delegate restricted strictly to <code>Pay</code> within active mandate</td>
+<td>Validator + isolated signer</td>
+<td><code>verification/E01/E01-T02.test.mjs</code>, <code>G5</code>, <code>G6</code></td>
+</tr>
+<tr>
+<td><code>WP-03</code></td>
+<td>Cumulative delegate spend never exceeds fixed lifetime ceiling</td>
+<td>Validator (<code>spent + a &lt;= ceiling</code>)</td>
+<td><code>verification/E01/E01-T02.test.mjs</code>, <code>G6</code></td>
+</tr>
+<tr>
+<td><code>WP-04</code></td>
+<td>Single purchase bounded by per-payment <code>cap</code></td>
+<td>Validator + gateway preview</td>
+<td><code>verification/E01/E01-T02.test.mjs</code>, <code>G6</code></td>
+</tr>
+<tr>
+<td><code>WP-05</code></td>
+<td>Exact permitted asset (<code>lovelace</code>) and merchant output address</td>
+<td>Validator + Commerce + <code>E07-Q</code> fake-output checks</td>
+<td><code>verification/E01/E01-T02.test.mjs</code>, <code>E07-Q.test.mjs</code></td>
+</tr>
+<tr>
+<td><code>WP-06</code></td>
+<td>Delegate cannot grant, raise, or reset its own authority</td>
+<td>Validator (<code>Set</code> requires <code>owner</code>, <code>ceiling</code> non-increasing)</td>
+<td><code>verification/E01/E01-T02.test.mjs</code></td>
+</tr>
+<tr>
+<td><code>WP-07</code></td>
+<td>Expiration and confirmed revocation block payments</td>
+<td>Validator finite validity interval + <code>enabled == 1</code></td>
+<td><code>verification/E01/E01-T02.test.mjs</code>, <code>E02-T03.test.mjs</code></td>
+</tr>
+<tr>
+<td><code>WP-08</code></td>
+<td>Owner recovery succeeds without delegate or gateway</td>
+<td>Standalone <code>startRecovery</code> + Aiken <code>Close</code>/<code>Destroy</code></td>
+<td><code>E02-T03.test.mjs</code>, <code>E06-T02-gateway.test.mjs</code>, <code>E07-Q.test.mjs</code></td>
+</tr>
+<tr>
+<td><code>WP-09</code></td>
+<td>Independent accounts have isolated identities (<code>seed</code> -&gt; script hash <code>H</code>)</td>
+<td>Parameterized validator + distinct <code>5750</code> policy</td>
+<td><code>E01-T01/T02</code>, <code>E02-T03</code>, <code>E06-T02-gateway.test.mjs</code></td>
+</tr>
+<tr>
+<td><code>WP-10</code></td>
+<td>Exact ADA conservation across every transition</td>
+<td>Validator input/output value accounting</td>
+<td><code>E01-T02.test.mjs</code>, <code>E02-T03.test.mjs</code></td>
+</tr>
+<tr>
+<td><code>WP-11</code></td>
+<td>Fee, collateral, and reserve strictly separated from purchase cap</td>
+<td>Validator (<code>R</code> floor) + signer fee/collateral bounds</td>
+<td><code>E02-T03.test.mjs</code>, <code>E07-Q.test.mjs</code>, <code>G5</code></td>
+</tr>
+<tr>
+<td><code>WP-12</code></td>
+<td>Duplicate keys &amp; ambiguous submit outcomes never double-pay</td>
+<td>Gateway SQLite idempotency + <code>reconciliation_required</code> fence</td>
+<td><code>E04-T01/T02.test.mjs</code>, <code>G5</code>, <code>G6</code></td>
+</tr>
+<tr>
+<td><code>WP-13</code></td>
+<td>Concurrent spend requests cannot exceed ledger authority</td>
+<td>Gateway single-in-flight lock (<code>BUSY</code>) + UTxO input uniqueness</td>
+<td><code>E04-T02/T03.test.mjs</code>, <code>E07-Q.test.mjs</code></td>
+</tr>
+<tr>
+<td><code>WP-14</code></td>
+<td>Off-chain policy complements but never replaces ledger enforcement</td>
+<td>Direct validator rejection of tampered drafts (<code>SIGN_DENIED</code> / script fail)</td>
+<td><code>E01-T03.test.mjs</code>, <code>E02-T02.test.mjs</code>, <code>E07-Q.test.mjs</code></td>
+</tr>
+<tr>
+<td><code>WP-15</code></td>
+<td>Secrets isolated from agents, web bundles, telemetry, and git</td>
+<td>POSIX OS boundaries (<code>0600</code>/<code>0700</code>), <code>env -i</code>, <code>gitleaks</code>, redacted logs</td>
+<td><code>E05-T02.test.mjs</code>, <code>E07-Q.test.mjs</code>, <code>E07-T03.test.mjs</code></td>
+</tr>
+<tr>
+<td><code>WP-16</code></td>
+<td>Payment confirmation and service delivery tracked independently</td>
+<td>Gateway/Commerce decoupled FSM (<code>disputed</code> rollback preservation)</td>
+<td><code>E04-T02/T03.test.mjs</code>, <code>E07-T02.test.mjs</code></td>
+</tr>
+</tbody></table></div>
+<hr>
+<h2 id="3-repository-architecture--modules"><a class="section-link" href="#3-repository-architecture--modules">3. Repository Architecture &amp; Modules</a></h2><div class="code-block"><button class="copy" type="button" aria-label="Copy code example">Copy code</button><pre><code class="language-text">warppact/
+├── on-chain/                   # Aiken v1.1.24 Plutus V3 smart-account validator + 193 unit/property tests
+├── blueprint/                  # Pinned CIP-57 blueprint (warppact-v1.json, sha256) and golden vectors (G1)
+├── shared/v1/                  # @warppact/v1 frozen schemas, integer codecs, ports, errors &amp; test fixtures
+├── off-chain/
+│   ├── engine/                 # @warppact/engine wallet builder, Blockfrost adapter, delegate signer &amp; recovery
+│   ├── commerce/               # @warppact/commerce x402 profile, direct-ADA fallback &amp; reference merchant
+│   ├── gateway/                # @warppact/gateway SQLite WAL store, idempotent FSM,Unix socket signer &amp; reconciler
+│   ├── sdk/                    # @warppact/sdk typed client + stdio MCP server (6 narrowly scoped wallet tools)
+│   └── web/                    # @warppact/web browser owner console (CIP-30 multiwallet, CSP-safe, zero node code)
+├── devnet/                     # Local Yaci DevKit 0.12.0 ephemeral/dev runner
+├── release/                    # Operator CLI (frontend.mjs), Preprod manifest-v1.json, audit &amp; clean-clone replay
+├── tools/ownership/            # Partition/ownership registry, cross-package import boundaries &amp; artifact hashes
+├── planning/                   # WP-PLAN-R2 architecture, protocol specs, decision log &amp; canonical integration ledger
+└── verification/               # E01..E07 automated unit, browser, SQLite/POSIX, devnet &amp; Preprod smoke suites</code></pre></div><p>Detailed per-component docs:</p>
+<ul>
+<li>Protocol &amp; Invariants: <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/planning/04-FINANCIAL-PROTOCOL.md"><code>planning/04-FINANCIAL-PROTOCOL.md</code></a>, <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/planning/05-INTERFACES.md"><code>planning/05-INTERFACES.md</code></a>, <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/planning/06-SECURITY-AND-INVARIANTS.md"><code>planning/06-SECURITY-AND-INVARIANTS.md</code></a></li>
+<li>Packages: <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/shared/v1/README.md"><code>shared/v1/README.md</code></a>, <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/engine/README.md"><code>off-chain/engine/README.md</code></a>, <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/commerce/README.md"><code>off-chain/commerce/README.md</code></a>, <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/gateway/README.md"><code>off-chain/gateway/README.md</code></a>, <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/sdk/README.md"><code>off-chain/sdk/README.md</code></a>, <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/off-chain/web/README.md"><code>off-chain/web/README.md</code></a></li>
+<li>Devnet &amp; System Harness: <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/devnet/README.md"><code>devnet/README.md</code></a>, <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/verification/system/README.md"><code>verification/system/README.md</code></a></li>
+</ul>
+<hr>
+<h2 id="4-quick-start-verification-and-ci0"><a class="section-link" href="#4-quick-start-verification-and-ci0">4. Quick Start, Verification and CI0</a></h2><h3 id="pinned-toolchain-prerequisites"><a class="section-link" href="#pinned-toolchain-prerequisites">Pinned Toolchain Prerequisites</a></h3><ul>
+<li><code>Node.js</code> <code>v22.22.0</code> (<code>npm</code> <code>10.9.4</code>)</li>
+<li><code>Aiken</code> <strong><code>v1.1.24</code></strong> (<code>aiken v1.1.24+bacbeb3</code>) on <code>PATH</code> - required for validator builds/tests and for <code>@warppact/engine</code> script reconstruction (<code>just deploy-preprod</code>, <code>just recover-owner</code>); do <strong>not</strong> substitute Mesh <code>applyParamsToScript</code>, which diverges from G1 blueprint hashes.</li>
+<li><code>just</code> <code>1.46.0</code></li>
+<li><code>Yaci DevKit</code> <code>0.12.0</code> (for strict local devnet tests on Linux x64 / macOS arm64; keep ports <code>8080</code> and <code>10000</code> free and avoid two simultaneous devnet instances)</li>
+<li><code>gitleaks</code> <code>8.24.3</code></li>
+</ul>
+<h3 id="build-and-verify-reproducible-local--clean-clone-commands"><a class="section-link" href="#build-and-verify-reproducible-local--clean-clone-commands">Build and Verify (Reproducible Local &amp; Clean-Clone Commands)</a></h3><div class="code-block"><button class="copy" type="button" aria-label="Copy code example">Copy code</button><pre><code class="language-bash">npm ci --ignore-scripts                   # Install pinned workspace deps without lifecycle scripts
+just build                                # Build Aiken blueprint, V1 foundation and all off-chain packages
+just test-on-chain                        # Run 193 Aiken unit + property validator tests
+just test-foundation                      # Run V1 contract conformance, ownership, import boundaries, artifact hashes
+just test-off-chain                       # Run Vitest + workspace node:test suites
+just verify-fast                          # Full fast tier across all E01..E07 suites
+just verify-strict                        # Consecutive `just build` + `CARDANO_INIT_REQUIRE_DEVNET=1 just test` (Yaci DevKit)
+sh release/fresh-clone-verify.sh          # Replay the current checkout&#39;s HEAD in a fresh clone</code></pre></div><p>Set <code>WP_TARGET_SHA</code> to the full commit SHA to verify a specific release candidate.</p>
+<div class="code-block"><button class="copy" type="button" aria-label="Copy code example">Copy code</button><pre><code class="language-bash">sh release/fresh-clone-verify.sh https://github.com/Zerovant-Labs/warppact.git &quot;${WP_TARGET_SHA:?Set the full candidate SHA}&quot;</code></pre></div><p>Targeted verification suites:</p>
+<ul>
+<li>Multiwallet UI, multi-vault ownership &amp; demo SDK agent E2E (<code>POSIX</code> for gateway SQLite, plus Playwright Chromium):
+<code>node --test verification/E06/E06-T01.test.mjs verification/E06/E06-T02.test.mjs verification/E06/E06-T02-gateway.test.mjs verification/E06/E06-T03.test.mjs</code></li>
+<li>System verification, deployment preflight &amp; release checks:
+<code>node --test verification/E07/E07-Q.test.mjs verification/E07/E07-T01.test.mjs verification/E07/E07-T02.test.mjs verification/E07/E07-D.test.mjs verification/E07/E07-T03.test.mjs verification/E07/E07-R.test.mjs</code></li>
+</ul>
+<p>After syncing <code>origin/develop</code> when <code>package-lock.json</code> or <code>package.json</code> changes, run <code>npm ci</code> (or <code>npm ci --ignore-scripts</code>) at the repository root before component recipes. GitHub branch protection on <code>develop</code> and <code>main</code> requires the single aggregate CI check <code>ci-required</code>. CI runs via <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/.github/workflows/verify.yml"><code>.github/workflows/verify.yml</code></a> under the D11 tiered verification policy in <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/planning/10-TEST-AND-ACCEPTANCE.md"><code>planning/10-TEST-AND-ACCEPTANCE.md</code></a>.</p>
+<h3 id="live-operator--preprod-startup"><a class="section-link" href="#live-operator--preprod-startup">Live Operator &amp; Preprod Startup</a></h3><div class="code-block"><button class="copy" type="button" aria-label="Copy code example">Copy code</button><pre><code class="language-bash">just frontend                             # Fail-closed console launcher (requires running owner/gateway service, or pass --with-owner + WP_PAIRING_FILE)
+just recover-owner                        # Standalone loopback owner service: fresh CIP-30 Create (WP_OWNER_KEY_HASH) or recovery (WP_OWNER_DESCRIPTOR)
+just deploy-preprod                       # Fail-closed Preprod reference &amp; account deploy (requires WP_SMOKE_MODE=authorized, Aiken v1.1.24, BLOCKFROST_PROJECT_ID)
+node release/frontend.mjs --deploy-preflight --json</code></pre></div><p>All live operator commands fail closed when external credentials, mode-<code>0600</code> key files outside git, or <code>WP_SMOKE_MODE=authorized</code> are absent. Copy <code>.env.example</code> into a private mode-<code>0600</code> file outside git (<code>WP_OPERATOR_ENV</code>) and follow <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/release/submission-checklist.md"><code>release/submission-checklist.md</code></a>.</p>
+<hr>
+<h2 id="5-warppact-v01-release-status-preprod-identities-and-evidence"><a class="section-link" href="#5-warppact-v01-release-status-preprod-identities-and-evidence">5. WarpPact V0.1 Release Status, Preprod Identities and Evidence</a></h2><p>Full gate snapshots, <code>P0-01..P0-12</code> and <code>WP-01..WP-16</code> evaluations, clean-clone replay logs, and limitations live in <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/release/README.md"><code>release/README.md</code></a>, <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/release/acceptance-record.md"><code>release/acceptance-record.md</code></a>, and <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/release/submission-checklist.md"><code>release/submission-checklist.md</code></a>.</p>
+<h3 id="published-preprod-artifacts-releasepreprodmanifest-v1json"><a class="section-link" href="#published-preprod-artifacts-releasepreprodmanifest-v1json">Published Preprod Artifacts (<code>release/preprod/manifest-v1.json</code>)</a></h3><ul>
+<li><strong>Account ID:</strong> <code>preprod:0a58a5167aa073ddc95e619a546a18ea98754eeeb115de63cb6ea8c3.5750</code></li>
+<li><strong>Plutus V3 Script Address:</strong> <code>addr_test1wq993fgk02s88hwftese54r2rr4fsa2wa6c3thnredh23sc68vqc3</code></li>
+<li><strong>Marker Policy ID / Asset Name:</strong> <code>0a58a5167aa073ddc95e619a546a18ea98754eeeb115de63cb6ea8c3</code> / <code>5750</code></li>
+<li><strong>Reference Output (<code>PlutusV3</code>):</strong> <code>a1b7dc91f159a82a0f181e454b9317ed2e4f51ed1a73e99b4ffd1642678e2580#0</code></li>
+<li><strong>Creation Transaction (<code>depth &gt;= 2</code>):</strong> <code>cdc2593f8fc5ed8c9dc71cc0ad1db09b8c96ac32ad4c5f91d1fdabc163e40245</code> (slot <code>141343747</code>)</li>
+</ul>
+<h3 id="verified-live-preprod-transactions-direct-ada-fallback"><a class="section-link" href="#verified-live-preprod-transactions-direct-ada-fallback">Verified Live Preprod Transactions (Direct ADA Fallback)</a></h3><ul>
+<li><strong><code>G4</code> (<code>E03-P</code> / <code>PR #67</code>):</strong> Direct ADA payment confirmed and resource delivered (authorized fallback; not x402). x402 commerce is incomplete (<code>P0-07</code>). Tx <code>fab232421f6713d7a461dfa2831dd7798cc49c69800d90e1406915978ba86739</code> (<code>2000000</code> lovelace -&gt; <code>addr_test1vpdxugvjyzy20mlg5tegcv4afj47ht5esyaehuwm4nfaq5q4n47xz</code>; <code>deliverDirect</code> <code>delivered=true</code>, depth <code>173</code>, <code>resourceHash</code> <code>b23db44991c8e29a4972bb5fa2565de57ac144df4d8334e08a5ed783bdab6c59</code>). Hosted x402 <code>/verify</code> rejected candidate <code>c45adba3e965ae5e4db6923118744d175b6d770c41b9e99efdd00c8c8998c747</code> (<code>invalid_exact_cardano_payload_phase1_invalid</code>).</li>
+<li><strong><code>G5</code> (<code>E04-T03</code>, ledger <code>G5-ACCEPTANCE</code>):</strong> Gateway-routed direct ADA Pay (<code>2000000</code> lovelace), tx <code>fc7c75478d0d282c1c12bc3692a7d0c83e659bc39f3c901cd2085ea6fca27314</code> (block <code>5521080</code>, Koios depth <code>7</code>, fee <code>494061</code> from separate delegate fee input; ambiguous outcome resolved without resubmit; gateway restart + idempotent replay kept single tx).</li>
+<li><strong><code>G6</code> (<code>E05-T03</code>, ledger <code>G6-ACCEPTANCE</code>):</strong> Real stdio MCP + SDK Pay (<code>2000000</code> lovelace), tx <code>b7983b098be67eae61993e767c9738e424908013410251d48e5b09ed18731ec6</code> (block <code>5521200</code>, Koios depth <code>4</code>, matching receipt resource hash; remaining authority <code>2000000</code> of <code>10000000</code> ceiling).</li>
+<li><strong><code>G7</code> (<code>E06-T03</code>, ledger <code>G7-ACCEPTANCE</code>):</strong> Read-only live Preprod console verification passed (pairing + activity <code>Confirmed</code>/<code>Delivered</code> card for <code>G6</code>); live receipt display, revoke and recovery <code>NOT_RUN</code> (<code>P0-09</code> <code>PARTIAL</code>). <code>WP-13</code> and <code>WP-16</code> retain in-process and Yaci devnet scope only.</li>
+</ul>
+<hr>
+<h2 id="6-upstream-components-and-licenses"><a class="section-link" href="#6-upstream-components-and-licenses">6. Upstream Components and Licenses</a></h2><p>The on-chain package declares Apache-2.0. The root and off-chain manifests have no license declarations. The entries below describe the pinned upstream components.</p>
+<ul>
+<li>Scaffold origin: <a href="https://github.com/input-output-hk/cardano-init"><code>cardano-init</code></a> <code>0.6.1</code> (<code>d2f47310b528a7e3818a5527cd1198009b8ad359</code>, initial <code>G0</code> commit <code>17559462a85b7fcbdba5f9c8489b6e06626edd64</code>, <code>Apache-2.0</code>).</li>
+<li>On-chain (<code>on-chain/aiken.toml</code> / <code>on-chain/aiken.lock</code>): <code>warppact/on-chain</code> (<code>Apache-2.0</code>), <code>input-output-hk/contracts-library-aiken</code> <code>0.2.0</code> (<code>Apache-2.0</code>), <code>aiken-lang/stdlib</code> <code>v4.0.0</code> (<code>Apache-2.0</code>). See <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/on-chain/THIRD-PARTY-NOTICES.md">on-chain third-party notices</a>.</li>
+<li>Off-chain (<code>package-lock.json</code>): <code>@contracts-library/meshjs</code> <code>0.2.0</code> (<code>Apache-2.0</code>), <code>@meshsdk/*</code> <code>2.0.1</code> (<code>Apache-2.0</code>), <code>@x402/core</code> &amp; <code>@x402/cardano</code> <code>2.26.0</code> (<code>Apache-2.0</code>), <code>@harmoniclabs/cbor</code> <code>1.6.0</code> (<code>Apache-2.0</code>), <code>@modelcontextprotocol/sdk</code> <code>1.26.0</code> (<code>MIT</code>), <code>blakejs</code> <code>1.2.1</code> (<code>MIT</code>), <code>dotenv</code> <code>16.6.1</code> (<code>BSD-2-Clause</code>), <code>typescript</code> <code>5.9.3</code> (<code>Apache-2.0</code>), <code>esbuild</code> <code>0.27.3</code> (<code>MIT</code>), <code>playwright</code> <code>1.58.2</code> (<code>Apache-2.0</code>), <code>vitest</code> <code>2.1.9</code> (<code>MIT</code>).</li>
+</ul>
+</article><footer>Unaudited prototype · Mainnet unsupported · <a href="../gaps.html">Verification limits</a><p class="source-link"><a href="../source/docs/legacy/README-v0.1.md">Markdown source</a> · Application source links pin the inspected baseline.</p></footer></main></div></body></html>

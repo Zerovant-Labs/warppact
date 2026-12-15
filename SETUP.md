@@ -1,3 +1,5 @@
+> Historical V0.1 execution runbook. For current V2 deployment, use [self-hosting](docs/v2/operations/self-hosting.md) and [configuration](docs/v2/operations/configuration.md). Historical commands and evidence below are retained.
+
 # WarpPact operator runbook • WP-PLAN-R2
 
 **READY_WITH_CONDITIONAL_GATES.** Human authorization and empirical gate evidence are outstanding. Use the [freeze checklist](FREEZE-CHECKLIST.md) for sign-off and launch order. The [original operator baseline](planning/sources/SETUP-original.md) is retained for comparison. This file supplies the execution commands. All commands that create a repository, branch, build, deployment or transaction below belong to the authorized execution period.

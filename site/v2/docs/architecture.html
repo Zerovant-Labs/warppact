@@ -1,0 +1,129 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"><title>Platform architecture and workflows · WarpPact V2 Docs</title><link rel="stylesheet" href="./portal.css"><script src="./search-index.js" defer></script><script src="./portal.js" defer></script></head><body><a class="skip" href="#main">Skip to content</a><header class="top"><a class="brand" href="./index.html">WarpPact / Documentation</a><span class="version">V2 · Preprod prototype</span><nav aria-label="Version and site"><a href="./../index.html">Website</a><a href="./index.html">V2 docs</a><a href="./legacy/index.html">V0.1 archive</a></nav></header><div class="layout"><aside class="sidebar"><label for="search">Search documentation</label><input type="search" id="search" placeholder="Product, endpoint, error…" autocomplete="off"><p id="search-status" role="status" aria-live="polite">Search V2 documentation</p><ul id="results" aria-label="Search results"></ul><details id="contents" open><summary>Documentation contents</summary><nav aria-label="Documentation"><ul><li><a href="./index.html">Start</a></li><li><a href="./architecture.html" aria-current="page">Architecture</a></li><li><a href="./products/accounts.html">Smart accounts &amp; vaults</a></li><li><a href="./products/organizations.html">Organizations &amp; identities</a></li><li><a href="./products/treasury.html">Treasury &amp; budgets</a></li><li><a href="./products/payroll.html">Payroll &amp; vesting</a></li><li><a href="./products/rewards.html">Rewards &amp; campaigns</a></li><li><a href="./products/governance.html">Multisig governance</a></li><li><a href="./products/agents.html">Agents &amp; policies</a></li><li><a href="./products/commerce.html">Commerce &amp; settlement</a></li><li><a href="./products/reporting.html">Analytics &amp; reporting</a></li><li><a href="./protocol/accounting.html">Financial semantics</a></li><li><a href="./protocol/contracts.html">Five validators</a></li><li><a href="./api/reference.html">API reference</a></li><li><a href="./api/schemas.html">Wire schemas</a></li><li><a href="./developer/console.html">Web console</a></li><li><a href="./developer/sdk.html">TypeScript SDK</a></li><li><a href="./developer/cli.html">CLI</a></li><li><a href="./developer/mcp.html">MCP &amp; OAuth</a></li><li><a href="./developer/x402.html">x402</a></li><li><a href="./developer/interfaces.html">Source interfaces</a></li><li><a href="./tutorials/index.html">Business tutorials</a></li><li><a href="./security.html">Security</a></li><li><a href="./operations/self-hosting.html">Self-hosting</a></li><li><a href="./operations/configuration.html">Environment</a></li><li><a href="./operations/recovery.html">Reconciliation &amp; recovery</a></li><li><a href="./operations/verification.html">Verification</a></li><li><a href="./coverage.html">Coverage</a></li><li><a href="./validation.html">Validation report</a></li><li><a href="./gaps.html">Remaining gaps</a></li><li><a href="./legacy/index.html">V0.1 archive</a></li></ul></nav></details></aside><main id="main" tabindex="-1"><p class="eyebrow">Source 2e2ebe4 · inspected 13 December 2026</p><article><h1 id="platform-architecture-and-workflows"><a class="section-link" href="#platform-architecture-and-workflows">Platform architecture and workflows</a></h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#organization-onboarding">Organization onboarding</a></li><li><a href="#treasury-allocation">Treasury allocation</a></li><li><a href="#agent-to-gateway-payment">Agent-to-gateway payment</a></li><li><a href="#payroll-funding-and-claims">Payroll funding and claims</a></li><li><a href="#reward-creation-and-redemption">Reward creation and redemption</a></li><li><a href="#multisig-approval-and-execution">Multisig approval and execution</a></li><li><a href="#observation-and-reconciliation">Observation and reconciliation</a></li><li><a href="#independent-owner-recovery">Independent owner recovery</a></li></ul></nav><p>Owners fund independent vaults. Treasury allocation moves principal into departmental vaults, payroll locks and reward pools. Grants let agents purchase within policy. Observers, durable projections and journal reconciliation connect all of these to reporting. Governance coordinates human decisions; on-chain quorums decide financial authority.</p>
+<p>Diagrams describe implemented component interfaces. Optional adapter wiring is labeled. A sequence does not establish that every variant has been live verified; see <a href="https://github.com/Zerovant-Labs/warppact/blob/2e2ebe4/release/v2/release-status.md">release status</a>.</p>
+<figure class="figure"><img src="./diagrams/5f474bc3d63bd358.svg" alt="Workflow diagram; text equivalent in Mermaid source below"><figcaption>Platform architecture and workflows — source-backed workflow, verification scope stated in text.</figcaption></figure><details class="diagram-source"><summary>Mermaid source and text equivalent</summary><pre><code>flowchart TD
+  Owner[Human owner wallet] --&gt; Console[Web console / owner builders]
+  Console --&gt; Org[Organization API / treasury coordinator]
+  Console --&gt; Chain[Cardano devnet or Preprod]
+  Agent[Agent SDK / CLI / MCP] --&gt; Gateway[Scoped payment gateway]
+  Gateway --&gt; Engine[Wallet engine / protected delegate signer]
+  Engine --&gt; Chain
+  Engine --&gt; Merchant[Merchant / optional facilitator]
+  Chain --&gt; Observer[Independent providers / observer]
+  Observer --&gt; Gateway
+  Gateway --&gt; Store[Durable attempts / outbox]
+  Store --&gt; Org
+  Org --&gt; Report[Journal / analytics / exports]
+  Chain --&gt; Core[Core and Guard]
+  Chain --&gt; Payroll[Payroll locks]
+  Chain --&gt; Rewards[Reward pools]
+  Chain --&gt; Gov[Governance vault]</code></pre></details><h2 id="organization-onboarding"><a class="section-link" href="#organization-onboarding">Organization onboarding</a></h2><figure class="figure"><img src="./diagrams/b8efe7cbd4511d05.svg" alt="Workflow diagram; text equivalent in Mermaid source below"><figcaption>Platform architecture and workflows — source-backed workflow, verification scope stated in text.</figcaption></figure><details class="diagram-source"><summary>Mermaid source and text equivalent</summary><pre><code>sequenceDiagram
+  actor Human
+  participant API as Organization API
+  participant DB as Tenant store
+  participant Wallet as Owner wallet
+  participant Ledger as Cardano
+  Human-&gt;&gt;API: Enroll with human session (name, genesis)
+  API-&gt;&gt;DB: Organization + active owner member
+  Human-&gt;&gt;Wallet: Review Create draft / unique seed / initial owners
+  Wallet-&gt;&gt;Ledger: Owner-signed Create with Guard witness
+  Ledger--&gt;&gt;Human: Confirmed marker and vault state
+  Human-&gt;&gt;API: Register actual vault manifest / roles / assignments
+  API-&gt;&gt;DB: Metadata only, no additional chain authority</code></pre></details><h2 id="treasury-allocation"><a class="section-link" href="#treasury-allocation">Treasury allocation</a></h2><figure class="figure"><img src="./diagrams/f30a77f98c7e3b88.svg" alt="Workflow diagram; text equivalent in Mermaid source below"><figcaption>Platform architecture and workflows — source-backed workflow, verification scope stated in text.</figcaption></figure><details class="diagram-source"><summary>Mermaid source and text equivalent</summary><pre><code>sequenceDiagram
+  actor Owners
+  participant T as Treasury coordinator
+  participant B as Owner Allocate builder
+  participant C as Cardano
+  participant P as Reconciliation
+  Owners-&gt;&gt;T: Request allocation with stable key / exact child datum
+  T-&gt;&gt;B: Build when execution adapter is supplied
+  B--&gt;&gt;Owners: Draft / principal debit / external costs
+  Owners-&gt;&gt;C: Submit reviewed owner-signed Allocate
+  C--&gt;&gt;P: Canonical source and destination outputs
+  P-&gt;&gt;T: Pair source debit and child credit
+  Note over T,P: Eliminate internal transfer in consolidated reports</code></pre></details><h2 id="agent-to-gateway-payment"><a class="section-link" href="#agent-to-gateway-payment">Agent-to-gateway payment</a></h2><figure class="figure"><img src="./diagrams/346130b662b9fdce.svg" alt="Workflow diagram; text equivalent in Mermaid source below"><figcaption>Platform architecture and workflows — source-backed workflow, verification scope stated in text.</figcaption></figure><details class="diagram-source"><summary>Mermaid source and text equivalent</summary><pre><code>sequenceDiagram
+  participant A as Agent SDK / MCP
+  participant G as Gateway
+  participant E as Engine / delegate signer
+  participant C as Cardano
+  participant M as Merchant
+  A-&gt;&gt;G: Scoped preview(intent with saved UUID)
+  G-&gt;&gt;E: Read authenticated state and evaluate intersected rules
+  E--&gt;&gt;A: Preview digest / debit / cost ceilings
+  A-&gt;&gt;G: Pay(same intent, digest, idempotency key)
+  G-&gt;&gt;G: Durable reservation and attempt fence
+  G-&gt;&gt;E: Construct and sign bounded Pay only
+  E-&gt;&gt;C: Submit exact transaction
+  C--&gt;&gt;G: Independent observation / required depth
+  G--&gt;&gt;A: Operation / receipt / delivery state
+  M--&gt;&gt;A: Resource when delivery policy passes
+  Note over A,M: Payment confirmation and delivery are separate</code></pre></details><h2 id="payroll-funding-and-claims"><a class="section-link" href="#payroll-funding-and-claims">Payroll funding and claims</a></h2><figure class="figure"><img src="./diagrams/d69ae28568548f63.svg" alt="Workflow diagram; text equivalent in Mermaid source below"><figcaption>Platform architecture and workflows — source-backed workflow, verification scope stated in text.</figcaption></figure><details class="diagram-source"><summary>Mermaid source and text equivalent</summary><pre><code>sequenceDiagram
+  actor Owners
+  actor Beneficiary
+  participant B as Payroll builder
+  participant C as Cardano payroll validator
+  participant R as Reporting
+  Owners-&gt;&gt;Beneficiary: Exact terms / consent challenge
+  Beneficiary--&gt;&gt;Owners: Bound consent proof
+  Owners-&gt;&gt;B: Fund lock directly or via treasury Allocate
+  B--&gt;&gt;Owners: Draft with total / reserve / LOCK marker
+  Owners-&gt;&gt;C: Sign and submit CreateLock
+  Beneficiary-&gt;&gt;B: Read claimable at ledger lower bound
+  B--&gt;&gt;Beneficiary: Claim draft within vested minus claimed
+  Beneficiary-&gt;&gt;C: Sign Claim, final completion burns marker
+  C--&gt;&gt;R: Observed lock/claim outputs, separate reserves</code></pre></details><h2 id="reward-creation-and-redemption"><a class="section-link" href="#reward-creation-and-redemption">Reward creation and redemption</a></h2><figure class="figure"><img src="./diagrams/6119c8cfac6dddf4.svg" alt="Workflow diagram; text equivalent in Mermaid source below"><figcaption>Platform architecture and workflows — source-backed workflow, verification scope stated in text.</figcaption></figure><details class="diagram-source"><summary>Mermaid source and text equivalent</summary><pre><code>sequenceDiagram
+  actor Owners
+  participant B as Campaign bridge
+  participant C as Cardano rewards validator
+  participant A as Attestor
+  actor Recipient
+  Owners-&gt;&gt;B: Create funded pool / expiry / attestor
+  B--&gt;&gt;Owners: Draft via configured chain adapter
+  Owners-&gt;&gt;C: Sign pool creation / treasury funding
+  A--&gt;&gt;Recipient: Domain-bound entitlement for event and quantity
+  Recipient-&gt;&gt;C: Signed redemption + attestation
+  C-&gt;&gt;C: Verify expiry, remaining value and unused nullifier
+  C--&gt;&gt;Recipient: Exact asset payout
+  Note over B,C: Local/devnet verified, live Preprod not run</code></pre></details><h2 id="multisig-approval-and-execution"><a class="section-link" href="#multisig-approval-and-execution">Multisig approval and execution</a></h2><figure class="figure"><img src="./diagrams/19b1721de4df858d.svg" alt="Workflow diagram; text equivalent in Mermaid source below"><figcaption>Platform architecture and workflows — source-backed workflow, verification scope stated in text.</figcaption></figure><details class="diagram-source"><summary>Mermaid source and text equivalent</summary><pre><code>sequenceDiagram
+  actor Proposer
+  participant O as Organization proposal API
+  actor Owners
+  participant G as Governance coordinator / chain adapter
+  participant C as Cardano governance validator
+  Proposer-&gt;&gt;O: Store proposal with context and expiry
+  Owners-&gt;&gt;O: Record eligible vote witnesses
+  O--&gt;&gt;Proposer: Approved database record
+  Note over O,G: API execute changes records only
+  Proposer-&gt;&gt;G: Build actual bound governance envelope / transaction
+  G--&gt;&gt;Owners: Review exact body and required quorum
+  Owners-&gt;&gt;G: Distinct signatures for current context
+  G-&gt;&gt;C: Submit signed action via configured adapter
+  C--&gt;&gt;G: Validate context / quorum / conservation</code></pre></details><h2 id="observation-and-reconciliation"><a class="section-link" href="#observation-and-reconciliation">Observation and reconciliation</a></h2><figure class="figure"><img src="./diagrams/330d1427f850d132.svg" alt="Workflow diagram; text equivalent in Mermaid source below"><figcaption>Platform architecture and workflows — source-backed workflow, verification scope stated in text.</figcaption></figure><details class="diagram-source"><summary>Mermaid source and text equivalent</summary><pre><code>sequenceDiagram
+  participant G as Gateway outbox
+  participant P as Primary provider
+  participant O as Independent observer
+  participant A as Organization projection
+  participant R as Journal / reports
+  G-&gt;&gt;P: Submit persisted signed transaction
+  P--&gt;&gt;G: Acknowledged or ambiguous
+  G-&gt;&gt;O: Observe same transaction / spent input / validity
+  O--&gt;&gt;G: Canonical point and depth or unknown
+  G-&gt;&gt;A: Versioned projection event
+  A--&gt;&gt;G: Acknowledge applied version
+  A-&gt;&gt;R: Attributed canonical legs / payment vs delivery
+  O--&gt;&gt;A: Rollback common-parent evidence via internal relay
+  A-&gt;&gt;R: Mark orphaned / rebuild snapshots / retain disputes</code></pre></details><h2 id="independent-owner-recovery"><a class="section-link" href="#independent-owner-recovery">Independent owner recovery</a></h2><figure class="figure"><img src="./diagrams/6c1f38ef678f7ece.svg" alt="Workflow diagram; text equivalent in Mermaid source below"><figcaption>Platform architecture and workflows — source-backed workflow, verification scope stated in text.</figcaption></figure><details class="diagram-source"><summary>Mermaid source and text equivalent</summary><pre><code>sequenceDiagram
+  actor Owner
+  participant Local as Owner recovery client
+  participant Node as Independent synced node
+  participant Wallet as Owner wallet
+  participant C as Cardano
+  Note over Owner,C: Gateway and delegate may be offline
+  Owner-&gt;&gt;Local: Verified manifests / recovery input
+  Local-&gt;&gt;Node: Read current authenticated marker UTxO
+  Node--&gt;&gt;Local: Datum / ref / canonical point
+  Local--&gt;&gt;Owner: Withdraw or Close payout plan / fees / burn
+  Owner-&gt;&gt;Wallet: Inspect and sign matching transaction body
+  Wallet-&gt;&gt;Node: Submit independently
+  Node-&gt;&gt;C: Validate owner quorum and payouts
+  C--&gt;&gt;Owner: Observe sufficient depth
+  Note over Local,C: Delayed Start/Finish additionally need configured recovery quorum</code></pre></details></article><footer>Unaudited prototype · Mainnet unsupported · <a href="./gaps.html">Verification limits</a><p class="source-link"><a href="./source/docs/v2/architecture.md">Markdown source</a> · Application source links pin the inspected baseline.</p></footer></main></div></body></html>
